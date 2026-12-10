@@ -1,7 +1,7 @@
 /* HMMI Activity Book — offline shell.
    The app page and its icons are kept on the phone so the app opens with no signal.
    Server calls are POST and are never cached; the app's own offline queue handles those. */
-const V = 'hmmi-4';
+const V = 'hmmi-5';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png',
   './icons/icon-512.png', './icons/maskable-192.png', './icons/maskable-512.png',
   './icons/apple-touch-icon.png', './icons/favicon-32.png'];

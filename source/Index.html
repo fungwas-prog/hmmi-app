@@ -2182,6 +2182,7 @@ function offRedraw(){ if (curTab === 'bible' && $('bOff')) $('bOff').innerHTML =
    time, slowly, so the hymnal plays with no signal. It does nothing when the phone is
    set to save data, and it can be switched off on the Hymns screen. */
 const MUS = { on: localStorage.getItem('hmmi_musauto') !== '0', run: 0, done: 0, total: 0, stop: 0 };
+function musNote(){ const el = $('musN'); if (el) el.textContent = MUS.run && MUS.total ? ' \u2014 saving, ' + (MUS.total - MUS.done) + ' left' : MUS.on ? ' \u2014 all saved' : ''; }
 function musSet(on){ MUS.on = on; try { localStorage.setItem('hmmi_musauto', on ? '1' : '0'); } catch (e) {} if (on) musStart(); else MUS.stop = 1; if (curTab === 'hymns' && HY) hymnsRender(); }
 function musStart(){
   if (!MUS.on || MUS.run || !navigator.onLine || (navigator.connection || {}).saveData) return;
@@ -2204,11 +2205,10 @@ function musAuto(list){
       if (!miss.length) { MUS.run = 0; return; }
       let i = 0;
       const next = () => {
-        if (MUS.stop || i >= miss.length || !navigator.onLine || !MUS.on) { MUS.run = 0; MUS.total = 0; if (curTab === 'hymns') hymnsRender(); return; }
+        if (MUS.stop || i >= miss.length || !navigator.onLine || !MUS.on) { MUS.run = 0; MUS.total = 0; musNote(); return; }
         const t = miss[i++], ck = 'mid:' + (t.id || t.key);
         hpFetch(t).then(s => KV.set(ck, s)).catch(() => {}).then(() => {
-          MUS.done = i;
-          if (curTab === 'hymns' && (i % 5 === 0 || i === miss.length)) hymnsRender();
+          MUS.done = i; musNote();        // only the label changes; the page is never redrawn under the reader
           setTimeout(next, HP.on ? 2000 : 300);     // stay out of the way while a hymn is playing
         });
       };
@@ -2446,7 +2446,7 @@ function hymnsRender(){
     <div class="bset${hyAa ? '' : ' hidden'}">
       <span>Text <button class="fbtn" onclick="HYS.sz=Math.max(14,HYS.sz-1);hySave();hymnsRender()">A−</button> <button class="fbtn" onclick="HYS.sz=Math.min(34,HYS.sz+1);hySave();hymnsRender()">A+</button></span>
       <label><input type="checkbox" ${HYS.rep ? 'checked' : ''} onchange="HYS.rep=this.checked?1:0;hySave();hymnsRender()"> Show the refrain after every verse</label>
-      <label title="Keeps hymn music on this phone so it plays with no signal"><input type="checkbox" ${MUS.on ? 'checked' : ''} onchange="musSet(this.checked)"> Keep hymn music on this phone${MUS.run && MUS.total ? ` — saving ${MUS.total - MUS.done} left` : MUS.on ? ' — all saved' : ''}</label>
+      <label title="Keeps hymn music on this phone so it plays with no signal"><input type="checkbox" ${MUS.on ? 'checked' : ''} onchange="musSet(this.checked)"> Keep hymn music on this phone<span id="musN">${MUS.run && MUS.total ? ` — saving, ${MUS.total - MUS.done} left` : MUS.on ? ' — all saved' : ''}</span></label>
       <span>Save now: ${offBtn('mus:fav', 'Favourites')} ${offBtn('mus:cis', 'Christ in Song')} ${offBtn('mus:sdah', 'SDA Hymnal')}</span>
       ${HYI.can ? `<button class="fbtn" onclick="tmAudit()">${TMA.run ? 'Checking ' + TMA.done + ' / ' + TMA.total + '… (tap to stop)' : 'Check line timing of this book'}</button>` : ''}
       <label>Numbers <select onchange="HYS.bk=this.value;hySave();hyBook();hymnsRender()"><option value="">Our hymn book (300)</option><option value="1908"${hyBk() === 'o' ? ' selected' : ''}>Full 1908 edition (949)</option><option value="sdah"${hyBk() === 's' ? ' selected' : ''}>SDA Hymnal (695)</option></select></label>
