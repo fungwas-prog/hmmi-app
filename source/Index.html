@@ -2822,7 +2822,9 @@ function hpLoad(h){
   if (HP.cache[m.key]) return Promise.resolve(HP.cache[m.key]);
   const ck = 'mid:' + (m.id || m.key);
   const done = s => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return (HP.cache[m.key] = midiParse(u.buffer)); };
-  return KV.get(ck).then(b64 => b64 ? done(b64) : hpFetch(m).then(s => { KV.set(ck, s); return done(s); }));
+  return KV.get(ck).then(b64 => b64 ? done(b64)
+    : !navigator.onLine ? Promise.reject(new Error('No internet, and this tune is not saved on this phone. Tap \u201cMusic for offline\u201d on the Hymns screen next time you are online.'))
+    : hpFetch(m).then(s => { KV.set(ck, s); return done(s); }));   // a tune played once is kept on the phone
 }
 // Download one tune (as base64): from the open hymn-tune library, or from the church's Drive through the server.
 function hpFetch(m){
