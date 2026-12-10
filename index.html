@@ -24,6 +24,7 @@
   nav{display:flex;background:#fff;border-top:1px solid var(--line)}
   .netb{background:#FEF3C7;color:#92400E;border-radius:12px;padding:3px 10px;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}
   .netb.off{background:#FEE2E2;color:#991B1B}
+  .stale{background:#FEF3C7;color:#78350F;border:1px solid #FCD34D;border-radius:10px;padding:9px 12px;margin:0 0 10px;font-size:13.5px;line-height:1.45}
   nav button{flex:1;border:0;background:none;padding:10px 0 12px;font-size:13px;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
   nav button .ic{font-size:20px;line-height:1}
   nav button.on{color:var(--navy);font-weight:600;box-shadow:inset 0 3px 0 var(--navy)}
@@ -627,7 +628,7 @@ function pinFail(e){
   askPin(nm ? `<b>${esc(nm[1])}</b> is not on the members list. Ask the administrator to add this Gmail address to your member record, then sign in again.` : 'Please sign in again.');
 }
 function signOut(){
-  const n = CIQ.get().length;
+  const n = OPQ.get().length;
   if (n && !signOut.ok) { signOut.ok = 1; setTimeout(() => signOut.ok = 0, 5000); return toast(n + ' check-in(s) are still waiting to be sent — tap Sign out again to sign out anyway'); }
   $('help').classList.add('hidden'); $('pv').classList.add('hidden'); pinFail(''); $('who').textContent = ''; $('meAv').classList.add('hidden');
 }
@@ -641,12 +642,39 @@ function meMenu(){
   $('pv').classList.remove('hidden');
 }
 $('who').onclick = meMenu; $('meAv').onclick = meMenu; $('who').style.cursor = $('meAv').style.cursor = 'pointer';
+let STALE = 0;   // when the list on screen was saved, if it came off the phone rather than the server
 function load(){
   if (!PIN) return askPin();
   PIN = PIN.split('~')[0] + (VIEW ? '~' + VIEW : '');
-  google.script.run.withSuccessHandler(s => { D = JSON.parse(s); ME = D.me; ciRestore(); init(); applyRoles(); ciFlush(); })
-    .withFailureHandler(e => { if (isPinErr(e)) return pinFail(e); tab('checkin'); $('lists').innerHTML = '<div class="empty">Could not load data: '+e.message+'</div>'; })
+  const fresh = s => { D = JSON.parse(s); ME = D.me; STALE = 0;
+    KV.set('snap', JSON.stringify({ at: Date.now(), s })).catch(() => {});
+    opRestore(); init(); applyRoles(); opFlush(); };
+  // No signal: open from the saved copy at once, and still try the server in the background.
+  if (!navigator.onLine) return snapLoad(() => google.script.run.withSuccessHandler(fresh).withFailureHandler(() => {}).getData(PIN));
+  google.script.run.withSuccessHandler(fresh)
+    .withFailureHandler(e => { if (isPinErr(e)) return pinFail(e); snapLoad(null, 'Could not load data: ' + e.message); })
     .getData(PIN);
+}
+// The list of people as it stood when this phone last had a signal.
+function snapLoad(then, err){
+  KV.get('snap').then(raw => {
+    let ok = false;
+    if (raw) { try {
+      const sn = JSON.parse(raw);
+      D = JSON.parse(sn.s); ME = D.me; STALE = sn.at;
+      const n = new Date(), p = x => String(x).padStart(2, '0');
+      D.today = n.getFullYear() + '-' + p(n.getMonth() + 1) + '-' + p(n.getDate());   // the phone's date, not the day the copy was saved
+      opRestore(); init(); applyRoles(); ok = true;
+    } catch (e) {} }
+    if (!ok) { tab('checkin'); $('lists').innerHTML = '<div class="empty">' + esc(err || 'No internet, and no saved list on this phone yet. Open the app once where there is a signal.') + '</div>'; return; }
+    if (then) then();
+  }).catch(() => { tab('checkin'); $('lists').innerHTML = '<div class="empty">' + esc(err || 'No internet, and no saved list on this phone yet.') + '</div>'; });
+}
+function staleBar(){
+  const d = new Date(STALE), p = x => String(x).padStart(2, '0');
+  return '<div class="stale"><b>Working offline.</b> This list was saved on ' +
+    d.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' }) + ' at ' + p(d.getHours()) + ':' + p(d.getMinutes()) +
+    '. Anything you do here is kept on this phone and sent when the signal returns.</div>';
 }
 function start(){
   try {
@@ -788,7 +816,7 @@ function renderCheckin(){
       ${isDone ? '' : `<span class="abtn${a ? ' on' : ''}" data-away="${m.id}">${a ? 'Change' : 'Away'}</span>`}
       <span class="btn">${isDone ? (l.q ? '⏳ ' : '✓ ') + (l.t || 'Here') : 'Check in'}</span></div>` + (awayOpen === m.id && !isDone ? awayBox(m, a) : '');
   };
-  let h = pfNote;
+  let h = (STALE ? staleBar() : '') + pfNote;
   h += `<div class="sect">To check in (${todo.length})</div>`;
   h += todo.length ? `<div class="list">${todo.map(m => row(m,false)).join('')}</div>` : `<div class="list"><div class="empty">Everyone in this list is checked in 🎉</div></div>`;
   if (away.length) h += `<div class="sect">Away today (${away.length})</div><div class="list">${away.map(m => row(m,false)).join('')}</div>`;
@@ -815,6 +843,12 @@ function awayWire(a){
   $('awSave').onclick = () => {
     if (!awayPick) return toast('Choose a reason');
     const note = $('awNote').value.trim(), r = awayPick; box.classList.add('busy');
+    if (!navigator.onLine || OPQ.get().length) {
+      const k = opKey();
+      opAdd({ k, fn: 'markAway', a: [id, r, note, svc, new Date().toISOString()], n: m.name, d: D.today });
+      D.abs = (D.abs || []).filter(x => !(x.m === id && x.d === D.today)).concat([{ id: 'q:' + k, d: D.today, m: id, r, n: note, q: 1 }]);
+      awayOpen = ''; render(); return toast('⏳ ' + m.name + ' marked ' + r.toLowerCase() + ' — saved on this phone');
+    }
     google.script.run.withSuccessHandler(res => {
       D.abs = (D.abs || []).filter(x => !(x.m === id && x.d === D.today)).concat([{ id: res.id, d: res.d, m: id, r, n: res.n }]);
       awayOpen = ''; render(); toast(AWAY_R[r] + ' ' + m.name + ' marked ' + r.toLowerCase());
@@ -822,6 +856,14 @@ function awayWire(a){
   };
   if ($('awClr')) $('awClr').onclick = () => {
     box.classList.add('busy');
+    if (String(a.id).indexOf('q:') === 0) {            // never left the phone: just drop it
+      opDrop(a.id.slice(2)); D.abs = D.abs.filter(x => x.id !== a.id); awayOpen = ''; render(); return toast('Away reason cleared');
+    }
+    if (!navigator.onLine || OPQ.get().length) {
+      const k = opKey();
+      opAdd({ k, fn: 'clearAway', a: [a.id], n: m.name });
+      D.abs = D.abs.filter(x => x.id !== a.id); awayOpen = ''; render(); return toast('Away reason cleared — saved on this phone');
+    }
     google.script.run.withSuccessHandler(() => {
       D.abs = D.abs.filter(x => x.id !== a.id); awayOpen = ''; render(); toast('Away reason cleared');
     }).withFailureHandler(e => { box.classList.remove('busy'); if (isPinErr(e)) return pinFail(e); toast('Failed: ' + e.message); }).clearAway(PIN, a.id);
@@ -832,7 +874,7 @@ const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','
 function tap(r){
   const id = r.dataset.id, m = D.mem.find(x => x.id === id);
   const existing = D.logs.find(l => l.m === id && l.d === D.today && l.s === svc);
-  if (existing && existing.q){ ciDrop(existing.id.slice(2)); render(); return toast('Check-in removed'); }
+  if (existing && existing.q){ opDrop(existing.id.slice(2)); D.logs = D.logs.filter(l => l !== existing); render(); return toast('Check-in removed'); }
   if (existing){
     const b = r.querySelector('.btn');
     if (!r.classList.contains('arm')){            // first tap: ask, second tap within 4 s: undo
@@ -842,12 +884,17 @@ function tap(r){
     }
     r.classList.remove('arm');
     r.classList.add('busy');
+    if (!navigator.onLine || OPQ.get().length) {
+      const k = opKey();
+      opAdd({ k, fn: 'undoCheckIn', a: [existing.id], n: m ? m.name : '' });
+      D.logs = D.logs.filter(l => l !== existing); render(); return toast('Check-in removed — saved on this phone');
+    }
     google.script.run.withSuccessHandler(res => {
       D.logs = D.logs.filter(l => l !== existing); render(); toast('Check-in removed');
     }).withFailureHandler(e => { if (isPinErr(e)) return pinFail(e); r.classList.remove('busy'); toast('Failed: ' + e.message); }).undoCheckIn(PIN, existing.id);
     return;
   }
-  if (!navigator.onLine || CIQ.get().length) return ciQueue(id, svc, m);   // keep taps in order behind any waiting ones
+  if (!navigator.onLine || OPQ.get().length) return ciQueue(id, svc, m);   // keep taps in order behind any waiting ones
   r.classList.add('busy');
   google.script.run.withSuccessHandler(res => {
     if (!D.logs.some(l => l.id === res.id)) D.logs.push({ id: res.id, d: D.today, s: svc, m: id, t: res.t || '' });
@@ -855,44 +902,116 @@ function tap(r){
   }).withFailureHandler(e => { if (isPinErr(e)) return pinFail(e); r.classList.remove('busy'); if (netErr(e)) return ciQueue(id, svc, m); toast('Failed: ' + e.message); }).checkIn(PIN, id, svc);
 }
 
-/* ---- Offline check-in: taps wait on the phone and are sent, in order, when the signal returns ---- */
-const CIQ = { get(){ try { return JSON.parse(localStorage.getItem('hmmi_ciq') || '[]'); } catch (e) { return []; } },
-  set(a){ try { localStorage.setItem('hmmi_ciq', JSON.stringify(a)); } catch (e) {} netBadge();
-    // retry every 30 s while something is waiting
-    if (a.length && !CIQ.t) CIQ.t = setInterval(ciFlush, 30000); if (!a.length && CIQ.t) { clearInterval(CIQ.t); CIQ.t = 0; } } };
+/* ---- Working with no signal ----------------------------------------------
+   Everything an usher does on Check-In is written to the phone first and sent, in
+   order, when the signal returns. The sending is silent: no prompts, no waiting.
+   Repeats are safe. The server treats the same check-in, the same away mark and the
+   same new visitor as one, so two ushers working offline at the same time cannot
+   create doubles — and a visitor both of them added ends up as a single record. */
+const QKEY = 'hmmi_opq';
+(() => { try {                                  // carry over the first version's check-in queue
+  const old = localStorage.getItem('hmmi_ciq');
+  if (old && !localStorage.getItem(QKEY)) {
+    localStorage.setItem(QKEY, JSON.stringify(JSON.parse(old).map(o =>
+      ({ k: o.k, fn: 'checkIn', a: [o.m, o.s, o.at], n: o.n, d: o.d, t: o.t }))));
+  }
+  localStorage.removeItem('hmmi_ciq');
+} catch (e) {} })();
+
+const OPQ = {
+  get(){ try { return JSON.parse(localStorage.getItem(QKEY) || '[]'); } catch (e) { return []; } },
+  set(a){ try { localStorage.setItem(QKEY, JSON.stringify(a)); } catch (e) {} netBadge();
+    if (a.length && !OPQ.t) OPQ.t = setInterval(opFlush, 30000);      // keep trying while anything waits
+    if (!a.length && OPQ.t) { clearInterval(OPQ.t); OPQ.t = 0; } } };
+const opKey = () => Math.random().toString(36).slice(2, 10);
+function opAdd(op){ const q = OPQ.get(); q.push(op); OPQ.set(q); opFlush(); }
+function opDrop(k){ OPQ.set(OPQ.get().filter(x => x.k !== k)); }
 const netErr = e => !navigator.onLine || /network|http 0|failed to fetch|timed? ?out|connection|offline/i.test(String((e && e.message) || e));
-let ciBusy = false;
+let opBusy = false;
+
 function ciQueue(id, s, m){
-  const k = Math.random().toString(36).slice(2, 10), now = new Date(), q = CIQ.get();
-  const hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-  q.push({ k, m: id, s, at: now.toISOString(), d: D.today, n: m ? m.name : '', t: hm }); CIQ.set(q);
+  const k = opKey(), now = new Date(), p = x => String(x).padStart(2, '0');
+  const hm = p(now.getHours()) + ':' + p(now.getMinutes());
+  opAdd({ k, fn: 'checkIn', a: [id, s, now.toISOString()], n: m ? m.name : '', d: D.today, t: hm });
   D.logs.push({ id: 'q:' + k, d: D.today, s, m: id, t: hm, q: 1 });
   render(); toast('⏳ ' + (m ? m.name : 'Check-in') + ' saved on this phone — sent when the signal returns');
-  ciFlush();
 }
-function ciDrop(k){ CIQ.set(CIQ.get().filter(x => x.k !== k)); if (D) D.logs = D.logs.filter(l => l.id !== 'q:' + k); }
-function ciRestore(){ if (CIQ.get().length) CIQ.set(CIQ.get()); CIQ.get().forEach(x => { if (!D.logs.some(l => l.id === 'q:' + x.k)) D.logs.push({ id: 'q:' + x.k, d: x.d, s: x.s, m: x.m, t: x.t || '', q: 1 }); }); }
-function ciFlush(){
-  if (ciBusy || !navigator.onLine || !PIN) return; const it = CIQ.get()[0]; if (!it) return;
-  ciBusy = true;
-  google.script.run.withSuccessHandler(res => { ciBusy = false;
-      CIQ.set(CIQ.get().filter(x => x.k !== it.k));
-      const l = D && D.logs.find(x => x.id === 'q:' + it.k);
-      if (l) { if (D.logs.some(x => x.id === res.id)) D.logs = D.logs.filter(x => x !== l); else { l.id = res.id; delete l.q; if (res.t) l.t = res.t; } }
-      if (curTab === 'checkin' && D) render(); if (!CIQ.get().length) toast('✓ Saved check-ins sent'); ciFlush(); })
-    .withFailureHandler(e => { ciBusy = false; if (netErr(e) || isPinErr(e)) return netBadge();
-      ciDrop(it.k); toast('Not saved for ' + (it.n || 'a member') + ': ' + e.message); if (curTab === 'checkin' && D) render(); ciFlush(); })
-    .checkIn(PIN, it.m, it.s, it.at);
+
+// Put back on screen whatever is still waiting, after a reload or a cold start.
+function opRestore(){
+  if (!D) return;
+  OPQ.get().forEach(x => {
+    const d = x.d || D.today;
+    if (x.fn === 'checkIn' && !D.logs.some(l => l.id === 'q:' + x.k))
+      D.logs.push({ id: 'q:' + x.k, d, s: x.a[1], m: x.a[0], t: x.t || '', q: 1 });
+    if (x.fn === 'addVisitor') {
+      if (!D.mem.some(m => m.id === 't:' + x.k))
+        D.mem.push({ id: 't:' + x.k, name: x.n, status: (x.a[0] || {}).kind === 'member' ? 'Active' : 'Visitor', fam: '' });
+      if (x.a[1] && !D.logs.some(l => l.id === 'q:' + x.k))
+        D.logs.push({ id: 'q:' + x.k, d, s: x.a[1], m: 't:' + x.k, t: x.t || '', q: 1 });
+    }
+    if (x.fn === 'markAway' && !(D.abs || []).some(z => z.id === 'q:' + x.k))
+      (D.abs = D.abs || []).push({ id: 'q:' + x.k, d, m: x.a[0], r: x.a[1], n: x.a[2], q: 1 });
+  });
+  OPQ.set(OPQ.get());
 }
-// Header badge: offline, or check-ins still waiting to be sent.
+
+// One went through: swap the temporary entry on screen for the real one.
+function opApply(it, res){
+  if (!D) return;
+  if (it.fn === 'checkIn') {
+    const l = D.logs.find(x => x.id === 'q:' + it.k);
+    if (l) { if (D.logs.some(x => x.id === res.id)) D.logs = D.logs.filter(x => x !== l);
+             else { l.id = res.id; delete l.q; if (res.t) l.t = res.t; } }
+  } else if (it.fn === 'addVisitor') {
+    const r = JSON.parse(res), tmp = 't:' + it.k;
+    D.mem = D.mem.filter(z => z.id !== r.id);          // the real person may already be in the list
+    const m = D.mem.find(z => z.id === tmp);
+    if (m) { m.id = r.id; m.name = r.name; } else D.mem.push({ id: r.id, name: r.name, status: 'Visitor', fam: '' });
+    const l = D.logs.find(z => z.id === 'q:' + it.k);
+    if (l) { l.m = r.id;
+      if (r.chk && r.chk.id) { if (D.logs.some(z => z.id === r.chk.id)) D.logs = D.logs.filter(z => z !== l);
+                               else { l.id = r.chk.id; delete l.q; if (r.chk.t) l.t = r.chk.t; } }
+      else D.logs = D.logs.filter(z => z !== l); }
+    if (r.merged) toast(r.name + ' had already been added by someone else — kept as one person.');
+  } else if (it.fn === 'markAway') {
+    const z = (D.abs || []).find(x => x.id === 'q:' + it.k);
+    if (z) { z.id = res.id; z.d = res.d; z.n = res.n; delete z.q; }
+  }
+}
+
+// The server refused it outright (not a signal problem): take it back off the screen and say so.
+function opUndo(it, e){
+  if (!D) return;
+  D.logs = D.logs.filter(l => l.id !== 'q:' + it.k);
+  if (it.fn === 'addVisitor') D.mem = D.mem.filter(m => m.id !== 't:' + it.k);
+  if (it.fn === 'markAway') D.abs = (D.abs || []).filter(z => z.id !== 'q:' + it.k);
+  toast('Not saved' + (it.n ? ' for ' + it.n : '') + ': ' + e.message);
+}
+
+function opFlush(){
+  if (opBusy || !navigator.onLine || !PIN) return;
+  const it = OPQ.get()[0]; if (!it) return;
+  opBusy = true;
+  const after = () => { OPQ.set(OPQ.get().filter(x => x.k !== it.k)); if (curTab === 'checkin' && D) render(); opFlush(); };
+  const run = google.script.run
+    .withSuccessHandler(res => { opBusy = false; try { opApply(it, res); } catch (e) {} after(); })
+    .withFailureHandler(e => { opBusy = false;
+      if (netErr(e) || isPinErr(e)) return netBadge();    // still no signal: leave it where it is
+      opUndo(it, e); after(); });
+  run[it.fn].apply(run, [PIN].concat(it.a));
+}
+
+// Header badge: offline, or things still waiting to be sent.
 function netBadge(){
-  let b = $('netB'); if (!b) { b = document.createElement('span'); b.id = 'netB'; b.className = 'netb'; const h = $('dt'); h.parentNode.insertBefore(b, h); b.onclick = () => { ciFlush(); toast(navigator.onLine ? 'Sending…' : 'No internet — the app keeps working with what it already has'); }; }
-  const n = CIQ.get().length, off = !navigator.onLine;
+  let b = $('netB'); if (!b) { b = document.createElement('span'); b.id = 'netB'; b.className = 'netb'; const h = $('dt'); h.parentNode.insertBefore(b, h); b.onclick = () => { opFlush(); toast(navigator.onLine ? 'Sending…' : 'No internet — the app keeps working with what it already has'); }; }
+  const n = OPQ.get().length, off = !navigator.onLine;
   b.textContent = off ? 'Offline' + (n ? ' · ' + n + ' waiting' : '') : n ? '⏳ ' + n + ' to send' : '';
   b.classList.toggle('hidden', !off && !n); b.classList.toggle('off', off);
 }
-window.addEventListener('online', () => { netBadge(); ciFlush(); });
+window.addEventListener('online', () => { netBadge(); opFlush(); });
 window.addEventListener('offline', netBadge);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) opFlush(); });
 
 
 function renderRegister(){
@@ -2044,6 +2163,18 @@ function visitorSave(force){
   if (!v.first) return toast('Enter the first name');
   if (mem && !v.last) return toast('Enter the last name');
   const chk = $('vChk') && $('vChk').checked ? svc : '';
+  if (!navigator.onLine || OPQ.get().length) {
+    const k = opKey(), now = new Date(), p = x => String(x).padStart(2, '0');
+    const hm = p(now.getHours()) + ':' + p(now.getMinutes());
+    const nm = [v.first, v.middle, v.last].filter(Boolean).join(' ');
+    // queued: true tells the server to merge with anyone else who added the same person meanwhile
+    opAdd({ k, fn: 'addVisitor', a: [Object.assign({}, v, { queued: true }), chk, now.toISOString()], n: nm, d: D.today, t: hm });
+    D.mem.push({ id: 't:' + k, name: nm, status: mem ? 'Active' : 'Visitor', fam: '' });
+    if (chk) D.logs.push({ id: 'q:' + k, d: D.today, s: chk, m: 't:' + k, t: hm, q: 1 });
+    RS$ = null; H$ = null; C$ = null; render();
+    $('pv').classList.add('hidden');
+    return toast('⏳ ' + nm + ' saved on this phone — sent when the signal returns');
+  }
   b.disabled = true; b.textContent = 'Saving…';
   google.script.run.withSuccessHandler(s => {
     const r = JSON.parse(s);
