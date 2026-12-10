@@ -642,18 +642,23 @@ function meMenu(){
   $('pv').classList.remove('hidden');
 }
 $('who').onclick = meMenu; $('meAv').onclick = meMenu; $('who').style.cursor = $('meAv').style.cursor = 'pointer';
-let STALE = 0;   // when the list on screen was saved, if it came off the phone rather than the server
+let STALE = 0, REFRESHING = false;   // STALE: when the list on screen was saved, if it came off the phone
+// The app opens from the copy on the phone, which is instant, and the server refresh
+// lands behind it a second or two later. Nothing waits on the network to draw.
 function load(){
   if (!PIN) return askPin();
   PIN = PIN.split('~')[0] + (VIEW ? '~' + VIEW : '');
-  const fresh = s => { D = JSON.parse(s); ME = D.me; STALE = 0;
+  const fresh = s => { D = JSON.parse(s); ME = D.me; STALE = 0; REFRESHING = false;
     KV.set('snap', JSON.stringify({ at: Date.now(), s })).catch(() => {});
-    opRestore(); init(); applyRoles(); opFlush(); };
-  // No signal: open from the saved copy at once, and still try the server in the background.
-  if (!navigator.onLine) return snapLoad(() => google.script.run.withSuccessHandler(fresh).withFailureHandler(() => {}).getData(PIN));
-  google.script.run.withSuccessHandler(fresh)
-    .withFailureHandler(e => { if (isPinErr(e)) return pinFail(e); snapLoad(null, 'Could not load data: ' + e.message); })
+    opRestore(); init(); applyRoles(); opFlush(); setTimeout(musStart, 3000); };
+  const pull = () => google.script.run.withSuccessHandler(fresh)
+    .withFailureHandler(e => { REFRESHING = false;
+      if (isPinErr(e)) return pinFail(e);
+      if (D) return render();                                    // keep the saved copy, now marked as saved
+      snapLoad(null, 'Could not load data: ' + e.message); })
     .getData(PIN);
+  REFRESHING = navigator.onLine;
+  snapLoad(navigator.onLine ? pull : null);
 }
 // The list of people as it stood when this phone last had a signal.
 function snapLoad(then, err){
@@ -666,7 +671,8 @@ function snapLoad(then, err){
       D.today = n.getFullYear() + '-' + p(n.getMonth() + 1) + '-' + p(n.getDate());   // the phone's date, not the day the copy was saved
       opRestore(); init(); applyRoles(); ok = true;
     } catch (e) {} }
-    if (!ok) { tab('checkin'); $('lists').innerHTML = '<div class="empty">' + esc(err || 'No internet, and no saved list on this phone yet. Open the app once where there is a signal.') + '</div>'; return; }
+    if (!ok && !then) { tab('checkin'); $('lists').innerHTML = '<div class="empty">' + esc(err || 'No internet, and no saved list on this phone yet. Open the app once where there is a signal.') + '</div>'; return; }
+    if (!ok) $('lists').innerHTML = '<div class="loading">Opening…</div>';
     if (then) then();
   }).catch(() => { tab('checkin'); $('lists').innerHTML = '<div class="empty">' + esc(err || 'No internet, and no saved list on this phone yet.') + '</div>'; });
 }
@@ -816,7 +822,7 @@ function renderCheckin(){
       ${isDone ? '' : `<span class="abtn${a ? ' on' : ''}" data-away="${m.id}">${a ? 'Change' : 'Away'}</span>`}
       <span class="btn">${isDone ? (l.q ? '⏳ ' : '✓ ') + (l.t || 'Here') : 'Check in'}</span></div>` + (awayOpen === m.id && !isDone ? awayBox(m, a) : '');
   };
-  let h = (STALE ? staleBar() : '') + pfNote;
+  let h = (STALE && !REFRESHING ? staleBar() : '') + pfNote;
   h += `<div class="sect">To check in (${todo.length})</div>`;
   h += todo.length ? `<div class="list">${todo.map(m => row(m,false)).join('')}</div>` : `<div class="list"><div class="empty">Everyone in this list is checked in 🎉</div></div>`;
   if (away.length) h += `<div class="sect">Away today (${away.length})</div><div class="list">${away.map(m => row(m,false)).join('')}</div>`;
@@ -1009,7 +1015,7 @@ function netBadge(){
   b.textContent = off ? 'Offline' + (n ? ' · ' + n + ' waiting' : '') : n ? '⏳ ' + n + ' to send' : '';
   b.classList.toggle('hidden', !off && !n); b.classList.toggle('off', off);
 }
-window.addEventListener('online', () => { netBadge(); opFlush(); });
+window.addEventListener('online', () => { netBadge(); opFlush(); musStart(); });
 window.addEventListener('offline', netBadge);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) opFlush(); });
 
@@ -2224,6 +2230,44 @@ function offBtn(k, label){
   return `<button class="fbtn" onclick="offSave('${k}')">${OFF.saved[k] ? '✓ ' : '⬇ '}${e$(label)}</button>`;
 }
 function offRedraw(){ if (curTab === 'bible' && $('bOff')) $('bOff').innerHTML = offBtn('bible:' + BB.tr, 'Save the ' + BB.tr + ' for offline (about 4 MB)'); if (curTab === 'hymns' && HY && hyAa) hymnsRender(); }
+/* ---- Hymn music keeps itself on the phone ----
+   Tunes are 6-20 kB each. While the app is open the missing ones are fetched one at a
+   time, slowly, so the hymnal plays with no signal. It does nothing when the phone is
+   set to save data, and it can be switched off on the Hymns screen. */
+const MUS = { on: localStorage.getItem('hmmi_musauto') !== '0', run: 0, done: 0, total: 0, stop: 0 };
+function musSet(on){ MUS.on = on; try { localStorage.setItem('hmmi_musauto', on ? '1' : '0'); } catch (e) {} if (on) musStart(); else MUS.stop = 1; if (curTab === 'hymns' && HY) hymnsRender(); }
+function musStart(){
+  if (!MUS.on || MUS.run || !navigator.onLine || (navigator.connection || {}).saveData) return;
+  if (HY) return musAuto(HY);
+  KV.get('hymnal').then(raw => { if (!raw) return; try { const c = JSON.parse(raw); if (c && c.h) musAuto(c.h); } catch (e) {} }).catch(() => {});
+}
+function musAuto(list){
+  const seen = {};
+  // favourites first, then the rest of the book
+  (HY ? HYS.fav.map(hyGet).filter(Boolean) : []).concat(list).forEach(x => {
+    let t = null; try { t = hyTune(x); } catch (e) {}
+    if (t && t.url && !seen[t.key]) seen[t.key] = t;
+  });
+  const all = Object.values(seen); if (!all.length) return;
+  MUS.run = 1; MUS.stop = 0;
+  Promise.all(all.map(t => KV.get('mid:' + (t.id || t.key)).then(have => have ? null : t).catch(() => null)))
+    .then(res => {
+      const miss = res.filter(Boolean);
+      MUS.total = miss.length; MUS.done = 0;
+      if (!miss.length) { MUS.run = 0; return; }
+      let i = 0;
+      const next = () => {
+        if (MUS.stop || i >= miss.length || !navigator.onLine || !MUS.on) { MUS.run = 0; MUS.total = 0; if (curTab === 'hymns') hymnsRender(); return; }
+        const t = miss[i++], ck = 'mid:' + (t.id || t.key);
+        hpFetch(t).then(s => KV.set(ck, s)).catch(() => {}).then(() => {
+          MUS.done = i;
+          if (curTab === 'hymns' && (i % 5 === 0 || i === miss.length)) hymnsRender();
+          setTimeout(next, HP.on ? 2000 : 300);     // stay out of the way while a hymn is playing
+        });
+      };
+      next();
+    }).catch(() => { MUS.run = 0; });
+}
 function offSave(k){
   if (OFF.run) return toast('Already saving — wait for it to finish');
   if (!navigator.onLine) return toast('Connect to the internet to save for offline');
@@ -2370,7 +2414,7 @@ function hymnsOpen(){
   KV.get('hymnal').then(raw => { let cached = null; try { cached = raw ? JSON.parse(raw) : null; } catch (e) {} hymnsOpen2(cached); });
 }
 function hymnsOpen2(cached){
-  const use = d => { HY = d.h; HYI = { ver: d.ver, can: d.can, notes: d.notes || 0, mus: d.mus || {}, tm: d.tm || {} }; hyIndex(); hymnsRender(); djLoad(); };
+  const use = d => { HY = d.h; HYI = { ver: d.ver, can: d.can, notes: d.notes || 0, mus: d.mus || {}, tm: d.tm || {} }; hyIndex(); hymnsRender(); djLoad(); musStart(); };
   google.script.run.withSuccessHandler(s => {
     const info = JSON.parse(s);
     if (cached && cached.ver === info.ver) { cached.can = info.can; cached.notes = info.notes; cached.mus = info.mus; cached.tm = info.tm; return use(cached); }
@@ -2455,7 +2499,8 @@ function hymnsRender(){
     <div class="bset${hyAa ? '' : ' hidden'}">
       <span>Text <button class="fbtn" onclick="HYS.sz=Math.max(14,HYS.sz-1);hySave();hymnsRender()">A−</button> <button class="fbtn" onclick="HYS.sz=Math.min(34,HYS.sz+1);hySave();hymnsRender()">A+</button></span>
       <label><input type="checkbox" ${HYS.rep ? 'checked' : ''} onchange="HYS.rep=this.checked?1:0;hySave();hymnsRender()"> Show the refrain after every verse</label>
-      <span>Music for offline: ${offBtn('mus:fav', 'Favourites')} ${offBtn('mus:cis', 'Christ in Song')} ${offBtn('mus:sdah', 'SDA Hymnal')}</span>
+      <label title="Keeps hymn music on this phone so it plays with no signal"><input type="checkbox" ${MUS.on ? 'checked' : ''} onchange="musSet(this.checked)"> Keep hymn music on this phone${MUS.run && MUS.total ? ` — saving ${MUS.total - MUS.done} left` : MUS.on ? ' — all saved' : ''}</label>
+      <span>Save now: ${offBtn('mus:fav', 'Favourites')} ${offBtn('mus:cis', 'Christ in Song')} ${offBtn('mus:sdah', 'SDA Hymnal')}</span>
       ${HYI.can ? `<button class="fbtn" onclick="tmAudit()">${TMA.run ? 'Checking ' + TMA.done + ' / ' + TMA.total + '… (tap to stop)' : 'Check line timing of this book'}</button>` : ''}
       <label>Numbers <select onchange="HYS.bk=this.value;hySave();hyBook();hymnsRender()"><option value="">Our hymn book (300)</option><option value="1908"${hyBk() === 'o' ? ' selected' : ''}>Full 1908 edition (949)</option><option value="sdah"${hyBk() === 's' ? ' selected' : ''}>SDA Hymnal (695)</option></select></label>
     </div>${hyPk || !h ? hyPicker() : ''}</div>`;
