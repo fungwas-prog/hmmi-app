@@ -81,7 +81,7 @@ service cloud.firestore {
       return data().keys().hasOnly(rollFields())
         && str(data().name, 120)
         && data().kind in ['member', 'visitor']
-        && optStr('familyId', 64) && optStr('photoUrl', 500) && optStr('phone', 32)
+        && optStr('familyId', 64) && optStr('photoUrl', 500) && optStr('phone', 32) && optStr('mergedInto', 64)
         && (!('gender' in data()) || data().gender in ['Male', 'Female', null])
         && (!('familyRole' in data()) || data().familyRole in ['head', 'spouse', 'child', 'relative', 'other', null])
         && (!('status' in data()) || data().status in ['active', 'inactive', 'transferred', 'deceased']);
@@ -98,8 +98,12 @@ service cloud.firestore {
         && !('mergedInto' in data());
 
       // Ushers edit roll fields; a member edits only their own phone number.
+      // Only an Elder marks a duplicate as merged into another record, and only once.
       allow update: if validRoll() && opMeta()
-        && unchanged('createdAt') && unchanged('createdBy') && unchanged('mergedInto')
+        && unchanged('createdAt') && unchanged('createdBy')
+        && (unchanged('mergedInto')
+            || (isElder() && resource.data.get('mergedInto', null) == null
+                && data().mergedInto is string && data().mergedInto != personId))
         && byMe('updatedBy') && stampedNow('updatedAt')
         && (isUsher()
             || (isMember() && personId == myPerson()
@@ -168,6 +172,16 @@ service cloud.firestore {
         && byMe('updatedBy') && stampedNow('updatedAt') && opMeta()
         && (resource == null ? byMe('createdBy') && stampedNow('createdAt')
                              : unchanged('createdBy') && unchanged('createdAt'));
+      allow delete: if isElder();
+    }
+
+    // Pairs an Elder has looked at and said are different people.
+    match /mergeDismissed/{pairId} {
+      allow read: if isElder();
+      allow create: if isElder()
+        && data().keys().hasOnly(['a', 'b', 'by', 'at', 'opId', 'device', 'tapAt'])
+        && str(data().a, 64) && str(data().b, 64) && byMe('by') && stampedNow('at') && opMeta();
+      allow update: if false;
       allow delete: if isElder();
     }
 

@@ -291,6 +291,20 @@ describe('people', () => {
     await assertFails(deleteDoc(doc(usher(), 'families/f-mwale')));
   });
 
+  it('lets only an Elder mark a duplicate as merged, once', async () => {
+    const edit = (uid: string) => ({ updatedBy: uid, updatedAt: serverTimestamp(), ...meta() });
+    await assertFails(updateDoc(doc(usher(), 'people/p-other'), { mergedInto: 'p-ann', ...edit('u-usher') }));
+    await assertFails(updateDoc(doc(elder(), 'people/p-other'), { mergedInto: 'p-other', ...edit('u-elder') }));
+    await assertSucceeds(updateDoc(doc(elder(), 'people/p-other'), { mergedInto: 'p-ann', ...edit('u-elder') }));
+    await assertFails(updateDoc(doc(elder(), 'people/p-other'), { mergedInto: 'p-ann-son', ...edit('u-elder') }));
+    await assertFails(
+      setDoc(doc(usher(), 'mergeDismissed/a__b'), { a: 'a', b: 'b', by: 'u-usher', at: serverTimestamp(), ...meta() }),
+    );
+    await assertSucceeds(
+      setDoc(doc(elder(), 'mergeDismissed/a__b'), { a: 'a', b: 'b', by: 'u-elder', at: serverTimestamp(), ...meta() }),
+    );
+  });
+
   it('accepts a small JPEG portrait from an usher and refuses anything else', async () => {
     const photo = (dataUrl: string) => ({ dataUrl, updatedBy: 'u-usher', updatedAt: serverTimestamp(), ...meta() });
     const jpeg = 'data:image/jpeg;base64,' + 'A'.repeat(40_000);

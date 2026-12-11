@@ -58,6 +58,8 @@ export function rollFrom(id: string, d: Record<string, unknown>): RollEntry {
 export class PeopleData {
   people = $state<RollEntry[]>([]);
   families = $state<Map<string, Family>>(new Map());
+  /** Pairs an Elder said are different people (Elders only). */
+  dismissed = $state<Set<string>>(new Set());
   ready = $state(false);
   private stops: Unsubscribe[] = [];
 
@@ -75,6 +77,19 @@ export class PeopleData {
       onSnapshot(collection(this.db, 'families'), (snap) => {
         this.families = new Map(snap.docs.map((d) => [d.id, { id: d.id, name: String(d.get('name') ?? '') }]));
       }),
+    );
+  }
+
+  /** Elders only: the pairs already reviewed as different people. */
+  watchDismissed() {
+    this.stops.push(
+      onSnapshot(
+        collection(this.db, 'mergeDismissed'),
+        (snap) => {
+          this.dismissed = new Set(snap.docs.map((d) => d.id));
+        },
+        () => {},
+      ),
     );
   }
 

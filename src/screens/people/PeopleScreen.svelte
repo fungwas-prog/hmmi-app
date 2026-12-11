@@ -12,6 +12,7 @@
     const [db, sync] = await Promise.all([getDb(), syncFor(uid)]);
     data = new PeopleData(db);
     data.start();
+    if (elder) data.watchDismissed();
     return { data, sync };
   }
   const ready = load();

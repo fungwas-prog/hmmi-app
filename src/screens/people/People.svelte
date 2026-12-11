@@ -4,6 +4,8 @@
   import { FAMILY_ROLE_LABEL, STATUS_LABEL, byFamilyRole } from '../../../shared/people';
   import PersonSheet from './PersonSheet.svelte';
   import FamilySheet from './FamilySheet.svelte';
+  import MergeSheet from './MergeSheet.svelte';
+  import { findDuplicates } from '../../../shared/duplicates';
   import { createFamily } from './actions';
 
   let { data, sync, elder }: { data: PeopleData; sync: SyncEngine; elder: boolean } = $props();
@@ -15,6 +17,9 @@
   let openFamily = $state<string | null>(null);
   let newFamily = $state('');
   let toast = $state('');
+  let reviewing = $state(false);
+  // Elders review likely duplicates; worked out on this phone from the roll.
+  const duplicates = $derived(elder ? findDuplicates(data.people, data.dismissed) : []);
 
   const shown = $derived.by(() => {
     const needle = q.trim().toLowerCase();
@@ -82,6 +87,12 @@
     />
   </label>
 
+  {#if elder && duplicates.length}
+    <button class="dups" onclick={() => (reviewing = true)}>
+      Possible duplicates ({duplicates.length}) — review
+    </button>
+  {/if}
+
   {#if !data.ready}
     <p class="muted" aria-busy="true">Opening People…</p>
   {:else if view === 'people'}
@@ -146,6 +157,18 @@
   />
 {/if}
 
+{#if reviewing}
+  <MergeSheet
+    {data}
+    {sync}
+    pairs={duplicates}
+    onclose={(msg) => {
+      reviewing = false;
+      say(msg);
+    }}
+  />
+{/if}
+
 {#if openFamily}
   <FamilySheet
     {data}
@@ -189,6 +212,15 @@
     border: 1px solid var(--c-border);
     border-radius: var(--radius);
     background: var(--c-surface);
+  }
+  .dups {
+    width: 100%;
+    margin: 0.75rem 0 0;
+    border: 1px solid var(--c-wait);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+    font-weight: 600;
+    color: var(--c-text);
   }
   .filters {
     display: flex;
