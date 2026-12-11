@@ -1,0 +1,140 @@
+<script lang="ts">
+  import type { User } from 'firebase/auth';
+  import { tabsFor, type AccessClaims, type Tab } from '../../shared/roles';
+  import { signOutAndWipe } from '../lib/auth';
+  import SyncDot from '../lib/SyncDot.svelte';
+
+  let { user, access }: { user: User; access: AccessClaims } = $props();
+
+  const TAB_LABELS: Record<Tab, string> = {
+    home: 'Home',
+    checkin: 'Check-In',
+    register: 'Register',
+    finance: 'Finance',
+    care: 'Care',
+    people: 'People',
+    hymns: 'Hymns',
+    bible: 'Bible',
+    more: 'More',
+  };
+  const ROLE_LABELS: Record<string, string> = {
+    member: 'Member',
+    usher: 'Usher',
+    care: 'Care team',
+    treasurer: 'Treasurer',
+    elder: 'Elder',
+    admin: 'Admin',
+  };
+
+  const tabs = $derived(tabsFor(access.roles));
+  let current = $state<Tab>('home');
+  let signingOut = $state(false);
+
+  async function signOut() {
+    signingOut = true;
+    await signOutAndWipe();
+  }
+</script>
+
+<div class="shell">
+  <header>
+    <h1>HMMI</h1>
+    <SyncDot />
+  </header>
+
+  <main id="main" tabindex="-1">
+    {#if current === 'home'}
+      <section class="card" aria-labelledby="who">
+        <h2 id="who">Welcome, {user.displayName ?? user.email}</h2>
+        <p>
+          Signed in as {user.email}. Your roles:
+          <span data-testid="roles">{access.roles.map((r) => ROLE_LABELS[r]).join(', ')}</span>.
+        </p>
+      </section>
+    {:else if current === 'more'}
+      <section class="card">
+        <h2>More</h2>
+        <button class="btn" onclick={signOut} disabled={signingOut}>
+          {signingOut ? 'Signing out…' : 'Sign out and remove my data from this phone'}
+        </button>
+      </section>
+    {:else}
+      <section class="card">
+        <h2>{TAB_LABELS[current]}</h2>
+        <p>This screen arrives in a later phase of 2.0.</p>
+      </section>
+    {/if}
+  </main>
+
+  <nav aria-label="Main">
+    {#each tabs as tab (tab)}
+      <button
+        class:active={current === tab}
+        aria-current={current === tab ? 'page' : undefined}
+        onclick={() => (current = tab)}
+      >
+        {TAB_LABELS[tab]}
+      </button>
+    {/each}
+  </nav>
+</div>
+
+<style>
+  .shell {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    min-height: 100dvh;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: calc(0.5rem + env(safe-area-inset-top)) 1rem 0.5rem;
+    background: var(--c-brand);
+    color: var(--c-brand-ink);
+  }
+  h1 {
+    margin: 0;
+    font-size: var(--text-lg);
+  }
+  main {
+    padding: 1rem;
+    outline: none;
+  }
+  .card {
+    max-width: 40rem;
+    margin: 0 auto;
+    padding: 1rem 1.25rem;
+    border-radius: var(--radius);
+    background: var(--c-surface);
+  }
+  .card h2 {
+    margin: 0 0 0.5rem;
+    font-size: var(--text-lg);
+  }
+  .card p {
+    margin: 0 0 0.75rem;
+  }
+  nav {
+    position: sticky;
+    bottom: 0;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid var(--c-border);
+    background: var(--c-bg);
+  }
+  nav button {
+    min-height: 56px;
+    border: 0;
+    background: none;
+    font-size: var(--text-sm);
+    color: var(--c-muted);
+  }
+  nav button.active {
+    color: var(--c-brand);
+    font-weight: 700;
+    box-shadow: inset 0 3px 0 var(--c-brand);
+  }
+</style>

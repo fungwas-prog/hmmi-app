@@ -1,0 +1,6 @@
+dist
+android
+functions/lib
+package-lock.json
+functions/package-lock.json
+firestore-debug.log

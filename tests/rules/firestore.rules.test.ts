@@ -1,0 +1,379 @@
+/**
+ * Security rules, tested against the Firestore emulator.
+ * Run with: npm run test:rules   (starts the emulator for you)
+ */
+import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+  type RulesTestEnvironment,
+} from '@firebase/rules-unit-testing';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp, setLogLevel } from 'firebase/firestore';
+import type { Role } from '../../shared/roles';
+
+let env: RulesTestEnvironment;
+const DAY = 86_400;
+const now = () => Math.floor(Date.now() / 1000);
+
+interface As {
+  roles?: Role[];
+  personId?: string;
+  familyId?: string | null;
+  /** How many seconds ago the person signed in. */
+  signedInAgo?: number;
+}
+
+function db(uid: string, as: As = {}) {
+  const authTime = now() - (as.signedInAgo ?? 60);
+  return env
+    .authenticatedContext(uid, {
+      roles: as.roles ?? [],
+      personId: as.personId ?? '',
+      familyId: as.familyId ?? null,
+      auth_time: authTime,
+      iat: authTime,
+    })
+    .firestore();
+}
+
+const anon = () => env.unauthenticatedContext().firestore();
+const usher = () => db('u-usher', { roles: ['member', 'usher'], personId: 'p-usher' });
+const member = () => db('u-ann', { roles: ['member'], personId: 'p-ann', familyId: 'f-ann' });
+const care = () => db('u-care', { roles: ['member', 'care'], personId: 'p-care' });
+const elder = () => db('u-elder', { roles: ['member', 'elder'], personId: 'p-elder' });
+const treasurer = (signedInAgo = 60) => db('u-tr1', { roles: ['member', 'treasurer'], personId: 'p-tr1', signedInAgo });
+const treasurer2 = (signedInAgo = 60) =>
+  db('u-tr2', { roles: ['member', 'treasurer'], personId: 'p-tr2', signedInAgo });
+const admin = () => db('u-admin', { roles: ['member', 'admin'], personId: 'p-admin' });
+const unlinked = () => db('u-new', {});
+
+const meta = () => ({ opId: crypto.randomUUID(), device: 'test-phone', tapAt: Timestamp.now() });
+
+function person(uid: string, extra: Record<string, unknown> = {}) {
+  return {
+    name: 'Grace Banda',
+    kind: 'visitor',
+    familyId: null,
+    phone: '+265999000111',
+    createdBy: uid,
+    createdAt: serverTimestamp(),
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+    ...meta(),
+    ...extra,
+  };
+}
+
+function attendance(uid: string, serviceDate: string, personId: string, extra: Record<string, unknown> = {}) {
+  return {
+    serviceDate,
+    personId,
+    state: 'present',
+    by: uid,
+    updatedAt: serverTimestamp(),
+    ...meta(),
+    ...extra,
+  };
+}
+
+function contribution(uid: string, receiptNo: string, extra: Record<string, unknown> = {}) {
+  return {
+    receiptNo,
+    personId: 'p-ann',
+    amount: 5000,
+    currency: 'USD',
+    fund: 'Tithe',
+    method: 'cash',
+    status: 'pending',
+    createdBy: uid,
+    createdAt: serverTimestamp(),
+    ...meta(),
+    ...extra,
+  };
+}
+
+/** Writes test data with rules switched off. */
+async function seed(path: string, data: Record<string, unknown>) {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), path), data);
+  });
+}
+
+beforeAll(async () => {
+  setLogLevel('error');
+  env = await initializeTestEnvironment({
+    projectId: 'demo-hmmi-rules',
+    firestore: { rules: readFileSync('firestore.rules', 'utf8') },
+  });
+});
+
+afterAll(async () => {
+  await env?.cleanup();
+});
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await seed('people/p-ann', { name: 'Ann Phiri', kind: 'member', familyId: 'f-ann', phone: '+265888' });
+  await seed('people/p-ann-son', { name: 'Tom Phiri', kind: 'member', familyId: 'f-ann', phone: null });
+  await seed('people/p-other', { name: 'Joe Mwale', kind: 'member', familyId: 'f-other', phone: '+265777' });
+  await seed('people/p-ann/private/profile', { email: 'ann@example.com', address: 'Area 47' });
+});
+
+describe('sign-in and sessions', () => {
+  it('denies everything to signed-out visitors', async () => {
+    await assertFails(getDoc(doc(anon(), 'people/p-ann')));
+    await assertFails(getDoc(doc(anon(), 'services/2026-12-12')));
+    await assertFails(getDoc(doc(anon(), 'config/app')));
+  });
+
+  it('gives a signed-in account that is not linked to a person no church data', async () => {
+    await assertFails(getDoc(doc(unlinked(), 'people/p-ann')));
+    await assertFails(getDoc(doc(unlinked(), 'services/2026-12-12')));
+    await assertSucceeds(getDoc(doc(unlinked(), 'users/u-new')));
+  });
+
+  it('ignores a role that comes without a linked person', async () => {
+    const orphan = db('u-x', { roles: ['admin'] });
+    await assertFails(getDoc(doc(orphan, 'config/app')));
+  });
+
+  it('ends a member session after 30 days', async () => {
+    const day29 = db('u-ann', { roles: ['member'], personId: 'p-ann', signedInAgo: 29 * DAY });
+    const day31 = db('u-ann', { roles: ['member'], personId: 'p-ann', signedInAgo: 31 * DAY });
+    await assertSucceeds(getDoc(doc(day29, 'people/p-ann')));
+    await assertFails(getDoc(doc(day31, 'people/p-ann')));
+  });
+
+  it('ends Treasurer and Admin sessions after 7 days', async () => {
+    await assertSucceeds(getDoc(doc(treasurer(6 * DAY), 'contributions/R-1')));
+    await assertFails(getDoc(doc(treasurer(8 * DAY), 'contributions/R-1')));
+    const oldAdmin = db('u-admin', { roles: ['admin'], personId: 'p-admin', signedInAgo: 8 * DAY });
+    await assertFails(getDoc(doc(oldAdmin, 'config/app')));
+  });
+
+  it('never lets the app write accounts or person links', async () => {
+    await assertFails(setDoc(doc(admin(), 'users/u-ann'), { roles: ['admin'] }));
+    await assertFails(setDoc(doc(admin(), 'personLinks/p-ann'), { uid: 'u-admin' }));
+    await assertFails(getDoc(doc(member(), 'users/u-other')));
+  });
+});
+
+describe('people', () => {
+  it('lets a member read only their own record and family', async () => {
+    await assertSucceeds(getDoc(doc(member(), 'people/p-ann')));
+    await assertSucceeds(getDoc(doc(member(), 'people/p-ann-son')));
+    await assertFails(getDoc(doc(member(), 'people/p-other')));
+  });
+
+  it('lets an usher read the roll and add a visitor offline-style with a phone-made id', async () => {
+    await assertSucceeds(getDoc(doc(usher(), 'people/p-other')));
+    await assertSucceeds(setDoc(doc(usher(), 'people/v-8f2c'), person('u-usher')));
+  });
+
+  it('rejects a visitor whose audit fields name someone else', async () => {
+    await assertFails(setDoc(doc(usher(), 'people/v-1'), person('u-usher', { createdBy: 'u-elder' })));
+    await assertFails(setDoc(doc(usher(), 'people/v-2'), person('u-usher', { updatedBy: 'u-elder' })));
+  });
+
+  it('rejects a client-chosen timestamp in place of the server time', async () => {
+    await assertFails(setDoc(doc(usher(), 'people/v-3'), person('u-usher', { createdAt: Timestamp.now() })));
+  });
+
+  it('rejects unknown fields on the roll, so private data cannot leak into it', async () => {
+    await assertFails(setDoc(doc(usher(), 'people/v-4'), person('u-usher', { address: 'Area 47' })));
+  });
+
+  it('rejects a write without operation metadata', async () => {
+    const { opId: _drop, ...noOp } = person('u-usher');
+    await assertFails(setDoc(doc(usher(), 'people/v-5'), noOp));
+  });
+
+  it('does not let a member create people', async () => {
+    await assertFails(setDoc(doc(member(), 'people/v-6'), person('u-ann')));
+  });
+
+  it('lets a member change their own phone number and nothing else', async () => {
+    const edit = { updatedBy: 'u-ann', updatedAt: serverTimestamp(), ...meta() };
+    await assertSucceeds(updateDoc(doc(member(), 'people/p-ann'), { phone: '+265111', ...edit }));
+    await assertFails(updateDoc(doc(member(), 'people/p-ann'), { name: 'Queen Ann', ...edit }));
+    await assertFails(updateDoc(doc(member(), 'people/p-ann-son'), { phone: '+265222', ...edit }));
+  });
+
+  it('lets an usher edit roll fields but not the creation stamp', async () => {
+    const edit = { updatedBy: 'u-usher', updatedAt: serverTimestamp(), ...meta() };
+    await assertSucceeds(updateDoc(doc(usher(), 'people/p-other'), { name: 'Joseph Mwale', ...edit }));
+    await assertFails(updateDoc(doc(usher(), 'people/p-other'), { createdBy: 'u-usher', ...edit }));
+  });
+
+  it('only lets an Admin delete a person', async () => {
+    await assertFails(deleteDoc(doc(elder(), 'people/p-other')));
+    await assertSucceeds(deleteDoc(doc(admin(), 'people/p-other')));
+  });
+
+  it('keeps private profiles from ushers', async () => {
+    await assertFails(getDoc(doc(usher(), 'people/p-ann/private/profile')));
+    await assertSucceeds(getDoc(doc(member(), 'people/p-ann/private/profile')));
+    await assertSucceeds(getDoc(doc(elder(), 'people/p-ann/private/profile')));
+  });
+
+  it('lets a member edit their email and address but not their birth date', async () => {
+    const stamp = { updatedBy: 'u-ann', updatedAt: serverTimestamp() };
+    await assertSucceeds(updateDoc(doc(member(), 'people/p-ann/private/profile'), { address: 'Area 10', ...stamp }));
+    await assertFails(updateDoc(doc(member(), 'people/p-ann/private/profile'), { birthDate: '1990-01-01', ...stamp }));
+  });
+
+  it('keeps history append-only and visible to Elders', async () => {
+    const entry = { field: 'phone', from: '+265888', to: '+265111', by: 'u-usher', at: serverTimestamp(), ...meta() };
+    await assertSucceeds(setDoc(doc(usher(), 'people/p-ann/history/h1'), entry));
+    await assertFails(setDoc(doc(usher(), 'people/p-ann/history/h1'), { ...entry, to: 'changed' }));
+    await assertFails(getDoc(doc(usher(), 'people/p-ann/history/h1')));
+    await assertSucceeds(getDoc(doc(elder(), 'people/p-ann/history/h1')));
+  });
+});
+
+describe('attendance', () => {
+  it('lets two ushers tick the same person into one record', async () => {
+    const id = 'attendance/2026-12-12_p-ann';
+    const usher2 = db('u-usher2', { roles: ['usher'], personId: 'p-usher2' });
+    await assertSucceeds(setDoc(doc(usher(), id), attendance('u-usher', '2026-12-12', 'p-ann')));
+    await assertSucceeds(setDoc(doc(usher2, id), attendance('u-usher2', '2026-12-12', 'p-ann')));
+  });
+
+  it('rejects a record whose id does not match its service date and person', async () => {
+    await assertFails(
+      setDoc(doc(usher(), 'attendance/2026-12-12_p-other'), attendance('u-usher', '2026-12-12', 'p-ann')),
+    );
+  });
+
+  it('records away with a reason and rejects unknown states', async () => {
+    const id = 'attendance/2026-12-12_p-ann';
+    await assertSucceeds(
+      setDoc(doc(usher(), id), attendance('u-usher', '2026-12-12', 'p-ann', { state: 'away', reason: 'Travelling' })),
+    );
+    await assertFails(setDoc(doc(usher(), id), attendance('u-usher', '2026-12-12', 'p-ann', { state: 'late' })));
+  });
+
+  it("rejects a check-in recorded in someone else's name", async () => {
+    await assertFails(
+      setDoc(doc(usher(), 'attendance/2026-12-12_p-ann'), attendance('u-elder', '2026-12-12', 'p-ann')),
+    );
+  });
+
+  it('lets a member read their own attendance but not write it', async () => {
+    await seed('attendance/2026-12-12_p-ann', { serviceDate: '2026-12-12', personId: 'p-ann', state: 'present' });
+    await seed('attendance/2026-12-12_p-other', { serviceDate: '2026-12-12', personId: 'p-other', state: 'present' });
+    await assertSucceeds(getDoc(doc(member(), 'attendance/2026-12-12_p-ann')));
+    await assertFails(getDoc(doc(member(), 'attendance/2026-12-12_p-other')));
+    await assertFails(setDoc(doc(member(), 'attendance/2026-12-19_p-ann'), attendance('u-ann', '2026-12-19', 'p-ann')));
+  });
+
+  it('never deletes attendance', async () => {
+    await seed('attendance/2026-12-12_p-ann', { serviceDate: '2026-12-12', personId: 'p-ann', state: 'present' });
+    await assertFails(deleteDoc(doc(admin(), 'attendance/2026-12-12_p-ann')));
+  });
+});
+
+describe('care', () => {
+  const note = (uid: string, assignees: string[]) => ({
+    personId: 'p-ann',
+    assignees,
+    body: 'Visited; family is well.',
+    by: uid,
+    createdAt: serverTimestamp(),
+    ...meta(),
+  });
+
+  it('lets the care team add notes but never edit them', async () => {
+    await assertSucceeds(setDoc(doc(care(), 'careNotes/n1'), note('u-care', ['u-care'])));
+    await assertFails(setDoc(doc(care(), 'careNotes/n1'), note('u-care', ['u-care'])));
+  });
+
+  it('shows a care note only to its assignees and Elders', async () => {
+    await seed('careNotes/n2', { personId: 'p-ann', assignees: ['u-care'], body: 'x', by: 'u-care' });
+    await seed('careNotes/n3', { personId: 'p-ann', assignees: ['u-other'], body: 'x', by: 'u-other' });
+    await assertSucceeds(getDoc(doc(care(), 'careNotes/n2')));
+    await assertFails(getDoc(doc(care(), 'careNotes/n3')));
+    await assertSucceeds(getDoc(doc(elder(), 'careNotes/n3')));
+    await assertFails(getDoc(doc(usher(), 'careNotes/n2')));
+    await assertFails(getDoc(doc(treasurer(), 'careNotes/n2')));
+  });
+
+  it('lets a member send a prayer request only as themselves', async () => {
+    const req = (personId: string) => ({
+      personId,
+      body: 'Please pray for my exams',
+      private: true,
+      by: 'u-ann',
+      createdAt: serverTimestamp(),
+      ...meta(),
+    });
+    await assertSucceeds(setDoc(doc(member(), 'prayerRequests/r1'), req('p-ann')));
+    await assertFails(setDoc(doc(member(), 'prayerRequests/r2'), req('p-other')));
+    await assertSucceeds(getDoc(doc(care(), 'prayerRequests/r1')));
+    await assertFails(getDoc(doc(usher(), 'prayerRequests/r1')));
+  });
+});
+
+describe('finance', () => {
+  it('keeps contributions from everyone but Treasurers and Admins, Elders included', async () => {
+    await seed('contributions/R-1', { status: 'pending' });
+    await assertSucceeds(getDoc(doc(treasurer(), 'contributions/R-1')));
+    await assertSucceeds(getDoc(doc(admin(), 'contributions/R-1')));
+    await assertFails(getDoc(doc(elder(), 'contributions/R-1')));
+    await assertFails(getDoc(doc(usher(), 'contributions/R-1')));
+    await assertFails(getDoc(doc(member(), 'contributions/R-1')));
+  });
+
+  it('accepts a new entry only as pending, under its own receipt number', async () => {
+    await assertSucceeds(setDoc(doc(treasurer(), 'contributions/R-100'), contribution('u-tr1', 'R-100')));
+    await assertFails(
+      setDoc(doc(treasurer(), 'contributions/R-101'), contribution('u-tr1', 'R-101', { status: 'approved' })),
+    );
+    await assertFails(setDoc(doc(treasurer(), 'contributions/R-102'), contribution('u-tr1', 'R-999')));
+    await assertFails(setDoc(doc(treasurer(), 'contributions/R-103'), contribution('u-tr1', 'R-103', { amount: -5 })));
+  });
+
+  it('refuses a second write to the same receipt number, so a retried receipt is not counted twice', async () => {
+    await assertSucceeds(setDoc(doc(treasurer(), 'contributions/R-200'), contribution('u-tr1', 'R-200')));
+    await assertFails(setDoc(doc(treasurer(), 'contributions/R-200'), contribution('u-tr1', 'R-200')));
+  });
+
+  it('needs a second Treasurer, recently signed in, to approve', async () => {
+    await seed('contributions/R-300', { ...contribution('u-tr1', 'R-300'), createdAt: Timestamp.now() });
+    const review = (uid: string) => ({ status: 'approved', reviewedBy: uid, reviewedAt: serverTimestamp() });
+    await assertFails(updateDoc(doc(treasurer(), 'contributions/R-300'), review('u-tr1')));
+    await assertFails(updateDoc(doc(treasurer2(3600), 'contributions/R-300'), review('u-tr2')));
+    await assertFails(updateDoc(doc(treasurer2(), 'contributions/R-300'), { ...review('u-tr2'), amount: 1 }));
+    await assertSucceeds(updateDoc(doc(treasurer2(), 'contributions/R-300'), review('u-tr2')));
+    await assertFails(updateDoc(doc(treasurer2(), 'contributions/R-300'), { ...review('u-tr2'), status: 'rejected' }));
+  });
+
+  it('never deletes a contribution', async () => {
+    await seed('contributions/R-400', { status: 'pending' });
+    await assertFails(deleteDoc(doc(admin(), 'contributions/R-400')));
+  });
+});
+
+describe('content and settings', () => {
+  it('shows members only published announcements', async () => {
+    await seed('announcements/a1', { status: 'published', title: 'Camp meeting' });
+    await seed('announcements/a2', { status: 'draft', title: 'Draft' });
+    await assertSucceeds(getDoc(doc(member(), 'announcements/a1')));
+    await assertFails(getDoc(doc(member(), 'announcements/a2')));
+    await assertSucceeds(getDoc(doc(elder(), 'announcements/a2')));
+    await assertFails(setDoc(doc(usher(), 'announcements/a3'), { status: 'published' }));
+  });
+
+  it('lets only Admins change settings', async () => {
+    await assertSucceeds(getDoc(doc(member(), 'config/app')));
+    await assertFails(setDoc(doc(elder(), 'config/app'), { sabbathFreeze: false }));
+    await assertSucceeds(setDoc(doc(admin(), 'config/app'), { sabbathFreeze: false }));
+  });
+
+  it('denies collections that have no rules yet', async () => {
+    await assertFails(getDoc(doc(admin(), 'expenses/e1')));
+    await assertFails(setDoc(doc(admin(), 'expenses/e1'), { amount: 1 }));
+  });
+});

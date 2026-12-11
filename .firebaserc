@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "default": "demo-hmmi",
+    "test": "hmmi-activity-book-test",
+    "live": "hmmi-activity-book"
+  }
+}

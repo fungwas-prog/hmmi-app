@@ -1,0 +1,108 @@
+/*
+ * Named styles. The HMMI colours from Version 55 should replace the
+ * placeholder values below when its stylesheet is ported (Phase 1).
+ */
+:root {
+  --c-brand: #1f3a5f;
+  --c-brand-ink: #ffffff;
+  --c-accent: #c8962e;
+  --c-bg: #ffffff;
+  --c-surface: #f4f6f9;
+  --c-text: #1b1f24;
+  --c-muted: #535c68;
+  --c-border: #d5dae1;
+  --c-ok: #1e7b34;
+  --c-wait: #b26a00;
+  --c-bad: #b3261e;
+  --c-focus: #2563eb;
+
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+  --text: 1rem; /* 16 px base */
+  --text-sm: 0.9375rem; /* 15 px: the smallest text in the app */
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --tap: 44px; /* minimum tap target */
+  --radius: 10px;
+  --space: 1rem;
+
+  color-scheme: light dark;
+  font-family: var(--font);
+  font-size: 100%;
+  line-height: 1.5;
+  color: var(--c-text);
+  background: var(--c-bg);
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --c-brand: #9cc0ea;
+    --c-brand-ink: #0d1b2a;
+    --c-bg: #111418;
+    --c-surface: #1b2027;
+    --c-text: #eef1f5;
+    --c-muted: #aab3bf;
+    --c-border: #363e49;
+    --c-ok: #5cc77a;
+    --c-wait: #f0b050;
+    --c-bad: #f2867f;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-size: var(--text);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-height: var(--tap);
+  min-width: var(--tap);
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 2px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0 1.25rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  font-weight: 600;
+}
+
+.btn-primary {
+  background: var(--c-brand);
+  color: var(--c-brand-ink);
+  border-color: transparent;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

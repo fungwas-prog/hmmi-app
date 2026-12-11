@@ -1,0 +1,219 @@
+rules_version = '2';
+
+// HMMI Activity Book 2.0: who may read and write what.
+//
+// Identity comes only from the sign-in token, never from a form field:
+//   request.auth.token.roles     list of roles (see shared/roles.ts)
+//   request.auth.token.personId  the person record this account is linked to
+//   request.auth.token.familyId  that person's family, or null
+// Roles are set by the setAccess Cloud Function; no client can write them.
+//
+// Anything not matched below is denied.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- Identity and sessions --------------------------------------------
+
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function ageSec() { return request.time.toMillis() / 1000 - request.auth.token.auth_time; }
+    function roles() { return request.auth.token.get('roles', []); }
+    function has(r) { return r in roles(); }
+    function myPerson() { return request.auth.token.get('personId', ''); }
+    function myFamily() { return request.auth.token.get('familyId', null); }
+
+    // Treasurer and Admin sessions last 7 days; everyone else 30.
+    function sessionLimitDays() { return (has('treasurer') || has('admin')) ? 7 : 30; }
+    function session() { return signedIn() && ageSec() < sessionLimitDays() * 86400; }
+    // Approving money: signed in within the last 10 minutes.
+    function recentSignIn() { return session() && ageSec() < 600; }
+
+    // Keep in step with shared/roles.ts.
+    function isMember() { return session() && roles().size() > 0 && myPerson() != ''; }
+    function isAdmin() { return isMember() && has('admin'); }
+    function isElder() { return isMember() && (has('elder') || has('admin')); }
+    function isUsher() { return isMember() && (has('usher') || isElder()); }
+    function isCare() { return isMember() && (has('care') || isElder()); }
+    function isTreasurer() { return isMember() && (has('treasurer') || has('admin')); }
+
+    // ---- Field helpers ------------------------------------------------------
+
+    function data() { return request.resource.data; }
+    function changed() { return data().diff(resource.data).affectedKeys(); }
+    function unchanged(f) { return !(f in changed()); }
+    function str(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+    function optStr(f, max) { return !(f in data()) || data()[f] == null || (data()[f] is string && data()[f].size() <= max); }
+    function isDate(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+    // Stamped by the client with serverTimestamp(), so queued offline writes get the commit time.
+    function stampedNow(f) { return data()[f] == request.time; }
+    function byMe(f) { return data()[f] == uid(); }
+    // Metadata every queued write carries (see blueprint, "Four rules for every write").
+    function opMeta() {
+      return str(data().opId, 64) && str(data().device, 64) && data().tapAt is timestamp;
+    }
+
+    // ---- Accounts -----------------------------------------------------------
+
+    // Written only by Cloud Functions (Admin SDK). The app watches its own
+    // document to know when to refresh its token after a role change.
+    match /users/{userId} {
+      allow read: if signedIn() && (userId == uid() || isAdmin());
+      allow write: if false;
+    }
+
+    // One Google account per person: setAccess claims personLinks/{personId}.
+    match /personLinks/{personId} {
+      allow read: if isElder();
+      allow write: if false;
+    }
+
+    // ---- People -------------------------------------------------------------
+
+    // The roll: only what Check-In needs. Anything more personal lives in
+    // people/{id}/private/profile.
+    function rollFields() {
+      return ['name', 'familyId', 'photoUrl', 'phone', 'kind', 'mergedInto',
+              'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'opId', 'device', 'tapAt'];
+    }
+    function validRoll() {
+      return data().keys().hasOnly(rollFields())
+        && str(data().name, 120)
+        && data().kind in ['member', 'visitor']
+        && optStr('familyId', 64) && optStr('photoUrl', 500) && optStr('phone', 32);
+    }
+
+    match /people/{personId} {
+      allow read: if isUsher()
+        || (isMember() && (personId == myPerson()
+             || (myFamily() != null && resource.data.familyId == myFamily())));
+
+      allow create: if isUsher() && validRoll() && opMeta()
+        && byMe('createdBy') && stampedNow('createdAt')
+        && byMe('updatedBy') && stampedNow('updatedAt')
+        && !('mergedInto' in data());
+
+      // Ushers edit roll fields; a member edits only their own phone number.
+      allow update: if validRoll() && opMeta()
+        && unchanged('createdAt') && unchanged('createdBy') && unchanged('mergedInto')
+        && byMe('updatedBy') && stampedNow('updatedAt')
+        && (isUsher()
+            || (isMember() && personId == myPerson()
+                && changed().hasOnly(['phone', 'updatedAt', 'updatedBy', 'opId', 'device', 'tapAt'])));
+
+      allow delete: if isAdmin();
+
+      match /private/profile {
+        function validProfile() {
+          return data().keys().hasOnly(['email', 'address', 'birthDate', 'updatedAt', 'updatedBy'])
+            && optStr('email', 200) && optStr('address', 300)
+            && (!('birthDate' in data()) || data().birthDate == null || isDate(data().birthDate))
+            && byMe('updatedBy') && stampedNow('updatedAt');
+        }
+        allow read: if isElder() || (isMember() && personId == myPerson());
+        allow create, update: if validProfile()
+          && (isElder()
+              || (isMember() && personId == myPerson()
+                  && (resource == null ? data().keys() : changed())
+                       .hasOnly(['email', 'address', 'updatedAt', 'updatedBy'])));
+        allow delete: if isAdmin();
+      }
+
+      // Append-only change history: who, when, old value, new value.
+      match /history/{changeId} {
+        allow read: if isElder();
+        allow create: if (isUsher() || (isMember() && personId == myPerson()))
+          && data().keys().hasOnly(['field', 'from', 'to', 'by', 'at', 'opId', 'device', 'tapAt'])
+          && str(data().field, 64) && byMe('by') && stampedNow('at') && opMeta();
+        allow update, delete: if false;
+      }
+    }
+
+    // ---- Services and attendance -------------------------------------------
+
+    match /services/{serviceId} {
+      allow read: if isMember();
+      allow write: if isElder();
+    }
+
+    // Id is serviceDate_personId, so two ushers ticking the same person write
+    // the same record.
+    match /attendance/{recordId} {
+      function validAttendance() {
+        return data().keys().hasOnly(['serviceDate', 'personId', 'state', 'reason',
+                                      'by', 'updatedAt', 'opId', 'device', 'tapAt'])
+          && isDate(data().serviceDate) && str(data().personId, 64)
+          && recordId == data().serviceDate + '_' + data().personId
+          && data().state in ['present', 'absent', 'away']
+          && optStr('reason', 200)
+          && byMe('by') && stampedNow('updatedAt') && opMeta();
+      }
+      allow read: if isUsher() || (isMember() && resource.data.personId == myPerson());
+      allow create: if isUsher() && validAttendance();
+      allow update: if isUsher() && validAttendance()
+        && unchanged('serviceDate') && unchanged('personId');
+      allow delete: if false;
+    }
+
+    // ---- Care ---------------------------------------------------------------
+
+    // Notes are appended, never edited, so offline notes cannot conflict.
+    match /careNotes/{noteId} {
+      allow read: if isElder() || (isCare() && uid() in resource.data.assignees);
+      allow create: if isCare()
+        && data().keys().hasOnly(['personId', 'assignees', 'body', 'by', 'createdAt', 'opId', 'device', 'tapAt'])
+        && str(data().personId, 64) && str(data().body, 5000)
+        && data().assignees is list && uid() in data().assignees && data().assignees.size() <= 10
+        && byMe('by') && stampedNow('createdAt') && opMeta();
+      allow update, delete: if false;
+    }
+
+    match /prayerRequests/{requestId} {
+      allow read: if isCare() || (isMember() && resource.data.by == uid());
+      allow create: if isMember()
+        && data().keys().hasOnly(['personId', 'body', 'private', 'by', 'createdAt', 'opId', 'device', 'tapAt'])
+        && data().personId == myPerson() && str(data().body, 2000) && data().private is bool
+        && byMe('by') && stampedNow('createdAt') && opMeta();
+      allow update, delete: if false;
+    }
+
+    // ---- Finance ------------------------------------------------------------
+
+    // Entries arrive as pending (offline allowed). A second Treasurer, signed
+    // in within the last 10 minutes, approves online. Nothing is ever deleted.
+    match /contributions/{receiptNo} {
+      allow read: if isTreasurer();
+
+      allow create: if isTreasurer()
+        && data().keys().hasOnly(['receiptNo', 'personId', 'amount', 'currency', 'fund', 'method', 'note',
+                                  'status', 'createdBy', 'createdAt', 'opId', 'device', 'tapAt'])
+        && data().receiptNo == receiptNo && str(receiptNo, 40)
+        && str(data().personId, 64)
+        && (data().amount is int || data().amount is float) && data().amount > 0 && data().amount < 100000000
+        && str(data().currency, 3) && str(data().fund, 60) && str(data().method, 30) && optStr('note', 500)
+        && data().status == 'pending'
+        && byMe('createdBy') && stampedNow('createdAt') && opMeta();
+
+      allow update: if isTreasurer() && recentSignIn()
+        && resource.data.status == 'pending'
+        && data().status in ['approved', 'rejected']
+        && changed().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
+        && byMe('reviewedBy') && stampedNow('reviewedAt')
+        && resource.data.createdBy != uid();
+
+      allow delete: if false;
+    }
+
+    // ---- Content and settings ---------------------------------------------
+
+    match /announcements/{announcementId} {
+      allow read: if isElder() || (isMember() && resource.data.status == 'published');
+      allow write: if isElder();
+    }
+
+    match /config/{docId} {
+      allow read: if isMember();
+      allow write: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,117 @@
+name: Deploy
+
+# Preview link for every pull request -> Test (on merge to main) -> Live (by hand).
+# Each step is skipped, with a notice, until its Firebase project and service
+# account secret exist. See docs/SETUP.md.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Where to release
+        type: choice
+        options: [live]
+        default: live
+      override_sabbath_freeze:
+        description: Emergency fix during the Sabbath freeze
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+    env:
+      HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TEST != '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - if: env.HAS_SA != 'true'
+        run: echo "::notice::FIREBASE_SERVICE_ACCOUNT_TEST is not set; no preview link."
+      - if: env.HAS_SA == 'true'
+        run: |
+          test -f .env.hmmi-test || { echo '::error::Add .env.hmmi-test (see docs/SETUP.md).'; exit 1; }
+          npm ci && npx vite build --mode hmmi-test
+      - if: env.HAS_SA == 'true'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TEST }}
+          projectId: hmmi-activity-book-test
+          expires: 7d
+
+  test:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: test
+    concurrency: deploy-test
+    env:
+      HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TEST != '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - if: env.HAS_SA != 'true'
+        run: echo "::notice::FIREBASE_SERVICE_ACCOUNT_TEST is not set; Test was not deployed."
+      - if: env.HAS_SA == 'true'
+        name: Deploy rules, functions and app to Test
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TEST }}
+        run: |
+          npm ci && npm ci --prefix functions
+          test -f .env.hmmi-test || { echo '::error::Add .env.hmmi-test (see docs/SETUP.md).'; exit 1; }
+          npx vite build --mode hmmi-test
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          printf '%s' "$SA" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          npx firebase deploy --project test --only firestore,storage,functions,hosting --non-interactive
+          rm -f "$GOOGLE_APPLICATION_CREDENTIALS"
+
+  live:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Add required reviewers to the "live" environment in the repository settings.
+    environment: live
+    concurrency: deploy-live
+    env:
+      HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_LIVE != '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Sabbath freeze
+        env:
+          CHURCH_TZ: ${{ vars.CHURCH_TZ }}
+          OVERRIDE_SABBATH_FREEZE: ${{ inputs.override_sabbath_freeze }}
+        run: node scripts/sabbath-freeze.mjs
+      - if: env.HAS_SA != 'true'
+        run: |
+          echo "::error::FIREBASE_SERVICE_ACCOUNT_LIVE is not set."
+          exit 1
+      - name: Deploy rules, functions and app to Live
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_LIVE }}
+        run: |
+          npm ci && npm ci --prefix functions
+          test -f .env.hmmi-live || { echo '::error::Add .env.hmmi-live (see docs/SETUP.md).'; exit 1; }
+          npx vite build --mode hmmi-live
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          printf '%s' "$SA" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          npx firebase deploy --project live --only firestore,storage,functions,hosting --non-interactive
+          rm -f "$GOOGLE_APPLICATION_CREDENTIALS"

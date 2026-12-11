@@ -1,0 +1,81 @@
+/**
+ * Roles and what each one unlocks.
+ *
+ * This file is shared by the web app and Cloud Functions. The Firestore rules
+ * (firestore.rules) enforce the same model on the server; tests in
+ * tests/rules check that the two agree.
+ *
+ * Roles are stored as a custom claim on the person's sign-in token:
+ *   { roles: Role[], personId: string, familyId: string | null }
+ */
+
+export const ROLES = ['member', 'usher', 'care', 'treasurer', 'elder', 'admin'] as const;
+export type Role = (typeof ROLES)[number];
+
+export interface AccessClaims {
+  roles: Role[];
+  personId: string;
+  familyId: string | null;
+}
+
+export function isRole(value: unknown): value is Role {
+  return typeof value === 'string' && (ROLES as readonly string[]).includes(value);
+}
+
+/** Reads the HMMI claims from a decoded token's claims object. Anything malformed means "no access". */
+export function claimsFrom(token: Record<string, unknown>): AccessClaims | null {
+  const roles = token['roles'];
+  const personId = token['personId'];
+  const familyId = token['familyId'];
+  if (!Array.isArray(roles) || typeof personId !== 'string' || personId === '') return null;
+  const valid = roles.filter(isRole);
+  if (valid.length === 0) return null;
+  return {
+    roles: valid,
+    personId,
+    familyId: typeof familyId === 'string' && familyId !== '' ? familyId : null,
+  };
+}
+
+/*
+ * Capability checks. Keep these in step with the functions of the same name in firestore.rules.
+ * Elder sees everything except finance; Admin sees everything.
+ */
+const has = (roles: readonly Role[], r: Role) => roles.includes(r);
+export const isAdmin = (roles: readonly Role[]) => has(roles, 'admin');
+export const isElder = (roles: readonly Role[]) => has(roles, 'elder') || isAdmin(roles);
+export const isUsher = (roles: readonly Role[]) => has(roles, 'usher') || isElder(roles);
+export const isCare = (roles: readonly Role[]) => has(roles, 'care') || isElder(roles);
+export const isTreasurer = (roles: readonly Role[]) => has(roles, 'treasurer') || isAdmin(roles);
+
+/** Roles an Elder may grant or remove. Treasurer and above are Admin-only. */
+export const ELDER_GRANTABLE: readonly Role[] = ['member', 'usher', 'care'];
+
+/** Sessions: everyone signs in again after 30 days; Treasurer and Admin after 7. */
+export const SESSION_DAYS = 30;
+export const STRONG_SESSION_DAYS = 7;
+/** Approving money needs a sign-in within the last few minutes. */
+export const RECENT_SIGN_IN_MINUTES = 10;
+
+export function sessionDays(roles: readonly Role[]): number {
+  return isTreasurer(roles) ? STRONG_SESSION_DAYS : SESSION_DAYS;
+}
+
+/** True when a session that started at authTimeSec has passed its limit at nowMs. */
+export function sessionExpired(roles: readonly Role[], authTimeSec: number, nowMs: number): boolean {
+  return nowMs / 1000 - authTimeSec >= sessionDays(roles) * 86_400;
+}
+
+/** The bottom tabs: five fixed tabs chosen by role, then More. */
+export type Tab = 'home' | 'checkin' | 'register' | 'finance' | 'care' | 'people' | 'hymns' | 'bible' | 'more';
+
+export function tabsFor(roles: readonly Role[]): Tab[] {
+  const wanted: Tab[] = ['home'];
+  if (isUsher(roles)) wanted.push('checkin', 'register');
+  if (isTreasurer(roles)) wanted.push('finance');
+  if (isCare(roles)) wanted.push('care');
+  if (isElder(roles)) wanted.push('people');
+  wanted.push('hymns', 'bible');
+  const five = [...new Set(wanted)].slice(0, 5);
+  return [...five, 'more'];
+}

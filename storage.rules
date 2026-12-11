@@ -1,0 +1,10 @@
+rules_version = '2';
+// Cloud Storage (hymn tunes, sermons, photos, receipts) arrives in Phase 2.
+// Until then nothing can be read or written from the app.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
