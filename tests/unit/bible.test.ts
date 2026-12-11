@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { BOOKS, parseRef, refLabel, segments } from '../../shared/bible';
+
+describe('references', () => {
+  it('reads the usual ways of writing a passage', () => {
+    expect(parseRef('John 3:16')).toEqual({ book: 43, chapter: 3, verse: 16 });
+    expect(parseRef('Ps 23')).toEqual({ book: 19, chapter: 23, verse: undefined });
+    expect(parseRef('1 Cor 13')).toEqual({ book: 46, chapter: 13, verse: undefined });
+    expect(parseRef('song of solomon 2')).toEqual({ book: 22, chapter: 2, verse: undefined });
+    expect(parseRef('Rev')).toEqual({ book: 66, chapter: 1, verse: undefined });
+    expect(parseRef('Phile 1')).toEqual({ book: 57, chapter: 1, verse: undefined });
+  });
+  it('refuses what is not a reference', () => {
+    expect(parseRef('')).toBeNull();
+    expect(parseRef('hello world 3')).toBeNull();
+  });
+  it('labels references', () => {
+    expect(refLabel({ book: 43, chapter: 3, verse: 16 })).toBe('John 3:16');
+    expect(BOOKS).toHaveLength(66);
+  });
+});
+
+describe('red letters and italics', () => {
+  it('marks a whole verse red', () => {
+    expect(segments('I am the way.', 1)).toEqual([{ text: 'I am the way.', red: true }]);
+  });
+  it('marks only the quoted words red', () => {
+    expect(segments('Jesus saith unto him, I am the way.', ['I am the way.'])).toEqual([
+      { text: 'Jesus saith unto him, ' },
+      { text: 'I am the way.', red: true },
+    ]);
+  });
+  it('shows [added words] in italics without the brackets', () => {
+    expect(segments('In the beginning [was] the Word', undefined)).toEqual([
+      { text: 'In the beginning ' },
+      { text: 'was', italic: true },
+      { text: ' the Word' },
+    ]);
+  });
+});

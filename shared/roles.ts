@@ -70,6 +70,16 @@ export function sessionExpired(roles: readonly Role[], authTimeSec: number, nowM
 /** The bottom tabs: five fixed tabs chosen by role, then More. */
 export type Tab = 'home' | 'checkin' | 'register' | 'finance' | 'care' | 'people' | 'hymns' | 'bible' | 'more';
 
+/** Every screen this person can use, in order of importance. */
+export function screensFor(roles: readonly Role[]): Tab[] {
+  const wanted: Tab[] = ['home'];
+  if (isUsher(roles)) wanted.push('checkin', 'register', 'people');
+  if (isTreasurer(roles)) wanted.push('finance');
+  if (isCare(roles)) wanted.push('care');
+  wanted.push('hymns', 'bible');
+  return [...new Set(wanted)];
+}
+
 export function tabsFor(roles: readonly Role[]): Tab[] {
   const wanted: Tab[] = ['home'];
   if (isUsher(roles)) wanted.push('checkin', 'register', 'people');

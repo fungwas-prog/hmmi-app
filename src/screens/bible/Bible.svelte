@@ -1,0 +1,452 @@
+<script lang="ts">
+  import { onDestroy, tick } from 'svelte';
+  import {
+    BOOKS,
+    NEW_TESTAMENT,
+    parseRef,
+    segments,
+    TRANSLATIONS,
+    type BibleBook,
+    type Translation,
+  } from '../../../shared/bible';
+  import { bibleContent } from '../../lib/content/bible.svelte';
+
+  const KEY = 'hmmi:bible';
+  const saved = (() => {
+    try {
+      return JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    } catch {
+      return {};
+    }
+  })();
+  let tr = $state<Translation>(saved.tr === 'BSB' ? 'BSB' : 'KJV');
+  let bookNo = $state<number>(saved.book ?? 43);
+  let chapter = $state<number>(saved.chapter ?? 3);
+  let size = $state<number>(saved.size ?? 18);
+  let red = $state<boolean>(saved.red ?? true);
+  let rate = $state<number>(saved.rate ?? 1);
+  let verse = $state<number | null>(null);
+
+  let book = $state<BibleBook | null>(null);
+  let loading = $state(true);
+  let missing = $state(false);
+  let picking = $state<'book' | 'chapter' | null>(null);
+  let typed = $state('');
+  let typedError = $state('');
+  let reading = $state<{ verse: number; paused: boolean } | null>(null);
+  let saveMsg = $state('');
+  let total = $state<{ books: number; mb: number } | null>(null);
+
+  function remember() {
+    localStorage.setItem(KEY, JSON.stringify({ tr, book: bookNo, chapter, size, red, rate }));
+  }
+
+  async function load() {
+    loading = true;
+    missing = false;
+    const b = await bibleContent.book(tr, bookNo);
+    book = b;
+    missing = !b;
+    loading = false;
+    if (b && chapter > b.c.length) chapter = b.c.length;
+    remember();
+    if (verse) {
+      await tick();
+      document.getElementById(`v${verse}`)?.scrollIntoView({ block: 'center' });
+    }
+  }
+
+  $effect(() => {
+    void tr;
+    void bookNo;
+    void load();
+  });
+  $effect(() => {
+    void bibleContent.info(tr).then((i) => {
+      total = i ? { books: i.books.length, mb: Math.round(i.bytes / 1e6) } : null;
+      void bibleContent.countSaved(tr);
+    });
+  });
+
+  const verses = $derived(book?.c[chapter - 1] ?? []);
+  const marks = $derived(red && book?.red ? (book.red[String(chapter)] ?? {}) : {});
+
+  function go(b: number, c: number, v: number | null = null) {
+    stopReading();
+    verse = v;
+    if (b !== bookNo) {
+      bookNo = b;
+      chapter = c;
+    } else {
+      chapter = c;
+      remember();
+      if (v) void tick().then(() => document.getElementById(`v${v}`)?.scrollIntoView({ block: 'center' }));
+      else window.scrollTo({ top: 0 });
+    }
+    picking = null;
+  }
+  function next(by: number) {
+    if (!book) return;
+    const c = chapter + by;
+    if (c >= 1 && c <= book.c.length) return go(bookNo, c);
+    const b = bookNo + by;
+    if (b < 1 || b > 66) return;
+    // Previous book: open its last chapter once loaded.
+    go(b, by > 0 ? 1 : 999);
+  }
+  function submitTyped(e: SubmitEvent) {
+    e.preventDefault();
+    const r = parseRef(typed);
+    if (!r) return void (typedError = 'Try e.g. John 3:16');
+    typedError = '';
+    typed = '';
+    go(r.book, r.chapter, r.verse ?? null);
+  }
+
+  // Read aloud, verse by verse, carrying on into the next chapter (as in Version 55).
+  function voice() {
+    const vs = speechSynthesis.getVoices();
+    for (const lang of ['en-GB', 'en-ZA', 'en-NG', 'en-KE']) {
+      const v = vs.find((x) => x.lang === lang);
+      if (v) return v;
+    }
+    return vs.find((x) => x.lang.startsWith('en')) ?? null;
+  }
+  function speak(from: number) {
+    if (!('speechSynthesis' in window)) return void (saveMsg = 'Reading aloud is not available here');
+    speechSynthesis.cancel();
+    const say = (i: number) => {
+      if (!reading) return;
+      if (i > verses.length) {
+        if (book && chapter < book.c.length) {
+          chapter += 1;
+          remember();
+          void tick().then(() => say(1));
+        } else stopReading();
+        return;
+      }
+      reading = { verse: i, paused: false };
+      document.getElementById(`v${i}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const u = new SpeechSynthesisUtterance(verses[i - 1]!.replace(/[[\]]/g, ''));
+      u.rate = rate;
+      u.lang = 'en-GB';
+      const v = voice();
+      if (v) u.voice = v;
+      u.onend = () => say(i + 1);
+      speechSynthesis.speak(u);
+    };
+    reading = { verse: from, paused: false };
+    say(from);
+  }
+  function pause() {
+    if (!reading) return;
+    if (reading.paused) speechSynthesis.resume();
+    else speechSynthesis.pause();
+    reading = { ...reading, paused: !reading.paused };
+  }
+  function stopReading() {
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    reading = null;
+  }
+  onDestroy(stopReading);
+
+  async function saveOffline() {
+    saveMsg = '';
+    const failed = await bibleContent.saveAll(tr);
+    saveMsg =
+      failed === -1
+        ? 'Connect to the internet to save for offline'
+        : failed > 0
+          ? `Saved, except ${failed} that could not be downloaded`
+          : 'Saved on this phone for offline use';
+  }
+</script>
+
+<section class="bible" style="--bb-size: {size}px" aria-labelledby="bb-title">
+  <div class="bar">
+    <label>
+      <span class="visually-hidden">Translation</span>
+      <select bind:value={tr} onchange={remember}>
+        {#each Object.entries(TRANSLATIONS) as [k, label] (k)}<option value={k}>{k} · {label}</option>{/each}
+      </select>
+    </label>
+  </div>
+
+  <div class="nav">
+    <button class="btn" onclick={() => next(-1)} aria-label="Previous chapter">‹</button>
+    <button class="btn ref" onclick={() => (picking = picking ? null : 'book')} aria-expanded={!!picking}>
+      <span id="bb-title">{BOOKS[bookNo - 1]} {chapter}</span> ▾
+    </button>
+    <button class="btn" onclick={() => next(1)} aria-label="Next chapter">›</button>
+  </div>
+
+  {#if picking}
+    <div class="picker">
+      <form class="typed" onsubmit={submitTyped}>
+        <label class="grow">
+          <span class="visually-hidden">Go to a passage</span>
+          <input bind:value={typed} placeholder="Type e.g. John 3:16, Ps 23, 1 Cor 13" autocomplete="off" />
+        </label>
+        <button class="btn btn-primary">Go</button>
+      </form>
+      {#if typedError}<p class="hint" role="alert">{typedError}</p>{/if}
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected={picking === 'book'} onclick={() => (picking = 'book')}>Book</button>
+        <button role="tab" aria-selected={picking === 'chapter'} onclick={() => (picking = 'chapter')}>Chapter</button>
+      </div>
+      {#if picking === 'book'}
+        {#each [['Old Testament', 0, NEW_TESTAMENT], ['New Testament', NEW_TESTAMENT, 66]] as [title, from, to] (title)}
+          <h3 class="sub">{title}</h3>
+          <div class="grid books">
+            {#each BOOKS.slice(Number(from), Number(to)) as name, i (name)}
+              <button
+                class:on={Number(from) + i + 1 === bookNo}
+                onclick={() => {
+                  if (Number(from) + i + 1 !== bookNo) go(Number(from) + i + 1, 1);
+                  picking = 'chapter';
+                }}
+              >
+                {name}
+              </button>
+            {/each}
+          </div>
+        {/each}
+      {:else if book}
+        <div class="grid chapters">
+          {#each book.c as _c, i (i)}
+            <button class:on={i + 1 === chapter} onclick={() => go(bookNo, i + 1)}>{i + 1}</button>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {/if}
+
+  <div class="tools">
+    <button class="btn" onclick={() => ((size = Math.max(13, size - 2)), remember())} aria-label="Smaller text">
+      A−
+    </button>
+    <button class="btn" onclick={() => ((size = Math.min(28, size + 2)), remember())} aria-label="Larger text">
+      A+
+    </button>
+    {#if tr === 'KJV'}
+      <label class="check">
+        <input type="checkbox" bind:checked={red} onchange={remember} /> Words of Christ in red
+      </label>
+    {/if}
+  </div>
+
+  <div class="read">
+    {#if reading}
+      <button class="btn" onclick={pause}>{reading.paused ? '▶ Resume' : '❚❚ Pause'}</button>
+      <button class="btn" onclick={stopReading}>■ Stop</button>
+      <span class="hint" aria-live="polite">{reading.paused ? 'Paused' : 'Reading'} verse {reading.verse}…</span>
+    {:else}
+      <button class="btn" onclick={() => speak(verse ?? 1)} disabled={!verses.length}>🔊 Read aloud</button>
+      <label class="speed">
+        <span class="visually-hidden">Reading speed</span>
+        <select bind:value={rate} onchange={remember}>
+          <option value={0.8}>Slow</option>
+          <option value={1}>Normal</option>
+          <option value={1.2}>Fast</option>
+        </select>
+      </label>
+    {/if}
+  </div>
+
+  {#if loading}
+    <p class="hint" aria-busy="true">Opening {BOOKS[bookNo - 1]} {chapter}…</p>
+  {:else if missing}
+    <p class="hint" role="alert">
+      No internet, and this book is not saved on this phone. Tap “Save the {tr} for offline” below next time you are online.
+    </p>
+  {:else}
+    <div class="text" lang="en">
+      {#each verses as v, i (i)}
+        <p id="v{i + 1}" class:here={verse === i + 1 || reading?.verse === i + 1}>
+          <sup>{i + 1}</sup>
+          {#each segments(v, marks[String(i + 1)]) as s, j (j)}
+            {#if s.red && s.italic}<em class="wj">{s.text}</em>{:else if s.red}<span class="wj">
+                {s.text}
+              </span>{:else if s.italic}<em>{s.text}</em>{:else}{s.text}{/if}
+          {/each}
+        </p>
+      {/each}
+    </div>
+  {/if}
+
+  <details class="offline">
+    <summary>
+      On this phone: {bibleContent.saved[tr] ?? 0} of {total?.books ?? 66} books ({tr})
+    </summary>
+    {#if bibleContent.saving}
+      <p aria-live="polite">Saving… {bibleContent.saving.done} / {bibleContent.saving.total}</p>
+      <button class="btn" onclick={() => bibleContent.stop()}>Stop</button>
+    {:else}
+      <button
+        class="btn btn-primary"
+        onclick={saveOffline}
+        disabled={(bibleContent.saved[tr] ?? 0) >= (total?.books ?? 66)}
+      >
+        {(bibleContent.saved[tr] ?? 0) >= (total?.books ?? 66)
+          ? `The ${tr} is saved`
+          : `Save the ${tr} for offline (about ${total?.mb ?? 4} MB)`}
+      </button>
+    {/if}
+    {#if saveMsg}<p role="status">{saveMsg}</p>{/if}
+  </details>
+</section>
+
+<style>
+  .bible {
+    max-width: 42rem;
+    margin: 0 auto 5rem;
+  }
+  select,
+  .typed input {
+    width: 100%;
+    min-height: var(--tap);
+    padding: 0 0.75rem;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+  }
+  .nav {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 0.5rem;
+    margin: 0.75rem 0;
+  }
+  .ref {
+    font-size: var(--text-lg);
+    color: var(--c-brand);
+  }
+  .picker {
+    padding: 0.75rem;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+    margin-bottom: 0.75rem;
+  }
+  .typed {
+    display: flex;
+    gap: 0.5rem;
+  }
+  .grow {
+    flex: 1;
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin: 0.75rem 0 0.25rem;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .tabs button {
+    border: 0;
+    background: var(--c-bg);
+    font-weight: 600;
+    color: var(--c-muted);
+  }
+  .tabs button[aria-selected='true'] {
+    background: var(--c-brand);
+    color: var(--c-brand-ink);
+  }
+  .sub {
+    margin: 0.75rem 0 0.25rem;
+    font-size: var(--text-sm);
+    color: var(--c-muted);
+  }
+  .grid {
+    display: grid;
+    gap: 0.35rem;
+  }
+  .books {
+    grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  }
+  .chapters {
+    grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr));
+    margin-top: 0.5rem;
+  }
+  .grid button {
+    min-height: var(--tap);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-bg);
+    font-size: var(--text-sm);
+  }
+  .grid button.on {
+    border-color: var(--c-brand);
+    background: var(--c-accent);
+    font-weight: 700;
+  }
+  .tools,
+  .read {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+  }
+  .tools .btn,
+  .read .btn {
+    padding: 0 0.75rem;
+  }
+  .speed select {
+    width: auto;
+  }
+  .check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: var(--tap);
+  }
+  .check input {
+    width: 22px;
+    height: 22px;
+  }
+  .text {
+    font-family: var(--font-hymn);
+    font-size: var(--bb-size);
+    line-height: 1.6;
+  }
+  .text p {
+    margin: 0 0 0.4em;
+    padding: 0.1em 0.3em;
+    border-radius: 6px;
+  }
+  .text p.here {
+    background: var(--c-accent);
+  }
+  sup {
+    font-family: var(--font);
+    font-size: 0.6em;
+    color: var(--c-muted);
+    margin-right: 0.2em;
+  }
+  .wj {
+    color: #c0142b;
+  }
+  .hint {
+    color: var(--c-muted);
+  }
+  .offline {
+    margin-top: 1.5rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+  }
+  .offline summary {
+    min-height: var(--tap);
+    display: flex;
+    align-items: center;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  @media (prefers-color-scheme: dark) {
+    .wj {
+      color: #ff8a8a;
+    }
+  }
+</style>

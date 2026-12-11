@@ -31,11 +31,53 @@ for (const book of ['cis', 'sdah']) {
   for (const f of files) tuneBytes += statSync(join(SRC, 'tunes', book, f)).size;
 }
 
+// Bible: content/bible/<TR>/<NN>.json -> public/content/bible/<TR>/<NN>.json, KJV with words of Christ.
+const bible = {};
+const red = (() => {
+  try {
+    return JSON.parse(readFileSync(join(SRC, 'bible/KJV-words-of-christ.json'), 'utf8'));
+  } catch {
+    return {};
+  }
+})();
+for (const tr of ['KJV', 'BSB']) {
+  let files;
+  try {
+    files = readdirSync(join(SRC, 'bible', tr))
+      .filter((f) => /^\d\d\.json$/.test(f))
+      .sort();
+  } catch {
+    continue;
+  }
+  if (files.length === 0) continue;
+  mkdirSync(join(OUT, 'bible', tr), { recursive: true });
+  const h = createHash('sha256');
+  const books = [];
+  let bytes = 0;
+  for (const f of files) {
+    const n = Number(f.slice(0, 2));
+    const book = JSON.parse(readFileSync(join(SRC, 'bible', tr, f), 'utf8'));
+    // The words-of-Christ file counts books from 0 (Matthew = 39).
+    if (tr === 'KJV' && red[String(n - 1)]) book.red = red[String(n - 1)];
+    const text = JSON.stringify(book);
+    writeFileSync(join(OUT, 'bible', tr, f), text);
+    h.update(text);
+    bytes += Buffer.byteLength(text);
+    books.push({ book: n, name: book.n, chapters: book.c.length });
+  }
+  bible[tr] = { version: h.digest('hex').slice(0, 12), bytes, books };
+}
+
 const manifest = {
+  bible,
   hymns: { file: hymnsFile, bytes: Buffer.byteLength(hymnal), version: hash, cis: cis.length, sdah: sdah.length },
   tunes: { ...tunes, bytes: tuneBytes },
 };
 writeFileSync(join(OUT, 'manifest.json'), JSON.stringify(manifest));
 console.log(
-  `content: ${hymnsFile} (${cis.length} + ${sdah.length} hymns), ${tunes.cis.length + tunes.sdah.length} tunes, ${(tuneBytes / 1e6).toFixed(1)} MB`,
+  `content: Bible ${
+    Object.entries(bible)
+      .map(([t, b]) => `${t} ${b.books.length} books`)
+      .join(', ') || 'none'
+  }; ${hymnsFile} (${cis.length} + ${sdah.length} hymns), ${tunes.cis.length + tunes.sdah.length} tunes, ${(tuneBytes / 1e6).toFixed(1)} MB`,
 );

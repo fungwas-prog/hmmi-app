@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { User } from 'firebase/auth';
-  import { isElder, tabsFor, type AccessClaims, type Tab } from '../../shared/roles';
+  import { isElder, screensFor, tabsFor, type AccessClaims, type Tab } from '../../shared/roles';
   import { signOutAndWipe } from '../lib/auth';
   import SyncDot from '../lib/SyncDot.svelte';
   import { connection } from '../lib/connection.svelte';
@@ -29,10 +29,12 @@
   };
 
   const tabs = $derived(tabsFor(access.roles));
+  // Screens that do not fit in the bar are reached from More.
+  const extra = $derived(screensFor(access.roles).filter((t) => !tabs.includes(t)));
   // Reopen on the tab used last (sign-out clears it), so an usher lands straight on Check-In.
   const saved = localStorage.getItem('hmmi:tab') as Tab | null;
   // svelte-ignore state_referenced_locally
-  let current = $state<Tab>(saved && tabs.includes(saved) ? saved : 'home');
+  let current = $state<Tab>(saved && screensFor(access.roles).includes(saved) ? saved : 'home');
   function go(tab: Tab) {
     current = tab;
     localStorage.setItem('hmmi:tab', tab);
@@ -77,6 +79,10 @@
       {#await import('./hymns/HymnsScreen.svelte') then { default: HymnsScreen }}
         <HymnsScreen uid={user.uid} />
       {/await}
+    {:else if current === 'bible'}
+      {#await import('./bible/BibleScreen.svelte') then { default: BibleScreen }}
+        <BibleScreen />
+      {/await}
     {:else if current === 'register'}
       {#await import('./register/RegisterScreen.svelte') then { default: RegisterScreen }}
         <RegisterScreen />
@@ -86,6 +92,14 @@
         <PeopleScreen uid={user.uid} elder={isElder(access.roles)} />
       {/await}
     {:else if current === 'more'}
+      {#if extra.length}
+        <section class="card" aria-labelledby="more-screens">
+          <h2 id="more-screens">Also in the app</h2>
+          <div class="extra">
+            {#each extra as t (t)}<button class="btn" onclick={() => go(t)}>{TAB_LABELS[t]}</button>{/each}
+          </div>
+        </section>
+      {/if}
       {#if isElder(access.roles)}
         {#await import('./Conflicts.svelte') then { default: Conflicts }}
           <Conflicts uid={user.uid} />
@@ -161,6 +175,11 @@
   .count {
     font-size: var(--text-sm);
     font-weight: 700;
+  }
+  .extra {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
   }
   .warn {
     color: var(--c-bad);

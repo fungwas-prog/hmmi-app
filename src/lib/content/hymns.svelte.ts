@@ -6,7 +6,14 @@
 import type { Hymnal } from '../../../shared/hymns';
 import { contentStore } from './store';
 
+export interface BibleInfo {
+  version: string;
+  bytes: number;
+  books: { book: number; name: string; chapters: number }[];
+}
+
 export interface Manifest {
+  bible?: Partial<Record<'KJV' | 'BSB', BibleInfo>>;
   hymns: { file: string; bytes: number; version: string; cis: number; sdah: number };
   tunes: { cis: number[]; sdah: number[]; bytes: number };
 }
