@@ -49,7 +49,7 @@ jobs:
         with:
           workload_identity_provider: ${{ env.TEST_PROVIDER }}
           service_account: ${{ env.TEST_SA }}
-      - run: npm ci && npx vite build --mode hmmi-test
+      - run: npm ci && npm run content && npx vite build --mode hmmi-test
       - name: Preview link (7 days)
         run: |
           npx firebase hosting:channel:deploy pr-${{ github.event.number }} --project test --expires 7d --json > channel.json
@@ -73,7 +73,7 @@ jobs:
           workload_identity_provider: ${{ env.TEST_PROVIDER }}
           service_account: ${{ env.TEST_SA }}
       - run: npm ci && npm ci --prefix functions
-      - run: npx vite build --mode hmmi-test
+      - run: npm run content && npx vite build --mode hmmi-test
       - name: Deploy rules, functions and app to Test
         run: npx firebase deploy --project test --only firestore,functions,hosting --non-interactive --force
 
@@ -99,6 +99,6 @@ jobs:
           workload_identity_provider: ${{ env.LIVE_PROVIDER }}
           service_account: ${{ env.LIVE_SA }}
       - run: npm ci && npm ci --prefix functions
-      - run: npx vite build --mode hmmi-live
+      - run: npm run content && npx vite build --mode hmmi-live
       - name: Deploy rules, functions and app to Live
         run: npx firebase deploy --project live --only firestore,functions,hosting --non-interactive --force

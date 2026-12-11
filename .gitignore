@@ -34,3 +34,4 @@ playwright-report
 # Signing material
 *.jks
 *.keystore
+public/content

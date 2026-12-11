@@ -1,0 +1,83 @@
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { grant, makeAdmin, seedPeople } from './helpers';
+import { bookEntries, type Hymnal } from '../../shared/hymns';
+
+const hymnal: Hymnal = {
+  cis: JSON.parse(readFileSync('content/hymns/cis.json', 'utf8')),
+  sdah: JSON.parse(readFileSync('content/hymns/sdah.json', 'utf8')),
+};
+const pew12 = bookEntries(hymnal, 'z').find((e) => e.num === 12)!;
+const limited = bookEntries(hymnal, 'sdah').find((e) => e.hymn.cr)!;
+const sdahWithTune = bookEntries(hymnal, 'sdah').find((e) => !e.hymn.cr && e.verses.length > 1)!;
+
+test.beforeAll(async () => {
+  await seedPeople({ 'p-admin': 'Pat Admin', 'p-usher': 'Uma Usher' });
+  await makeAdmin('pat@example.com', 'p-admin');
+  await grant('pat@example.com', 'uma@example.com', 'p-usher', ['usher']);
+});
+
+async function openHymns(page: Page) {
+  await page.goto('/');
+  await page.waitForFunction(() => '__hmmiTestSignIn' in window);
+  await page.evaluate(() =>
+    (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('uma@example.com'),
+  );
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Hymns' }).click();
+  await expect(page.getByRole('combobox', { name: 'Hymn book' })).toBeVisible();
+}
+
+async function openNumber(page: Page, n: number) {
+  for (const d of String(n)) await page.getByRole('button', { name: d, exact: true }).click();
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+}
+
+test('find a hymn by number, keep it as a favourite, search, present', async ({ page }) => {
+  await openHymns(page);
+  await openNumber(page, 12);
+  await expect(page.getByRole('heading', { name: pew12.title })).toBeVisible();
+  await expect(page.getByText('CIS · No. 12')).toBeVisible();
+
+  await page.getByRole('button', { name: '☆ Add to favourites' }).click();
+  await expect(page.getByRole('status')).toHaveText('Added to favourites');
+
+  await page.getByRole('button', { name: '📺 Present' }).click();
+  const slides = page.getByRole('dialog', { name: /Presenting/ });
+  await expect(slides.getByText(/^1 \/ \d+$/)).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(slides.getByText(/^2 \/ \d+$/)).toBeVisible();
+  await slides.getByRole('button', { name: '✕ Close' }).click();
+
+  await page.getByRole('button', { name: '‹ Hymns' }).click();
+  await page.getByRole('tab', { name: '★ Favourites' }).click();
+  await expect(page.getByRole('button', { name: `12 ${pew12.title}` })).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Titles' }).click();
+  await page.getByPlaceholder('Search title, first line or words…').fill(pew12.title.slice(0, 12));
+  await expect(page.getByRole('button', { name: new RegExp(`^12 `) })).toBeVisible();
+
+  await page.getByRole('combobox', { name: 'Hymn book' }).selectOption('sdah');
+  await page.getByRole('tab', { name: 'Number' }).click();
+  await openNumber(page, limited.num);
+  await expect(page.getByText(/still under copyright/)).toContainText(limited.hymn.f!);
+});
+
+test('after saving the tunes once, hymns and music work with no network (Phase 2 gate)', async ({ page, context }) => {
+  await openHymns(page);
+  await page.getByText(/Music on this phone/).click();
+  await page.getByRole('button', { name: 'Save all tunes' }).click();
+  await expect(page.getByText('Saved on this phone for offline use.')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/Music on this phone: 684 of 684 tunes/)).toBeVisible();
+  await page.waitForFunction(async () => !!(await navigator.serviceWorker?.ready));
+
+  await context.setOffline(true);
+  await page.reload();
+  // The app reopens on Hymns, from the phone's copy.
+  await page.getByRole('combobox', { name: 'Hymn book' }).selectOption('sdah');
+  await openNumber(page, sdahWithTune.num);
+  await expect(page.getByRole('heading', { name: sdahWithTune.title })).toBeVisible();
+  await page.getByRole('button', { name: '▶ Play' }).click();
+  await expect(page.getByText(/♪ (Intro|Verse 1 of)/)).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('button', { name: '■ Stop' }).click();
+  await context.setOffline(false);
+});

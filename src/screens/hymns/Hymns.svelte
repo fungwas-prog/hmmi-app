@@ -1,0 +1,336 @@
+<script lang="ts">
+  import {
+    bookEntries,
+    BOOK_LABEL,
+    search,
+    topicCounts,
+    type Book,
+    type Entry,
+    type Hymnal,
+  } from '../../../shared/hymns';
+  import type { HymnPrefs } from '../../lib/content/prefs.svelte';
+  import HymnPage from './HymnPage.svelte';
+  import { hymnsContent } from '../../lib/content/hymns.svelte';
+  import { tunePath } from '../../../shared/hymns';
+
+  let { hymnal, prefs }: { hymnal: Hymnal; prefs: HymnPrefs } = $props();
+
+  const books: Record<Book, Entry[]> = $derived({
+    z: bookEntries(hymnal, 'z'),
+    '1908': bookEntries(hymnal, '1908'),
+    sdah: bookEntries(hymnal, 'sdah'),
+  });
+  const entries = $derived(books[prefs.book]);
+  const byKey = $derived(
+    new Map(
+      Object.values(books)
+        .flat()
+        .map((e) => [e.key, e]),
+    ),
+  );
+
+  let mode = $state<'number' | 'titles' | 'favourites' | 'topics'>('number');
+  let digits = $state('');
+  let q = $state('');
+  let topic = $state<string | null>(null);
+  let open = $state<Entry | null>(null);
+  let message = $state('');
+
+  const found = $derived(search(entries, q));
+  const topics = $derived(topicCounts(entries));
+  const favourites = $derived(prefs.favourites.map((k) => byKey.get(k)).filter((e): e is Entry => !!e));
+  const recent = $derived(prefs.recent.map((k) => byKey.get(k)).filter((e): e is Entry => !!e));
+
+  function show(e: Entry) {
+    open = e;
+    prefs.opened(e.key);
+    message = '';
+  }
+  function press(d: string) {
+    if (digits.length < 3) digits += d;
+    message = '';
+  }
+  function openNumber() {
+    const n = Number(digits);
+    const e = entries.find((x) => x.num === n);
+    if (e) {
+      digits = '';
+      show(e);
+    } else message = `No hymn ${n} in this book`;
+  }
+  let saveMsg = $state('');
+  async function saveTunes() {
+    saveMsg = '';
+    const m = hymnsContent.manifest;
+    const favPaths = m ? favourites.map((e) => tunePath(e, m.tunes)).filter((p): p is string => !!p) : [];
+    const failed = await hymnsContent.saveAllTunes(favPaths);
+    saveMsg =
+      failed === -1
+        ? 'Connect to the internet (with Data Saver off) to save the music.'
+        : failed > 0
+          ? `Saved, except ${failed} that could not be downloaded.`
+          : 'Saved on this phone for offline use.';
+  }
+  const totalTunes = $derived(
+    hymnsContent.manifest ? hymnsContent.manifest.tunes.cis.length + hymnsContent.manifest.tunes.sdah.length : 0,
+  );
+
+  function step(e: Entry, by: number) {
+    const list = entries;
+    const i = list.findIndex((x) => x.key === e.key);
+    const next = list[i + by];
+    if (next) show(next);
+  }
+</script>
+
+{#if open}
+  <HymnPage
+    entry={open}
+    {prefs}
+    {byKey}
+    onback={() => (open = null)}
+    onprev={() => open && step(open, -1)}
+    onnext={() => open && step(open, 1)}
+    onopen={show}
+  />
+{:else}
+  <section class="hymns" aria-labelledby="hy-title">
+    <h2 id="hy-title" class="visually-hidden">Hymns</h2>
+    <label class="book">
+      <span class="visually-hidden">Hymn book</span>
+      <select value={prefs.book} onchange={(e) => prefs.setBook(e.currentTarget.value as Book)}>
+        {#each Object.entries(BOOK_LABEL) as [b, label] (b)}<option value={b}>{label}</option>{/each}
+      </select>
+    </label>
+
+    <div class="modes" role="tablist" aria-label="Find a hymn by">
+      {#each [['number', 'Number'], ['titles', 'Titles'], ['favourites', '★ Favourites'], ['topics', 'Topics']] as [m, label] (m)}
+        <button role="tab" aria-selected={mode === m} onclick={() => ((mode = m as typeof mode), (topic = null))}>
+          {label}
+        </button>
+      {/each}
+    </div>
+
+    {#if mode === 'number'}
+      <div class="keypad">
+        <output class="display" aria-live="polite" aria-label="Hymn number">{digits || 'Type the hymn number'}</output>
+        <div class="keys">
+          {#each ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as d (d)}
+            <button onclick={() => press(d)}>{d}</button>
+          {/each}
+          <button onclick={() => (digits = digits.slice(0, -1))} aria-label="Delete">⌫</button>
+          <button onclick={() => press('0')}>0</button>
+          <button class="go" onclick={openNumber} disabled={!digits}>Open</button>
+        </div>
+        {#if message}<p class="msg" role="status">{message}</p>{/if}
+      </div>
+      {#if recent.length}
+        <h3 class="sub">Recent</h3>
+        <ul class="list">
+          {#each recent as e (e.key)}
+            <li><button class="row" onclick={() => show(e)}><b>{e.num}</b> {e.title}</button></li>
+          {/each}
+        </ul>
+      {/if}
+    {:else if mode === 'titles'}
+      <label class="search">
+        <span class="visually-hidden">Search hymns</span>
+        <input type="search" bind:value={q} placeholder="Search title, first line or words…" autocomplete="off" />
+      </label>
+      <ul class="list">
+        {#each found.results as e (e.key)}
+          <li>
+            <button class="row" onclick={() => show(e)}>
+              <b>{e.num}</b> <span>{e.title}</span>
+            </button>
+          </li>
+        {:else}
+          <li class="empty">No hymn found.</li>
+        {/each}
+      </ul>
+      {#if found.total > found.results.length}
+        <p class="msg">Showing {found.results.length} of {found.total} — type more to narrow it down.</p>
+      {/if}
+    {:else if mode === 'favourites'}
+      {#if favourites.length}
+        <ul class="list">
+          {#each favourites as e (e.key)}
+            <li><button class="row" onclick={() => show(e)}><b>{e.num}</b> {e.title}</button></li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="msg">No favourites yet. Open a hymn and tap ☆ Add to favourites.</p>
+      {/if}
+    {:else if topic}
+      <button class="btn back" onclick={() => (topic = null)}>‹ All topics</button>
+      <h3 class="sub">{topic}</h3>
+      <ul class="list">
+        {#each entries.filter((e) => e.topics.includes(topic!)) as e (e.key)}
+          <li><button class="row" onclick={() => show(e)}><b>{e.num}</b> {e.title}</button></li>
+        {/each}
+      </ul>
+    {:else}
+      <ul class="list">
+        {#each topics as t (t.topic)}
+          <li>
+            <button class="row" onclick={() => (topic = t.topic)}>
+              <span>{t.topic}</span> <small>{t.count}</small>
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+
+    <details class="offline">
+      <summary>Music on this phone: {Math.min(hymnsContent.tunesSaved, totalTunes)} of {totalTunes} tunes</summary>
+      <p>
+        The words of every hymn are already on this phone. Tunes are kept once played; save them all now to play any
+        hymn without internet (about {hymnsContent.manifest ? Math.round(hymnsContent.manifest.tunes.bytes / 1e6) : 14} MB,
+        favourites first). Best done on Wi-Fi.
+      </p>
+      {#if hymnsContent.saving}
+        <p aria-live="polite">Saving… {hymnsContent.saving.done} / {hymnsContent.saving.total}</p>
+        <button class="btn" onclick={() => hymnsContent.stop()}>Stop</button>
+      {:else}
+        <button class="btn btn-primary" onclick={saveTunes} disabled={hymnsContent.tunesSaved >= totalTunes}>
+          {hymnsContent.tunesSaved >= totalTunes ? 'All tunes saved' : 'Save all tunes'}
+        </button>
+      {/if}
+      {#if saveMsg}<p role="status">{saveMsg}</p>{/if}
+    </details>
+  </section>
+{/if}
+
+<style>
+  .hymns {
+    max-width: 40rem;
+    margin: 0 auto 5rem;
+  }
+  .book select,
+  .search input {
+    width: 100%;
+    min-height: var(--tap);
+    padding: 0 0.75rem;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+    font-weight: 600;
+  }
+  .search input {
+    font-weight: 400;
+  }
+  .modes {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    margin: 0.75rem 0;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .modes button {
+    border: 0;
+    background: var(--c-surface);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--c-muted);
+    padding: 0 0.25rem;
+  }
+  .modes button[aria-selected='true'] {
+    background: var(--c-brand);
+    color: var(--c-brand-ink);
+  }
+  .keypad {
+    max-width: 20rem;
+    margin: 0 auto;
+  }
+  .display {
+    display: block;
+    min-height: 3.5rem;
+    padding: 0.75rem;
+    text-align: center;
+    font-size: var(--text-xl);
+    font-weight: 700;
+    border-radius: var(--radius);
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+  }
+  .keys {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+  .keys button {
+    min-height: 56px;
+    font-size: var(--text-xl);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+  }
+  .keys .go {
+    background: var(--c-brand);
+    color: var(--c-brand-ink);
+    font-size: var(--text);
+    font-weight: 700;
+  }
+  .list {
+    list-style: none;
+    margin: 0.5rem 0 0;
+    padding: 0;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+  }
+  .list li + li {
+    border-top: 1px solid var(--c-border);
+  }
+  .row {
+    display: flex;
+    gap: 0.75rem;
+    align-items: baseline;
+    width: 100%;
+    min-height: 52px;
+    padding: 0.5rem 0.75rem;
+    border: 0;
+    background: none;
+    text-align: left;
+  }
+  .row b {
+    min-width: 2.5rem;
+    color: var(--c-brand);
+  }
+  .row small {
+    margin-left: auto;
+    color: var(--c-muted);
+  }
+  .sub {
+    margin: 1.25rem 0 0.25rem;
+    font-size: var(--text);
+    color: var(--c-muted);
+  }
+  .msg,
+  .empty {
+    color: var(--c-muted);
+    text-align: center;
+  }
+  .empty {
+    padding: 1rem;
+  }
+  .offline {
+    margin-top: 1.5rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+  }
+  .offline summary {
+    min-height: var(--tap);
+    display: flex;
+    align-items: center;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .back {
+    margin-bottom: 0.25rem;
+  }
+</style>

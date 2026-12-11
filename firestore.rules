@@ -300,6 +300,18 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---- Personal preferences ----------------------------------------------
+
+    // Hymn favourites and similar settings, only for the account itself.
+    match /userPrefs/{userId} {
+      allow read: if signedIn() && userId == uid();
+      allow create, update: if signedIn() && userId == uid()
+        && data().keys().hasOnly(['favourites', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && (!('favourites' in data()) || (data().favourites is list && data().favourites.size() <= 1000))
+        && stampedNow('updatedAt') && opMeta();
+      allow delete: if false;
+    }
+
     // ---- Content and settings ---------------------------------------------
 
     match /announcements/{announcementId} {

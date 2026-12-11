@@ -73,6 +73,10 @@
       {#await import('./checkin/CheckInScreen.svelte') then { default: CheckInScreen }}
         <CheckInScreen uid={user.uid} />
       {/await}
+    {:else if current === 'hymns'}
+      {#await import('./hymns/HymnsScreen.svelte') then { default: HymnsScreen }}
+        <HymnsScreen uid={user.uid} />
+      {/await}
     {:else if current === 'register'}
       {#await import('./register/RegisterScreen.svelte') then { default: RegisterScreen }}
         <RegisterScreen />

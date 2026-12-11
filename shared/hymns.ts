@@ -1,0 +1,157 @@
+/**
+ * Hymns, in Version 55's format (see content/hymns/*.json).
+ *
+ * Three ways to number them, as in Version 55:
+ *  - 'z'    "Our hymn book": the 300-hymn Christ in Song pew book (field z)
+ *  - '1908' the full 1908 Christ in Song (field n, under 1000)
+ *  - 'sdah' the SDA Hymnal 1985 (field sd)
+ */
+
+export interface Verse {
+  n?: number;
+  l: string[];
+  r?: string[];
+}
+
+export interface HymnRecord {
+  /** Internal id: 1908 number for Christ in Song; 2000 + number for SDA Hymnal. */
+  n: number;
+  /** Number in the 300-hymn pew book. */
+  z?: number;
+  /** Pew-book title and verses, where they differ from the 1908 edition. */
+  zt?: string;
+  zv?: Verse[];
+  /** SDA Hymnal number. */
+  sd?: number;
+  /** Matching 1908 Christ in Song number (SDA hymns). */
+  m?: number;
+  t: string;
+  v: Verse[];
+  r?: string[];
+  r2?: string[];
+  /** Words by, music by, key, scripture. */
+  a?: string;
+  c?: string;
+  k?: string;
+  s?: string;
+  /** Topics: "Topic: sub; Topic2". */
+  g?: string;
+  /** First line, for hymns whose words are not in the app. */
+  f?: string;
+  /** 1 = words still under copyright. */
+  cr?: number;
+}
+
+export type Book = 'z' | '1908' | 'sdah';
+
+export const BOOK_LABEL: Record<Book, string> = {
+  z: 'Our hymn book (300)',
+  '1908': 'Full 1908 edition (949)',
+  sdah: 'SDA Hymnal (695)',
+};
+export const BOOK_TAG: Record<Book, string> = { z: 'CIS', '1908': '1908', sdah: 'SDAH' };
+
+export interface Hymnal {
+  cis: HymnRecord[];
+  sdah: HymnRecord[];
+}
+
+/** A hymn as shown in one book: its number there, title and verses. */
+export interface Entry {
+  book: Book;
+  num: number;
+  key: string;
+  hymn: HymnRecord;
+  title: string;
+  verses: Verse[];
+  /** Lower-case title and first line, and all words, for search. */
+  first: string;
+  words: string;
+  topics: string[];
+}
+
+const lower = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^\p{L}\p{N}\s]/gu, '');
+
+export function topicsOf(h: HymnRecord): string[] {
+  return (h.g ?? '')
+    .split(';')
+    .map((t) => t.split(':')[0]!.trim())
+    .filter(Boolean);
+}
+
+function entry(book: Book, num: number, hymn: HymnRecord, title: string, verses: Verse[]): Entry {
+  const lines = verses.flatMap((v) => [...v.l, ...(v.r ?? [])]).concat(hymn.r ?? []);
+  return {
+    book,
+    num,
+    key: `${book}:${num}`,
+    hymn,
+    title,
+    verses,
+    first: lower(`${title} ${verses[0]?.l[0] ?? hymn.f ?? ''}`),
+    words: lower(lines.join(' ')),
+    topics: topicsOf(hymn),
+  };
+}
+
+/** Every hymn of one book, by number. */
+export function bookEntries(h: Hymnal, book: Book): Entry[] {
+  if (book === 'sdah') return h.sdah.filter((x) => x.sd).map((x) => entry('sdah', x.sd!, x, x.t, x.v));
+  if (book === 'z')
+    return h.cis
+      .filter((x) => x.z)
+      .map((x) => entry('z', x.z!, x, x.zt ?? x.t, x.zv ?? x.v))
+      .sort((a, b) => a.num - b.num);
+  return h.cis.filter((x) => x.n < 1000).map((x) => entry('1908', x.n, x, x.t, x.v));
+}
+
+/**
+ * Search as in Version 55: an exact number first, then title or first-line
+ * matches, then matches anywhere in the words.
+ */
+export function search(entries: Entry[], query: string, max = 120): { results: Entry[]; total: number } {
+  const q = query.trim();
+  if (!q) return { results: entries.slice(0, max), total: entries.length };
+  const num = /^\d+$/.test(q) ? Number(q) : null;
+  const needle = lower(q);
+  const exact = num === null ? [] : entries.filter((e) => e.num === num);
+  const byTitle = entries.filter((e) => !exact.includes(e) && e.first.includes(needle));
+  const byWords = entries.filter((e) => !exact.includes(e) && !byTitle.includes(e) && e.words.includes(needle));
+  const all = [...exact, ...byTitle, ...byWords];
+  return { results: all.slice(0, max), total: all.length };
+}
+
+/** Topics with how many hymns each has, most first. */
+export function topicCounts(entries: Entry[]): { topic: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const e of entries) for (const t of new Set(e.topics)) counts.set(t, (counts.get(t) ?? 0) + 1);
+  return [...counts].map(([topic, count]) => ({ topic, count })).sort((a, b) => a.topic.localeCompare(b.topic));
+}
+
+/**
+ * The stanzas to show, in order. With repeat on, the refrain follows every
+ * verse; otherwise it follows the first verse only (as in the printed book).
+ */
+export function stanzas(e: Entry, repeatRefrain: boolean): { label: string; lines: string[] }[] {
+  const out: { label: string; lines: string[] }[] = [];
+  const refrain = e.hymn.r;
+  e.verses.forEach((v, i) => {
+    out.push({ label: String(v.n ?? i + 1), lines: v.l });
+    const r = v.r ?? (refrain && (repeatRefrain || i === 0) ? refrain : undefined);
+    if (r?.length) out.push({ label: 'Refrain', lines: r });
+  });
+  if (e.hymn.r2?.length) out.push({ label: 'Chorus 2', lines: e.hymn.r2 });
+  return out;
+}
+
+/** The tune file for an entry, if the church has one: tunes/cis/<z>.mid or tunes/sdah/<nnn>.mid. */
+export function tunePath(e: Entry, available: { cis: number[]; sdah: number[] }): string | null {
+  const h = e.hymn;
+  if (h.sd && !h.cr && available.sdah.includes(h.sd)) return `tunes/sdah/${String(h.sd).padStart(3, '0')}.mid`;
+  if (h.z && available.cis.includes(h.z)) return `tunes/cis/${h.z}.mid`;
+  return null;
+}

@@ -1,0 +1,72 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { bookEntries, search, stanzas, topicCounts, tunePath, type Hymnal } from '../../shared/hymns';
+
+const hymnal: Hymnal = {
+  cis: JSON.parse(readFileSync('content/hymns/cis.json', 'utf8')),
+  sdah: JSON.parse(readFileSync('content/hymns/sdah.json', 'utf8')),
+};
+
+describe('the church hymnals', () => {
+  it('has the three books with the counts Version 55 shows', () => {
+    expect(bookEntries(hymnal, 'z')).toHaveLength(300);
+    // 1908 runs 1–949; hymn 389 is not in the church's file (a gap to fill in the hymnal itself).
+    expect(bookEntries(hymnal, '1908')).toHaveLength(948);
+    expect(bookEntries(hymnal, 'sdah')).toHaveLength(695);
+  });
+
+  it('numbers the pew book by its own numbers, with its own titles', () => {
+    const z = bookEntries(hymnal, 'z');
+    expect(z[0]!.num).toBe(1);
+    expect(z.at(-1)!.num).toBe(300);
+  });
+
+  it('carries no words for SDA hymns still under copyright, only the first line', () => {
+    const limited = bookEntries(hymnal, 'sdah').filter((e) => e.hymn.cr);
+    expect(limited.length).toBe(145);
+    expect(limited.every((e) => e.verses.length === 0 && !!e.hymn.f)).toBe(true);
+  });
+});
+
+describe('search', () => {
+  const z = bookEntries(hymnal, 'z');
+  it('puts the exact number first', () => {
+    expect(search(z, '12').results[0]!.num).toBe(12);
+  });
+  it('finds by title before words, and caps the list', () => {
+    const { results, total } = search(z, 'jesus');
+    expect(total).toBeGreaterThan(results.length - 1);
+    expect(results.length).toBeLessThanOrEqual(120);
+    const firstWordsOnly = results.findIndex((e) => !e.first.includes('jesus'));
+    if (firstWordsOnly >= 0) expect(results.slice(firstWordsOnly).every((e) => !e.first.includes('jesus'))).toBe(true);
+  });
+  it('ignores case and punctuation', () => {
+    expect(search(z, 'AMAZING').total).toBe(search(z, 'amazing').total);
+  });
+});
+
+describe('stanzas and topics', () => {
+  const withRefrain = bookEntries(hymnal, 'z').find((e) => e.hymn.r?.length && e.verses.length >= 2)!;
+  it('shows the refrain after the first verse, or after every verse when asked', () => {
+    const once = stanzas(withRefrain, false).filter((s) => s.label === 'Refrain').length;
+    const every = stanzas(withRefrain, true).filter((s) => s.label === 'Refrain').length;
+    expect(once).toBe(1);
+    expect(every).toBe(withRefrain.verses.length);
+  });
+  it('lists topics with counts', () => {
+    const t = topicCounts(bookEntries(hymnal, 'z'));
+    expect(t.length).toBeGreaterThan(5);
+    expect(t.every((x) => x.count > 0)).toBe(true);
+  });
+});
+
+describe('tunes', () => {
+  it('uses SDA tunes only for hymns not under copyright', () => {
+    const sdah = bookEntries(hymnal, 'sdah');
+    const all = { cis: [], sdah: sdah.map((e) => e.num) };
+    const limited = sdah.find((e) => e.hymn.cr)!;
+    const free = sdah.find((e) => !e.hymn.cr)!;
+    expect(tunePath(limited, all)).toBeNull();
+    expect(tunePath(free, all)).toBe(`tunes/sdah/${String(free.num).padStart(3, '0')}.mid`);
+  });
+});

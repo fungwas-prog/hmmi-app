@@ -522,6 +522,17 @@ describe('finance', () => {
   });
 });
 
+describe('personal preferences', () => {
+  it('keeps hymn favourites private to the account', async () => {
+    const prefs = { favourites: ['z:12', 'sdah:100'], updatedAt: serverTimestamp(), ...meta() };
+    await assertSucceeds(setDoc(doc(member(), 'userPrefs/u-ann'), prefs));
+    await assertSucceeds(getDoc(doc(member(), 'userPrefs/u-ann')));
+    await assertFails(getDoc(doc(elder(), 'userPrefs/u-ann')));
+    await assertFails(setDoc(doc(member(), 'userPrefs/u-other'), prefs));
+    await assertFails(setDoc(doc(member(), 'userPrefs/u-ann'), { ...prefs, roles: ['admin'] }));
+  });
+});
+
 describe('content and settings', () => {
   it('shows members only published announcements', async () => {
     await seed('announcements/a1', { status: 'published', title: 'Camp meeting' });
