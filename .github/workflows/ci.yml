@@ -95,16 +95,8 @@ jobs:
       - run: npm ci
       - name: Version code above the installed Version 55 app
         run: echo "VERSION_CODE=$((2000000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
-      - name: Firebase config for native sign-in
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
-          else
-            echo "::notice::GOOGLE_SERVICES_JSON is not set: the APK builds, but native Google sign-in will not work."
-          fi
-      - run: npm run build:android
+      - name: Web app for the test build (Test project)
+        run: npm run build:android:test
       - name: Debug APK
         working-directory: android
         run: ./gradlew --no-daemon assembleDebug -PversionCode=$VERSION_CODE -PversionName=2.0.0-ci.${{ github.run_number }}
@@ -122,6 +114,7 @@ jobs:
           HMMI_KEY_ALIAS: ${{ secrets.HMMI_KEY_ALIAS }}
           HMMI_KEY_PASSWORD: ${{ secrets.HMMI_KEY_PASSWORD }}
         run: |
+          npm run build:android:live --prefix ..
           export HMMI_KEYSTORE_PATH="$RUNNER_TEMP/hmmi-release.jks"
           printf '%s' "$HMMI_KEYSTORE_BASE64" | base64 -d > "$HMMI_KEYSTORE_PATH"
           ./gradlew --no-daemon assembleRelease bundleRelease -PversionCode=$VERSION_CODE -PversionName=2.0.0-ci.${{ github.run_number }}

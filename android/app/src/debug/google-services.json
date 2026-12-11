@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "525275561857",
+    "project_id": "hmmi-activity-book-test",
+    "storage_bucket": "hmmi-activity-book-test.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:525275561857:android:dfe2a39a82100d597b7280",
+        "android_client_info": {
+          "package_name": "io.github.fungwasprog.hmmi"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "525275561857-qhpagk4tfi2vhnoqvqs8374kdsd2cshi.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "io.github.fungwasprog.hmmi",
+            "certificate_hash": "e6e8307d18850ead13081089bd28704baec97515"
+          }
+        },
+        {
+          "client_id": "525275561857-rq0ihtqlat26244q6gn0aglsn8f0idut.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCUP2SvGilpXWxFmutgKjb9710KQRvQ2xI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "525275561857-rq0ihtqlat26244q6gn0aglsn8f0idut.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

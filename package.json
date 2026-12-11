@@ -8,7 +8,6 @@
     "emulators": "npm --prefix functions run build && firebase emulators:start --project demo-hmmi",
     "build": "vite build",
     "build:emulator": "vite build --mode emulator",
-    "build:android": "CAPACITOR_BUILD=true vite build && cap sync android",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json && tsc -p tsconfig.tests.json && npm --prefix functions run typecheck",
     "lint": "eslint . && prettier --check .",
@@ -17,7 +16,9 @@
     "test:rules": "firebase emulators:exec --only firestore --project demo-hmmi-rules \"vitest run --project rules\"",
     "test:functions": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions --project demo-hmmi \"vitest run --project functions\"",
     "test:e2e": "npm run build:emulator && npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions --project demo-hmmi \"playwright test\"",
-    "test:all": "npm run test && npm run test:rules && npm run test:functions && npm run test:e2e"
+    "test:all": "npm run test && npm run test:rules && npm run test:functions && npm run test:e2e",
+    "build:android:test": "CAPACITOR_BUILD=true vite build --mode hmmi-test && cap sync android",
+    "build:android:live": "CAPACITOR_BUILD=true vite build --mode hmmi-live && cap sync android"
   },
   "devDependencies": {
     "@capacitor/android": "^9.1.1",

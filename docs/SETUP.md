@@ -38,15 +38,18 @@ access is controlled by the security rules.
 
 ## 3. Android (native Google sign-in)
 
-In each project, add an Android app with package `io.github.fungwasprog.hmmi`
-and these SHA-1 fingerprints:
+Done for test builds: the Android app is registered in both projects, the
+per-build `google-services.json` files are committed
+(`android/app/src/debug` = Test, `android/app/src/release` = Live), and test
+builds are signed with a fixed key in the repository (`android/debug.keystore`),
+whose fingerprints the Test project knows. A test APK from CI signs in with
+Google against the Test project.
 
-- the release key: `keytool -list -v -keystore hmmi-release.jks`
-- Google Play's app signing key (Play Console, App integrity), once the app is on Play.
-
-Download its `google-services.json` (from the Live project) and store its
-whole contents as the GitHub secret `GOOGLE_SERVICES_JSON`. It is never
-committed.
+Still needed for the release (Play) build: the SHA-1 of `hmmi-release.jks`
+(`keytool -list -v -keystore hmmi-release.jks`), added to the Android app in
+the **Live** project, and later Google Play's app signing key from the Play
+Console. Then download the Live `google-services.json` again into
+`android/app/src/release/`.
 
 ## 4. GitHub
 
@@ -56,7 +59,6 @@ Repository **secrets** (Settings, Secrets and variables, Actions):
 | ------------------------------- | --------------------------------------------------------------- |
 | `FIREBASE_SERVICE_ACCOUNT_TEST` | JSON key of a service account in the Test project (roles below) |
 | `FIREBASE_SERVICE_ACCOUNT_LIVE` | The same, for the Live project                                  |
-| `GOOGLE_SERVICES_JSON`          | Step 3                                                          |
 | `HMMI_KEYSTORE_BASE64`          | `base64 -w0 hmmi-release.jks`                                   |
 | `HMMI_KEYSTORE_PASSWORD`        | The keystore password                                           |
 | `HMMI_KEY_ALIAS`                | The key alias inside it                                         |

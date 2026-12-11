@@ -100,7 +100,8 @@ app/src/main/assets/capacitor.config.json
 app/src/main/assets/capacitor.plugins.json
 app/src/main/res/xml/config.xml
 
-# Signing material and Firebase native config stay out of git
+# Release signing material stays out of git. The debug key and the
+# per-build google-services.json files are not secret and are committed.
 *.jks
 *.keystore
-app/google-services.json
+!debug.keystore
