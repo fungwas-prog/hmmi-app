@@ -5,11 +5,15 @@
  * (at cut-over) without making duplicates.
  *
  *   npm --prefix functions run build
- *   GCLOUD_PROJECT=<project> node functions/scripts/migrate-sheet.mjs <export.xlsx> [--dry-run]
+ *   GCLOUD_PROJECT=<project> node functions/scripts/migrate-sheet.mjs <export.xlsx> [--dry-run] [--admin <email>]…
  *
  * <export.xlsx>: the Sheet downloaded as Excel (File > Download > Microsoft Excel).
  * Against the emulator, also set FIRESTORE_EMULATOR_HOST and FIREBASE_AUTH_EMULATOR_HOST.
  * --dry-run reads the Sheet and prints the plan's totals without writing.
+ * --remove-test-seed: Test project only; first deletes the made-up people and families that
+ *   seed-test.mjs created (ids starting "test-"), so they do not mix with the real roll.
+ * --admin <email> (repeatable): Version 55's Admins (set in its code, not the roster). They get
+ *   Admin on top of their roster roles, and an existing account is linked to their record now.
  */
 import ExcelJS from 'exceljs';
 import { initializeApp } from 'firebase-admin/app';
@@ -20,6 +24,7 @@ import { planMigration, totals } from '../lib/functions/src/migrate.js';
 
 const [file, ...flags] = process.argv.slice(2);
 const dryRun = flags.includes('--dry-run');
+const admins = flags.flatMap((f, i) => (f === '--admin' && flags[i + 1] ? [flags[i + 1].toLowerCase()] : []));
 if (!file) {
   console.error('Usage: migrate-sheet.mjs <export.xlsx> [--dry-run]');
   process.exit(2);
@@ -58,6 +63,14 @@ wb.eachSheet((ws) => {
 
 const today = new Date().toISOString().slice(0, 10);
 const plan = planMigration(sheet, today);
+for (const email of admins) {
+  const a = plan.access.get(email);
+  if (!a) {
+    console.error(`--admin ${email}: no member record in the Sheet has this email.`);
+    process.exit(2);
+  }
+  if (!a.roles.includes('admin')) a.roles.push('admin');
+}
 const want = totals(plan);
 
 // Independent count straight from the raw rows: unique (member, date, service) check-ins.
@@ -85,6 +98,25 @@ const db = getFirestore();
 db.settings({ preferRest: !process.env.FIRESTORE_EMULATOR_HOST });
 const auth = getAuth();
 const now = Timestamp.now();
+
+if (flags.includes('--remove-test-seed')) {
+  const project = process.env.GCLOUD_PROJECT ?? '';
+  if (!/-test$|^demo-/.test(project)) {
+    console.error(`--remove-test-seed: refusing on "${project}"; only the Test project.`);
+    process.exit(2);
+  }
+  const fake = [];
+  for (const col of ['people', 'families']) {
+    const snap = await db.collection(col).get();
+    for (const d of snap.docs) if (d.id.startsWith('test-')) fake.push(d.ref);
+  }
+  for (let i = 0; i < fake.length; i += 400) {
+    const batch = db.batch();
+    for (const ref of fake.slice(i, i + 400)) batch.delete(ref);
+    await batch.commit();
+  }
+  console.log(`Removed ${fake.length} made-up test records.`);
+}
 const meta = (opId) => ({ opId, device: 'v55-migration', tapAt: now });
 
 const writes = [];
@@ -144,7 +176,8 @@ console.log(`Wrote ${writes.length} documents.`);
 let linked = 0;
 for (const [email, a] of plan.access) {
   const user = await auth.getUserByEmail(email).catch(() => null);
-  if (!user || user.customClaims?.roles) continue;
+  // Already linked accounts keep their roles, except Admins named on the command line.
+  if (!user || (user.customClaims?.roles && !admins.includes(email))) continue;
   const parsed = parseAccessRequest({ email, ...a });
   if (!parsed.ok) continue;
   await applyAccessChange(db, auth, user.uid, parsed.request, 'migration');
