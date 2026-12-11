@@ -94,3 +94,48 @@ test('Check-In opens offline in under a second (Phase 1 gate)', async ({ page, c
   await expect(page.getByTestId('row')).toHaveCount(146);
   await context.setOffline(false);
 });
+
+test('an Elder applies a late change from the Conflicts list', async ({ page }) => {
+  const late = '2026-01-03~test-meeting';
+  await seedPeople(
+    { 'p-admin': 'Pat Admin', p001: 'Joseph Banda 1' },
+    {
+      'config/meetings': MEETINGS,
+      'conflicts/op-late': {
+        path: `attendance/${late}_p001`,
+        data: {
+          serviceId: late,
+          serviceDate: '2026-01-03',
+          meeting: 'Test Meeting',
+          personId: 'p001',
+          state: 'present',
+          reason: null,
+          note: null,
+        },
+        label: 'Check in Joseph Banda 1',
+        by: 'u-someone',
+        device: 'web-usher',
+        tapAt: new Date('2026-01-05T08:00:00Z'),
+        createdAt: new Date('2026-01-05T08:00:00Z'),
+      },
+    },
+  );
+  await makeAdmin('pat@example.com', 'p-admin');
+  await page.goto('/');
+  await page.waitForFunction(() => '__hmmiTestSignIn' in window);
+  await page.evaluate(() =>
+    (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('pat@example.com'),
+  );
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'More' }).click();
+  await expect(page.getByRole('heading', { name: 'Conflicts (1)' })).toBeVisible();
+  await expect(page.getByText('Check in Joseph Banda 1')).toBeVisible();
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page.getByRole('heading', { name: 'Conflicts (0)' })).toBeVisible();
+  // The Elder's write was accepted: nothing waits or needs attention.
+  await expect(page.getByRole('button', { name: 'Changes on this phone' })).not.toContainText(/\d/, {
+    timeout: 15_000,
+  });
+  await expect(page.getByRole('button', { name: 'Changes on this phone' }).getByRole('img')).toHaveAccessibleName(
+    'Up to date',
+  );
+});

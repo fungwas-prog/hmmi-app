@@ -30,6 +30,8 @@ export function startSession() {
     watchAccount?.();
     watchAccount = null;
     if (!user) {
+      // Nothing of a previous person's may remain, even a write that raced the sign-out wipe.
+      for (const key of Object.keys(localStorage)) if (key.startsWith('hmmi:')) localStorage.removeItem(key);
       const notice = sessionStorage.getItem('hmmi:notice') ?? undefined;
       sessionStorage.removeItem('hmmi:notice');
       session.current = { status: 'signed-out', notice };

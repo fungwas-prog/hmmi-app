@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { User } from 'firebase/auth';
-  import { tabsFor, type AccessClaims, type Tab } from '../../shared/roles';
+  import { isElder, tabsFor, type AccessClaims, type Tab } from '../../shared/roles';
   import { signOutAndWipe } from '../lib/auth';
   import SyncDot from '../lib/SyncDot.svelte';
   import { connection } from '../lib/connection.svelte';
@@ -33,7 +33,10 @@
   const saved = localStorage.getItem('hmmi:tab') as Tab | null;
   // svelte-ignore state_referenced_locally
   let current = $state<Tab>(saved && tabs.includes(saved) ? saved : 'home');
-  $effect(() => localStorage.setItem('hmmi:tab', current));
+  function go(tab: Tab) {
+    current = tab;
+    localStorage.setItem('hmmi:tab', tab);
+  }
   let signingOut = $state(false);
   let warnUnsent = $state(false);
   let showOutbox = $state(false);
@@ -71,6 +74,11 @@
         <CheckInScreen uid={user.uid} />
       {/await}
     {:else if current === 'more'}
+      {#if isElder(access.roles)}
+        {#await import('./Conflicts.svelte') then { default: Conflicts }}
+          <Conflicts uid={user.uid} />
+        {/await}
+      {/if}
       <section class="card">
         <h2>More</h2>
         {#if warnUnsent}
@@ -102,7 +110,7 @@
       <button
         class:active={current === tab}
         aria-current={current === tab ? 'page' : undefined}
-        onclick={() => (current = tab)}
+        onclick={() => go(tab)}
       >
         {TAB_LABELS[tab]}
       </button>
@@ -147,9 +155,10 @@
     padding: 1rem;
     outline: none;
   }
-  .card {
+  .card,
+  main :global(.card) {
     max-width: 40rem;
-    margin: 0 auto;
+    margin: 0 auto 1rem;
     padding: 1rem 1.25rem;
     border-radius: var(--radius);
     background: var(--c-surface);

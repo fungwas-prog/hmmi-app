@@ -72,7 +72,9 @@ test('sign-out removes the church data from the phone', async ({ page }) => {
   await page.getByRole('button', { name: /Sign out and remove my data/ }).click();
   await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
 
-  expect(await page.evaluate(() => localStorage.length)).toBe(0);
+  // Only Firestore's own tab-coordination keys for the new, empty session may exist.
+  const keys = await page.evaluate(() => Object.keys(localStorage));
+  expect(keys.filter((k) => !/^firestore_(clients|online_state|sequence_number|targets)_/.test(k))).toEqual([]);
   expect(await cachedDocs(page)).toBe(0);
 });
 

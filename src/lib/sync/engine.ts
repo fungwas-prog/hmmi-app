@@ -74,7 +74,8 @@ export class SyncEngine {
     const op: Op = {
       opId: this.newId(),
       path: input.path,
-      data: input.data,
+      // A plain copy: callers may pass reactive (proxied) objects, which IndexedDB cannot store.
+      data: JSON.parse(JSON.stringify(input.data)) as Record<string, unknown>,
       merge: input.merge ?? false,
       stamp: input.stamp ?? [],
       byFields: input.byFields ?? [],
