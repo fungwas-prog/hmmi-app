@@ -2,8 +2,11 @@ name: Deploy
 
 # Preview link for every pull request -> Test (on push to v2) -> Live (by hand).
 # Until cut-over, 2.0 lives on the v2 branch: main still serves Version 55 on GitHub Pages.
-# Each step is skipped, with a notice, until its Firebase project and service
-# account secret exist. See docs/SETUP.md.
+#
+# No keys are stored in GitHub. Each job signs in to Google Cloud with GitHub's
+# own short-lived token (Workload Identity Federation):
+#   Test trusts any workflow in fungwas-prog/hmmi-app.
+#   Live trusts only jobs in this repository's "live" environment.
 
 on:
   pull_request:
@@ -24,64 +27,55 @@ on:
 
 permissions:
   contents: read
+  id-token: write
+
+env:
+  TEST_PROVIDER: projects/525275561857/locations/global/workloadIdentityPools/github/providers/hmmi-app
+  TEST_SA: github-deploy@hmmi-activity-book-test.iam.gserviceaccount.com
+  LIVE_PROVIDER: projects/461134134909/locations/global/workloadIdentityPools/github/providers/hmmi-app
+  LIVE_SA: github-deploy@hmmi-activity-book.iam.gserviceaccount.com
 
 jobs:
   preview:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write
-      checks: write
-    env:
-      HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TEST != '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-      - if: env.HAS_SA != 'true'
-        run: echo "::notice::FIREBASE_SERVICE_ACCOUNT_TEST is not set; no preview link."
-      - if: env.HAS_SA == 'true'
-        run: |
-          test -f .env.hmmi-test || { echo '::error::Add .env.hmmi-test (see docs/SETUP.md).'; exit 1; }
-          npm ci && npx vite build --mode hmmi-test
-      - if: env.HAS_SA == 'true'
-        uses: FirebaseExtended/action-hosting-deploy@v0
+      - uses: google-github-actions/auth@v3
         with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TEST }}
-          projectId: hmmi-activity-book-test
-          expires: 7d
+          workload_identity_provider: ${{ env.TEST_PROVIDER }}
+          service_account: ${{ env.TEST_SA }}
+      - run: npm ci && npx vite build --mode hmmi-test
+      - name: Preview link (7 days)
+        run: |
+          npx firebase hosting:channel:deploy pr-${{ github.event.number }} --project test --expires 7d --json > channel.json
+          url=$(node -e "const r=require('./channel.json').result;console.log(Object.values(r)[0].url)")
+          echo "Preview: $url"
+          echo "### Preview link: $url" >> "$GITHUB_STEP_SUMMARY"
 
   test:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     environment: test
     concurrency: deploy-test
-    env:
-      HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TEST != '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-      - if: env.HAS_SA != 'true'
-        run: echo "::notice::FIREBASE_SERVICE_ACCOUNT_TEST is not set; Test was not deployed."
-      - if: env.HAS_SA == 'true'
-        name: Deploy rules, functions and app to Test
-        env:
-          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TEST }}
-        run: |
-          npm ci && npm ci --prefix functions
-          test -f .env.hmmi-test || { echo '::error::Add .env.hmmi-test (see docs/SETUP.md).'; exit 1; }
-          npx vite build --mode hmmi-test
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          printf '%s' "$SA" > "$GOOGLE_APPLICATION_CREDENTIALS"
-          npx firebase deploy --project test --only firestore,storage,functions,hosting --non-interactive
-          rm -f "$GOOGLE_APPLICATION_CREDENTIALS"
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.TEST_PROVIDER }}
+          service_account: ${{ env.TEST_SA }}
+      - run: npm ci && npm ci --prefix functions
+      - run: npx vite build --mode hmmi-test
+      - name: Deploy rules, functions and app to Test
+        run: npx firebase deploy --project test --only firestore,functions,hosting --non-interactive --force
 
   live:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/v2'
@@ -89,8 +83,6 @@ jobs:
     # Add required reviewers to the "live" environment in the repository settings.
     environment: live
     concurrency: deploy-live
-    env:
-      HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_LIVE != '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -102,18 +94,11 @@ jobs:
           CHURCH_TZ: ${{ vars.CHURCH_TZ || 'Africa/Lusaka' }}
           OVERRIDE_SABBATH_FREEZE: ${{ inputs.override_sabbath_freeze }}
         run: node scripts/sabbath-freeze.mjs
-      - if: env.HAS_SA != 'true'
-        run: |
-          echo "::error::FIREBASE_SERVICE_ACCOUNT_LIVE is not set."
-          exit 1
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.LIVE_PROVIDER }}
+          service_account: ${{ env.LIVE_SA }}
+      - run: npm ci && npm ci --prefix functions
+      - run: npx vite build --mode hmmi-live
       - name: Deploy rules, functions and app to Live
-        env:
-          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_LIVE }}
-        run: |
-          npm ci && npm ci --prefix functions
-          test -f .env.hmmi-live || { echo '::error::Add .env.hmmi-live (see docs/SETUP.md).'; exit 1; }
-          npx vite build --mode hmmi-live
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          printf '%s' "$SA" > "$GOOGLE_APPLICATION_CREDENTIALS"
-          npx firebase deploy --project live --only firestore,storage,functions,hosting --non-interactive
-          rm -f "$GOOGLE_APPLICATION_CREDENTIALS"
+        run: npx firebase deploy --project live --only firestore,functions,hosting --non-interactive --force

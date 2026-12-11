@@ -114,7 +114,7 @@ service cloud.firestore {
         allow create, update: if validProfile()
           && (isElder()
               || (isMember() && personId == myPerson()
-                  && (resource == null ? data().keys() : changed())
+                  && (resource == null ? data().keys().toSet() : changed())
                        .hasOnly(['email', 'address', 'updatedAt', 'updatedBy'])));
         allow delete: if isAdmin();
       }
