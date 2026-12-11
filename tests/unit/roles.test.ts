@@ -62,6 +62,10 @@ describe('tabsFor', () => {
     }
   });
 
+  it('gives deacons Check-In, as in Version 55', () => {
+    expect(tabsFor(['member', 'deacon'])).toContain('checkin');
+  });
+
   it('puts Check-In second for ushers', () => {
     expect(tabsFor(['member', 'usher'])).toEqual(['home', 'checkin', 'register', 'hymns', 'bible', 'more']);
   });

@@ -20,6 +20,7 @@
   const ROLE_LABELS: Record<string, string> = {
     member: 'Member',
     usher: 'Usher',
+    deacon: 'Deacon',
     care: 'Care team',
     treasurer: 'Treasurer',
     elder: 'Elder',

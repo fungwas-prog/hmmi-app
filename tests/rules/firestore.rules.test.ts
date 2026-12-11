@@ -12,6 +12,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp, setLogLevel } from 'firebase/firestore';
 import type { Role } from '../../shared/roles';
+import { addDays, churchDate, serviceId } from '../../shared/attendance';
 
 let env: RulesTestEnvironment;
 const DAY = 86_400;
@@ -66,9 +67,15 @@ function person(uid: string, extra: Record<string, unknown> = {}) {
   };
 }
 
-function attendance(uid: string, serviceDate: string, personId: string, extra: Record<string, unknown> = {}) {
+/** Today's date in Lusaka, so attendance falls inside the usher window. */
+const TODAY = churchDate(Date.now());
+const SVC = serviceId(TODAY, 'sabbath-service');
+
+function attendance(uid: string, svc: string, personId: string, extra: Record<string, unknown> = {}) {
   return {
-    serviceDate,
+    serviceId: svc,
+    serviceDate: svc.slice(0, 10),
+    meeting: 'Sabbath Service',
     personId,
     state: 'present',
     by: uid,
@@ -234,44 +241,100 @@ describe('people', () => {
 });
 
 describe('attendance', () => {
+  const id = (svc: string, p: string) => `attendance/${svc}_${p}`;
+  const at = (ms: number) => Timestamp.fromMillis(ms);
+
   it('lets two ushers tick the same person into one record', async () => {
-    const id = 'attendance/2026-12-12_p-ann';
     const usher2 = db('u-usher2', { roles: ['usher'], personId: 'p-usher2' });
-    await assertSucceeds(setDoc(doc(usher(), id), attendance('u-usher', '2026-12-12', 'p-ann')));
-    await assertSucceeds(setDoc(doc(usher2, id), attendance('u-usher2', '2026-12-12', 'p-ann')));
-  });
-
-  it('rejects a record whose id does not match its service date and person', async () => {
-    await assertFails(
-      setDoc(doc(usher(), 'attendance/2026-12-12_p-other'), attendance('u-usher', '2026-12-12', 'p-ann')),
-    );
-  });
-
-  it('records away with a reason and rejects unknown states', async () => {
-    const id = 'attendance/2026-12-12_p-ann';
+    const t = Date.now();
+    await assertSucceeds(setDoc(doc(usher(), id(SVC, 'p-ann')), attendance('u-usher', SVC, 'p-ann', { tapAt: at(t) })));
     await assertSucceeds(
-      setDoc(doc(usher(), id), attendance('u-usher', '2026-12-12', 'p-ann', { state: 'away', reason: 'Travelling' })),
+      setDoc(doc(usher2, id(SVC, 'p-ann')), attendance('u-usher2', SVC, 'p-ann', { tapAt: at(t + 1000) })),
     );
-    await assertFails(setDoc(doc(usher(), id), attendance('u-usher', '2026-12-12', 'p-ann', { state: 'late' })));
+  });
+
+  it('lets deacons check people in, as in Version 55', async () => {
+    const deacon = db('u-deacon', { roles: ['member', 'deacon'], personId: 'p-deacon' });
+    await assertSucceeds(setDoc(doc(deacon, id(SVC, 'p-ann')), attendance('u-deacon', SVC, 'p-ann')));
+  });
+
+  it('keeps the latest tap: an older tap arriving later is refused', async () => {
+    const t = Date.now();
+    await assertSucceeds(
+      setDoc(doc(usher(), id(SVC, 'p-ann')), attendance('u-usher', SVC, 'p-ann', { state: 'absent', tapAt: at(t) })),
+    );
+    await assertFails(
+      setDoc(doc(usher(), id(SVC, 'p-ann')), attendance('u-usher', SVC, 'p-ann', { tapAt: at(t - 60_000) })),
+    );
+  });
+
+  it('lets an Elder correct a record whatever its tap time', async () => {
+    const t = Date.now();
+    await assertSucceeds(setDoc(doc(usher(), id(SVC, 'p-ann')), attendance('u-usher', SVC, 'p-ann', { tapAt: at(t) })));
+    await assertSucceeds(
+      setDoc(
+        doc(elder(), id(SVC, 'p-ann')),
+        attendance('u-elder', SVC, 'p-ann', { state: 'absent', tapAt: at(t - 1) }),
+      ),
+    );
+  });
+
+  it('rejects a record whose id does not match its service and person', async () => {
+    await assertFails(setDoc(doc(usher(), id(SVC, 'p-other')), attendance('u-usher', SVC, 'p-ann')));
+    const other = serviceId(TODAY, 'midweek-service');
+    await assertFails(setDoc(doc(usher(), id(other, 'p-ann')), attendance('u-usher', SVC, 'p-ann')));
+  });
+
+  it('needs a known reason when away, and no reason otherwise', async () => {
+    const ref = doc(usher(), id(SVC, 'p-ann'));
+    await assertSucceeds(
+      setDoc(ref, attendance('u-usher', SVC, 'p-ann', { state: 'away', reason: 'Sick', note: 'In hospital' })),
+    );
+    await assertFails(setDoc(ref, attendance('u-usher', SVC, 'p-ann', { state: 'away', reason: 'Bored' })));
+    await assertFails(setDoc(ref, attendance('u-usher', SVC, 'p-ann', { state: 'away' })));
+    await assertFails(setDoc(ref, attendance('u-usher', SVC, 'p-ann', { state: 'present', reason: 'Sick' })));
+    await assertFails(setDoc(ref, attendance('u-usher', SVC, 'p-ann', { state: 'late' })));
+  });
+
+  it('refuses ushers outside the window, so late changes go to an Elder', async () => {
+    const old = serviceId(addDays(TODAY, -3), 'sabbath-service');
+    const future = serviceId(addDays(TODAY, 3), 'sabbath-service');
+    await assertFails(setDoc(doc(usher(), id(old, 'p-ann')), attendance('u-usher', old, 'p-ann')));
+    await assertFails(setDoc(doc(usher(), id(future, 'p-ann')), attendance('u-usher', future, 'p-ann')));
+    await assertSucceeds(setDoc(doc(elder(), id(old, 'p-ann')), attendance('u-elder', old, 'p-ann')));
+  });
+
+  it('lets ushers file a refused change on the Conflicts list, which only Elders read', async () => {
+    const conflict = {
+      path: id(SVC, 'p-ann'),
+      data: { state: 'present' },
+      label: 'Check in Ann Phiri',
+      by: 'u-usher',
+      device: 'test-phone',
+      tapAt: Timestamp.now(),
+      createdAt: serverTimestamp(),
+    };
+    await assertSucceeds(setDoc(doc(usher(), 'conflicts/op1'), conflict));
+    await assertFails(getDoc(doc(usher(), 'conflicts/op1')));
+    await assertSucceeds(getDoc(doc(elder(), 'conflicts/op1')));
+    await assertFails(setDoc(doc(usher(), 'conflicts/op2'), { ...conflict, by: 'u-elder' }));
   });
 
   it("rejects a check-in recorded in someone else's name", async () => {
-    await assertFails(
-      setDoc(doc(usher(), 'attendance/2026-12-12_p-ann'), attendance('u-elder', '2026-12-12', 'p-ann')),
-    );
+    await assertFails(setDoc(doc(usher(), id(SVC, 'p-ann')), attendance('u-elder', SVC, 'p-ann')));
   });
 
   it('lets a member read their own attendance but not write it', async () => {
-    await seed('attendance/2026-12-12_p-ann', { serviceDate: '2026-12-12', personId: 'p-ann', state: 'present' });
-    await seed('attendance/2026-12-12_p-other', { serviceDate: '2026-12-12', personId: 'p-other', state: 'present' });
-    await assertSucceeds(getDoc(doc(member(), 'attendance/2026-12-12_p-ann')));
-    await assertFails(getDoc(doc(member(), 'attendance/2026-12-12_p-other')));
-    await assertFails(setDoc(doc(member(), 'attendance/2026-12-19_p-ann'), attendance('u-ann', '2026-12-19', 'p-ann')));
+    await seed(id(SVC, 'p-ann'), { serviceId: SVC, personId: 'p-ann', state: 'present' });
+    await seed(id(SVC, 'p-other'), { serviceId: SVC, personId: 'p-other', state: 'present' });
+    await assertSucceeds(getDoc(doc(member(), id(SVC, 'p-ann'))));
+    await assertFails(getDoc(doc(member(), id(SVC, 'p-other'))));
+    await assertFails(setDoc(doc(member(), id(SVC, 'p-ann')), attendance('u-ann', SVC, 'p-ann')));
   });
 
   it('never deletes attendance', async () => {
-    await seed('attendance/2026-12-12_p-ann', { serviceDate: '2026-12-12', personId: 'p-ann', state: 'present' });
-    await assertFails(deleteDoc(doc(admin(), 'attendance/2026-12-12_p-ann')));
+    await seed(id(SVC, 'p-ann'), { serviceId: SVC, personId: 'p-ann', state: 'present' });
+    await assertFails(deleteDoc(doc(admin(), id(SVC, 'p-ann'))));
   });
 });
 

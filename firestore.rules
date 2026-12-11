@@ -33,7 +33,7 @@ service cloud.firestore {
     function isMember() { return session() && roles().size() > 0 && myPerson() != ''; }
     function isAdmin() { return isMember() && has('admin'); }
     function isElder() { return isMember() && (has('elder') || has('admin')); }
-    function isUsher() { return isMember() && (has('usher') || isElder()); }
+    function isUsher() { return isMember() && (has('usher') || has('deacon') || isElder()); }
     function isCare() { return isMember() && (has('care') || isElder()); }
     function isTreasurer() { return isMember() && (has('treasurer') || has('admin')); }
 
@@ -136,23 +136,55 @@ service cloud.firestore {
       allow write: if isElder();
     }
 
-    // Id is serviceDate_personId, so two ushers ticking the same person write
-    // the same record.
+    // A service is a meeting on a date: serviceId = <date>~<meeting slug>,
+    // e.g. 2026-12-12~sabbath-service. An attendance record's id is
+    // <serviceId>_<personId>, so two ushers ticking the same person write the
+    // same record. One record per person per service: present, away or absent.
     match /attendance/{recordId} {
       function validAttendance() {
-        return data().keys().hasOnly(['serviceDate', 'personId', 'state', 'reason',
+        return data().keys().hasOnly(['serviceId', 'serviceDate', 'meeting', 'personId', 'state', 'reason', 'note',
                                       'by', 'updatedAt', 'opId', 'device', 'tapAt'])
-          && isDate(data().serviceDate) && str(data().personId, 64)
-          && recordId == data().serviceDate + '_' + data().personId
+          && isDate(data().serviceDate)
+          && data().serviceId is string
+          && data().serviceId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}~[a-z0-9-]{1,48}$')
+          && data().serviceId[0:10] == data().serviceDate
+          && str(data().meeting, 80) && str(data().personId, 64)
+          && recordId == data().serviceId + '_' + data().personId
           && data().state in ['present', 'absent', 'away']
-          && optStr('reason', 200)
+          && (data().state == 'away'
+                ? data().reason in ['Sick', 'Out of town', 'Funeral', 'Work/School', 'Other']
+                : (!('reason' in data()) || data().reason == null))
+          && optStr('note', 200)
           && byMe('by') && stampedNow('updatedAt') && opMeta();
       }
+      // Midnight at the start of the service day, Lusaka time (UTC+2).
+      function dayStart() {
+        let d = data().serviceDate;
+        return timestamp.date(int(d[0:4]), int(d[5:7]), int(d[8:10])) - duration.value(2, 'h');
+      }
+      // Ushers record attendance from the day before the service until the
+      // end of the day after it. Later changes go to conflicts for an Elder.
+      function inWindow() {
+        return request.time > dayStart() - duration.value(1, 'd')
+          && request.time < dayStart() + duration.value(2, 'd');
+      }
       allow read: if isUsher() || (isMember() && resource.data.personId == myPerson());
-      allow create: if isUsher() && validAttendance();
-      allow update: if isUsher() && validAttendance()
-        && unchanged('serviceDate') && unchanged('personId');
+      allow create: if validAttendance() && (isElder() || (isUsher() && inWindow()));
+      // The latest tap wins, whatever order the phones reconnect in.
+      allow update: if validAttendance()
+        && unchanged('serviceId') && unchanged('personId') && unchanged('serviceDate')
+        && (isElder() || (isUsher() && inWindow() && data().tapAt >= resource.data.tapAt));
       allow delete: if false;
+    }
+
+    // Changes refused as too late, kept for an Elder to apply or dismiss.
+    match /conflicts/{opId} {
+      allow read, delete: if isElder();
+      allow create: if isUsher()
+        && data().keys().hasOnly(['path', 'data', 'label', 'by', 'device', 'tapAt', 'createdAt'])
+        && str(data().path, 200) && data().data is map && str(data().label, 200)
+        && byMe('by') && str(data().device, 64) && data().tapAt is timestamp && stampedNow('createdAt');
+      allow update: if false;
     }
 
     // ---- Care ---------------------------------------------------------------

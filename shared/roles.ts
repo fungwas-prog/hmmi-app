@@ -9,7 +9,7 @@
  *   { roles: Role[], personId: string, familyId: string | null }
  */
 
-export const ROLES = ['member', 'usher', 'care', 'treasurer', 'elder', 'admin'] as const;
+export const ROLES = ['member', 'usher', 'deacon', 'care', 'treasurer', 'elder', 'admin'] as const;
 export type Role = (typeof ROLES)[number];
 
 export interface AccessClaims {
@@ -44,12 +44,13 @@ export function claimsFrom(token: Record<string, unknown>): AccessClaims | null 
 const has = (roles: readonly Role[], r: Role) => roles.includes(r);
 export const isAdmin = (roles: readonly Role[]) => has(roles, 'admin');
 export const isElder = (roles: readonly Role[]) => has(roles, 'elder') || isAdmin(roles);
-export const isUsher = (roles: readonly Role[]) => has(roles, 'usher') || isElder(roles);
+/** Ushers and deacons check people in (as in Version 55). */
+export const isUsher = (roles: readonly Role[]) => has(roles, 'usher') || has(roles, 'deacon') || isElder(roles);
 export const isCare = (roles: readonly Role[]) => has(roles, 'care') || isElder(roles);
 export const isTreasurer = (roles: readonly Role[]) => has(roles, 'treasurer') || isAdmin(roles);
 
 /** Roles an Elder may grant or remove. Treasurer and above are Admin-only. */
-export const ELDER_GRANTABLE: readonly Role[] = ['member', 'usher', 'care'];
+export const ELDER_GRANTABLE: readonly Role[] = ['member', 'usher', 'deacon', 'care'];
 
 /** Sessions: everyone signs in again after 30 days; Treasurer and Admin after 7. */
 export const SESSION_DAYS = 30;
