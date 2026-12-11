@@ -1,0 +1,282 @@
+<script lang="ts">
+  import type { SyncEngine } from '../../lib/sync/engine';
+  import type { PeopleData, RollEntry } from '../../lib/data/people.svelte';
+  import { FAMILY_ROLE_LABEL, STATUS_LABEL, byFamilyRole } from '../../../shared/people';
+  import PersonSheet from './PersonSheet.svelte';
+  import FamilySheet from './FamilySheet.svelte';
+  import { createFamily } from './actions';
+
+  let { data, sync, elder }: { data: PeopleData; sync: SyncEngine; elder: boolean } = $props();
+
+  let view = $state<'people' | 'families'>('people');
+  let q = $state('');
+  let filter = $state<'all' | 'members' | 'visitors' | 'left'>('all');
+  let open = $state<RollEntry | null>(null);
+  let openFamily = $state<string | null>(null);
+  let newFamily = $state('');
+  let toast = $state('');
+
+  const shown = $derived.by(() => {
+    const needle = q.trim().toLowerCase();
+    return data.people.filter((p) => {
+      if (needle && !p.name.toLowerCase().includes(needle) && !(p.phone ?? '').includes(needle)) return false;
+      if (filter === 'members') return p.kind === 'member' && p.status === 'active';
+      if (filter === 'visitors') return p.kind === 'visitor';
+      if (filter === 'left') return p.status !== 'active';
+      return true;
+    });
+  });
+
+  const families = $derived(
+    [...data.families.values()]
+      .map((f) => ({ ...f, members: data.people.filter((p) => p.familyId === f.id).sort(byFamilyRole) }))
+      .filter((f) => !q.trim() || f.name.toLowerCase().includes(q.trim().toLowerCase()))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  );
+  const unassigned = $derived(data.people.filter((p) => !p.familyId).length);
+
+  function sub(p: RollEntry) {
+    const parts: string[] = [];
+    if (p.kind === 'visitor') parts.push('Visitor');
+    const fam = p.familyId ? data.families.get(p.familyId)?.name : null;
+    if (fam) parts.push(p.familyRole ? `${fam} · ${FAMILY_ROLE_LABEL[p.familyRole]}` : fam);
+    if (p.status !== 'active') parts.push(STATUS_LABEL[p.status]);
+    if (p.phone) parts.push(p.phone);
+    return parts.join(' · ') || 'No family yet';
+  }
+
+  async function addFamily(e: SubmitEvent) {
+    e.preventDefault();
+    if (!newFamily.trim()) return;
+    const id = await createFamily(sync, newFamily);
+    newFamily = '';
+    openFamily = id;
+  }
+
+  function say(msg?: string) {
+    if (!msg) return;
+    toast = msg;
+    setTimeout(() => (toast = ''), 4000);
+  }
+</script>
+
+<section class="people" aria-labelledby="people-title">
+  <h2 id="people-title" class="visually-hidden">People</h2>
+
+  <div class="seg" role="tablist" aria-label="People or families">
+    <button role="tab" aria-selected={view === 'people'} onclick={() => (view = 'people')}>
+      People ({data.people.length})
+    </button>
+    <button role="tab" aria-selected={view === 'families'} onclick={() => (view = 'families')}>
+      Families ({data.families.size})
+    </button>
+  </div>
+
+  <label class="search">
+    <span class="visually-hidden">Search</span>
+    <input
+      type="search"
+      placeholder={view === 'people' ? 'Search name or phone…' : 'Search family…'}
+      bind:value={q}
+      autocomplete="off"
+    />
+  </label>
+
+  {#if !data.ready}
+    <p class="muted" aria-busy="true">Opening People…</p>
+  {:else if view === 'people'}
+    <div class="filters" role="radiogroup" aria-label="Show">
+      {#each [['all', 'Everyone'], ['members', 'Active members'], ['visitors', 'Visitors'], ['left', 'Inactive or left']] as [key, label] (key)}
+        <label class:on={filter === key}>
+          <input type="radio" bind:group={filter} value={key} />
+          {label}
+        </label>
+      {/each}
+    </div>
+    <ul class="list">
+      {#each shown as p (p.id)}
+        <li>
+          <button class="row" onclick={() => (open = p)} data-testid="person-row">
+            <span class="name">{p.name}</span>
+            <span class="sub">{sub(p)}</span>
+          </button>
+        </li>
+      {:else}
+        <li class="empty">Nobody matches.</li>
+      {/each}
+    </ul>
+  {:else}
+    <form class="new" onsubmit={addFamily}>
+      <label class="grow">
+        <span class="visually-hidden">New family name</span>
+        <input bind:value={newFamily} placeholder="New family, e.g. Mwale family" autocomplete="off" />
+      </label>
+      <button class="btn btn-primary" disabled={!newFamily.trim()}>Create</button>
+    </form>
+    <p class="muted small">{unassigned} {unassigned === 1 ? 'person has' : 'people have'} no family yet.</p>
+    <ul class="list">
+      {#each families as f (f.id)}
+        <li>
+          <button class="row" onclick={() => (openFamily = f.id)} data-testid="family-row">
+            <span class="name">{f.name}</span>
+            <span class="sub">
+              {f.members.length ? f.members.map((m) => m.name.split(' ')[0]).join(', ') : 'No members yet'}
+            </span>
+          </button>
+        </li>
+      {:else}
+        <li class="empty">No families yet. Create the first one above.</li>
+      {/each}
+    </ul>
+  {/if}
+</section>
+
+{#if toast}<div class="toast" role="status">{toast}</div>{/if}
+
+{#if open}
+  <PersonSheet
+    {data}
+    {sync}
+    {elder}
+    person={open}
+    onclose={(msg) => {
+      open = null;
+      say(msg);
+    }}
+  />
+{/if}
+
+{#if openFamily}
+  <FamilySheet
+    {data}
+    {sync}
+    familyId={openFamily}
+    onclose={(msg) => {
+      openFamily = null;
+      say(msg);
+    }}
+  />
+{/if}
+
+<style>
+  .people {
+    max-width: 44rem;
+    margin: 0 auto 5rem;
+  }
+  .seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-bottom: 0.75rem;
+  }
+  .seg button {
+    border: 0;
+    background: var(--c-surface);
+    font-weight: 600;
+    color: var(--c-muted);
+  }
+  .seg button[aria-selected='true'] {
+    background: var(--c-brand);
+    color: var(--c-brand-ink);
+  }
+  .search input,
+  .new input {
+    width: 100%;
+    min-height: var(--tap);
+    padding: 0 0.75rem;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0.75rem 0;
+  }
+  .filters label {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 0.8rem;
+    border: 1px solid var(--c-border);
+    border-radius: 999px;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+  .filters label.on {
+    border-color: var(--c-brand);
+    background: var(--c-accent);
+    font-weight: 600;
+  }
+  .filters input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+  .filters label:has(input:focus-visible) {
+    outline: 3px solid var(--c-focus);
+  }
+  .new {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+  .grow {
+    flex: 1;
+  }
+  .list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+  }
+  .list li + li {
+    border-top: 1px solid var(--c-border);
+  }
+  .row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    width: 100%;
+    min-height: 60px;
+    padding: 0.5rem 0.75rem;
+    border: 0;
+    background: none;
+    text-align: left;
+  }
+  .name {
+    font-weight: 600;
+  }
+  .sub {
+    font-size: var(--text-sm);
+    color: var(--c-muted);
+  }
+  .empty {
+    padding: 1rem;
+    color: var(--c-muted);
+  }
+  .muted {
+    color: var(--c-muted);
+  }
+  .small {
+    font-size: var(--text-sm);
+  }
+  .toast {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    z-index: 20;
+    max-width: calc(100% - 1.5rem);
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius);
+    background: var(--c-text);
+    color: var(--c-bg);
+  }
+</style>

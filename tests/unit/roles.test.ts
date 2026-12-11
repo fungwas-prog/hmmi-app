@@ -66,8 +66,13 @@ describe('tabsFor', () => {
     expect(tabsFor(['member', 'deacon'])).toContain('checkin');
   });
 
-  it('puts Check-In second for ushers', () => {
-    expect(tabsFor(['member', 'usher'])).toEqual(['home', 'checkin', 'register', 'hymns', 'bible', 'more']);
+  it('gives the Treasury Finance but not People', () => {
+    expect(tabsFor(['member', 'treasurer'])).toContain('finance');
+    expect(tabsFor(['member', 'treasurer'])).not.toContain('people');
+  });
+
+  it('puts Check-In second for ushers, with People', () => {
+    expect(tabsFor(['member', 'usher'])).toEqual(['home', 'checkin', 'register', 'people', 'hymns', 'more']);
   });
 
   it('shows a member the content tabs only', () => {

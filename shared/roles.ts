@@ -72,10 +72,9 @@ export type Tab = 'home' | 'checkin' | 'register' | 'finance' | 'care' | 'people
 
 export function tabsFor(roles: readonly Role[]): Tab[] {
   const wanted: Tab[] = ['home'];
-  if (isUsher(roles)) wanted.push('checkin', 'register');
+  if (isUsher(roles)) wanted.push('checkin', 'register', 'people');
   if (isTreasurer(roles)) wanted.push('finance');
   if (isCare(roles)) wanted.push('care');
-  if (isElder(roles)) wanted.push('people');
   wanted.push('hymns', 'bible');
   const five = [...new Set(wanted)].slice(0, 5);
   return [...five, 'more'];

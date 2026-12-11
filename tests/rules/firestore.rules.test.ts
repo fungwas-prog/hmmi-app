@@ -219,8 +219,10 @@ describe('people', () => {
     await assertSucceeds(deleteDoc(doc(admin(), 'people/p-other')));
   });
 
-  it('keeps private profiles from ushers', async () => {
-    await assertFails(getDoc(doc(usher(), 'people/p-ann/private/profile')));
+  it('shows personal details to ushers, Elders and the person, never to the Treasury', async () => {
+    await assertSucceeds(getDoc(doc(usher(), 'people/p-ann/private/profile')));
+    await assertFails(getDoc(doc(treasurer(), 'people/p-ann/private/profile')));
+    await assertFails(getDoc(doc(care(), 'people/p-ann/private/profile')));
     await assertSucceeds(getDoc(doc(member(), 'people/p-ann/private/profile')));
     await assertSucceeds(getDoc(doc(elder(), 'people/p-ann/private/profile')));
   });
@@ -231,7 +233,7 @@ describe('people', () => {
     await assertFails(updateDoc(doc(member(), 'people/p-ann/private/profile'), { birthDate: '1990-01-01', ...stamp }));
   });
 
-  it('lets an usher enter private details for someone new, but not read or change them', async () => {
+  it('lets ushers manage personal details', async () => {
     const profile = {
       email: 'chipo@example.com',
       comingFrom: 'Kabwe',
@@ -245,11 +247,48 @@ describe('people', () => {
       ...meta(),
     };
     await assertSucceeds(setDoc(doc(usher(), 'people/v-new/private/profile'), profile));
-    await assertFails(getDoc(doc(usher(), 'people/v-new/private/profile')));
-    await assertFails(setDoc(doc(usher(), 'people/v-new/private/profile'), { ...profile, comingFrom: 'Ndola' }));
-    await assertFails(setDoc(doc(usher(), 'people/p-ann/private/profile'), profile));
+    await assertSucceeds(getDoc(doc(usher(), 'people/v-new/private/profile')));
+    await assertSucceeds(setDoc(doc(usher(), 'people/v-new/private/profile'), { ...profile, comingFrom: 'Ndola' }));
+    await assertFails(setDoc(doc(usher(), 'people/v-new/private/profile'), { ...profile, updatedBy: 'u-elder' }));
     await assertFails(setDoc(doc(usher(), 'people/v-two/private/profile'), { ...profile, staying: 'forever' }));
     await assertSucceeds(getDoc(doc(elder(), 'people/v-new/private/profile')));
+  });
+
+  it('gives the Treasury the roll (name, family, phone) and nothing more about people', async () => {
+    await assertSucceeds(getDoc(doc(treasurer(), 'people/p-other')));
+    await assertFails(
+      updateDoc(doc(treasurer(), 'people/p-other'), {
+        name: 'X',
+        updatedBy: 'u-tr1',
+        updatedAt: serverTimestamp(),
+        ...meta(),
+      }),
+    );
+    await seed('people/p-other/photo/portrait', { dataUrl: 'data:image/jpeg;base64,AAAA' });
+    await assertFails(getDoc(doc(treasurer(), 'people/p-other/photo/portrait')));
+    await seed('attendance/x_p-other', { personId: 'p-other', state: 'present' });
+    await assertFails(getDoc(doc(treasurer(), 'attendance/x_p-other')));
+  });
+
+  it('lets ushers map families, set family roles and status', async () => {
+    const fam = {
+      name: 'Mwale family',
+      createdBy: 'u-usher',
+      createdAt: serverTimestamp(),
+      updatedBy: 'u-usher',
+      updatedAt: serverTimestamp(),
+      ...meta(),
+    };
+    await assertSucceeds(setDoc(doc(usher(), 'families/f-mwale'), fam));
+    await assertSucceeds(getDoc(doc(treasurer(), 'families/f-mwale')));
+    await assertFails(setDoc(doc(treasurer(), 'families/f-x'), { ...fam, createdBy: 'u-tr1', updatedBy: 'u-tr1' }));
+    const edit = { updatedBy: 'u-usher', updatedAt: serverTimestamp(), ...meta() };
+    await assertSucceeds(
+      updateDoc(doc(usher(), 'people/p-other'), { familyId: 'f-mwale', familyRole: 'head', status: 'active', ...edit }),
+    );
+    await assertFails(updateDoc(doc(usher(), 'people/p-other'), { familyRole: 'king', ...edit }));
+    await assertFails(updateDoc(doc(usher(), 'people/p-other'), { status: 'gone', ...edit }));
+    await assertFails(deleteDoc(doc(usher(), 'families/f-mwale')));
   });
 
   it('accepts a small JPEG portrait from an usher and refuses anything else', async () => {

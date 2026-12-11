@@ -3,7 +3,7 @@
   import type { Mark, Person } from '../../lib/data/checkin.svelte';
   import { AWAY_ICONS, AWAY_REASONS, type AwayReason } from '../../../shared/attendance';
   import { clearAway, markAway, type Service } from './actions';
-  import Modal from './Modal.svelte';
+  import Modal from '../../lib/Modal.svelte';
 
   let {
     sync,

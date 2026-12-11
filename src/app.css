@@ -114,3 +114,131 @@ button {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* Forms (Add a member or visitor, the person page). */
+.form .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0.75rem;
+}
+.form .chips label {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 1rem;
+  border: 1px solid var(--c-border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.form .chips label.on {
+  border-color: var(--c-brand);
+  background: var(--c-accent);
+  font-weight: 600;
+}
+.form .chips input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.form .chips label:has(input:focus-visible) {
+  outline: 3px solid var(--c-focus);
+}
+.form .grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+.form .grid label,
+.form .stack {
+  display: grid;
+  gap: 0.25rem;
+}
+.form .stack {
+  margin-top: 0.5rem;
+}
+.form input:not([type='radio'], [type='checkbox'], [type='file']),
+.form select,
+.form textarea {
+  min-height: var(--tap);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+}
+.form textarea {
+  resize: vertical;
+}
+.form .more {
+  margin-top: 1rem;
+  border-top: 1px solid var(--c-border);
+  padding-top: 0.5rem;
+}
+.form .more summary {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  color: var(--c-brand);
+  cursor: pointer;
+}
+.form fieldset {
+  border: 0;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+.form legend {
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+.form .check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--tap);
+  margin-top: 0.5rem;
+}
+.form .check input {
+  width: 22px;
+  height: 22px;
+}
+.form .photo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.form .photo img {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.form .q {
+  margin: 0.75rem 0 0;
+}
+.form .hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--c-muted);
+}
+.form .error {
+  color: var(--c-bad);
+}
+.form .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+/* In a dialog, keep Save and Cancel in reach while scrolling a long form. */
+dialog .form .actions {
+  position: sticky;
+  bottom: -1.25rem;
+  margin: 1rem -1.25rem -1.25rem;
+  padding: 0.75rem 1.25rem;
+  background: var(--c-bg);
+  border-top: 1px solid var(--c-border);
+}

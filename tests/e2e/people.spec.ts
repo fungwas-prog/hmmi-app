@@ -1,0 +1,88 @@
+import { expect, test, type Page } from '@playwright/test';
+import { grant, makeAdmin, readAll, seedPeople } from './helpers';
+
+test.beforeAll(async () => {
+  await seedPeople({
+    'p-admin': 'Pat Admin',
+    'p-usher': 'Uma Usher',
+    'p-tr': 'Tina Treasurer',
+    p1: 'Joseph Mwale',
+    p2: 'Ruth Mwale',
+    p3: 'Daniel Mwale',
+  });
+  await makeAdmin('pat@example.com', 'p-admin');
+  await grant('pat@example.com', 'uma@example.com', 'p-usher', ['usher']);
+  await grant('pat@example.com', 'tina@example.com', 'p-tr', ['treasurer']);
+});
+
+async function signIn(page: Page, email: string) {
+  await page.goto('/');
+  await page.waitForFunction(() => '__hmmiTestSignIn' in window);
+  await page.evaluate(
+    (e) => (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn(e),
+    email,
+  );
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+}
+
+const nav = (page: Page) => page.getByRole('navigation', { name: 'Main' });
+
+test('an usher edits a person and maps a family', async ({ page }) => {
+  await signIn(page, 'uma@example.com');
+  await nav(page).getByRole('button', { name: 'People' }).click();
+
+  // Edit Joseph: phone on the roll, email and baptism in personal details.
+  await page.getByTestId('person-row').filter({ hasText: 'Joseph Mwale' }).click();
+  const d = page.getByRole('dialog');
+  await d.getByLabel('Phone').fill('+260977000111');
+  await d.getByLabel('Email').fill('joseph@example.com');
+  await d.getByRole('radiogroup', { name: 'Baptized?' }).getByText('Yes', { exact: true }).click();
+  await d.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toContainText('Saved 3 changes for Joseph Mwale');
+
+  // Create the Mwale family and add the three of them with roles.
+  await page.getByRole('tab', { name: /Families/ }).click();
+  await page.getByPlaceholder('New family, e.g. Mwale family').fill('Mwale family');
+  await page.getByRole('button', { name: 'Create' }).click();
+  const f = page.getByRole('dialog');
+  await expect(f.getByRole('heading', { name: 'Mwale family' })).toBeVisible();
+  for (const name of ['Joseph Mwale', 'Ruth Mwale', 'Daniel Mwale']) {
+    await f.getByPlaceholder('Type a name…').fill(name);
+    await f.getByRole('button', { name: `Add ${name} to this family` }).click();
+  }
+  await expect(f.getByRole('group', { name: 'Members (3)' })).toBeVisible();
+  await f.getByLabel('Role of Ruth Mwale').selectOption('spouse');
+  await f.getByLabel('Role of Daniel Mwale').selectOption('child');
+  await f.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByTestId('family-row').filter({ hasText: 'Mwale family' })).toContainText(
+    'Joseph, Ruth, Daniel',
+  );
+
+  await expect(page.getByRole('button', { name: 'Changes on this phone' })).not.toContainText(/\d/, {
+    timeout: 15_000,
+  });
+
+  const people = Object.fromEntries((await readAll('people')).map((p) => [p.id, p.data]));
+  const fam = (await readAll('families')).find((x) => x.data.name === 'Mwale family')!;
+  expect(people.p1).toMatchObject({ phone: '+260977000111', familyId: fam.id, familyRole: 'head' });
+  expect(people.p2).toMatchObject({ familyId: fam.id, familyRole: 'spouse' });
+  expect(people.p3).toMatchObject({ familyId: fam.id, familyRole: 'child' });
+  const [profile] = await readAll('people/p1/private');
+  expect(profile.data).toMatchObject({ email: 'joseph@example.com', baptized: 'yes' });
+  const history = (await readAll('people/p1/history')).map((h) => h.data.field).sort();
+  expect(history).toEqual(['baptized', 'email', 'familyId', 'familyRole', 'phone']);
+});
+
+test('an Elder sees who changed what', async ({ page }) => {
+  await signIn(page, 'pat@example.com');
+  await nav(page).getByRole('button', { name: 'People' }).click();
+  await page.getByTestId('person-row').filter({ hasText: 'Joseph Mwale' }).click();
+  await page.getByRole('dialog').getByText('History').click();
+  await expect(page.getByRole('dialog').getByText('Phone: — → +260977000111')).toBeVisible();
+});
+
+test('the Treasury has no People tab', async ({ page }) => {
+  await signIn(page, 'tina@example.com');
+  await expect(nav(page).getByRole('button', { name: 'Finance' })).toBeVisible();
+  await expect(nav(page).getByRole('button', { name: 'People' })).toHaveCount(0);
+});

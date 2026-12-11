@@ -1,0 +1,30 @@
+/** People and families. Keep in step with match /people and /families in firestore.rules. */
+
+export const FAMILY_ROLES = ['head', 'spouse', 'child', 'relative', 'other'] as const;
+export type FamilyRole = (typeof FAMILY_ROLES)[number];
+export const FAMILY_ROLE_LABEL: Record<FamilyRole, string> = {
+  head: 'Head of family',
+  spouse: 'Spouse',
+  child: 'Child',
+  relative: 'Relative',
+  other: 'Other',
+};
+
+/** As in Version 55: Active, Inactive, Transferred, Deceased. Missing means active. */
+export const STATUSES = ['active', 'inactive', 'transferred', 'deceased'] as const;
+export type Status = (typeof STATUSES)[number];
+export const STATUS_LABEL: Record<Status, string> = {
+  active: 'Active',
+  inactive: 'Inactive',
+  transferred: 'Transferred',
+  deceased: 'Deceased',
+};
+
+/** Shown on Check-In: everyone except those who have left or passed away. */
+export const onRoll = (status: Status | null | undefined) => status !== 'transferred' && status !== 'deceased';
+
+/** Head first, then spouse, children, relatives, others, then those without a role; by name within each. */
+export function byFamilyRole<T extends { familyRole: FamilyRole | null; name: string }>(a: T, b: T): number {
+  const rank = (r: FamilyRole | null) => (r ? FAMILY_ROLES.indexOf(r) : FAMILY_ROLES.length);
+  return rank(a.familyRole) - rank(b.familyRole) || a.name.localeCompare(b.name);
+}

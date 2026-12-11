@@ -4,6 +4,7 @@
  * then kept up to date. After the first visit only changed records travel.
  */
 import { collection, doc, onSnapshot, query, where, type Firestore, type Unsubscribe } from 'firebase/firestore';
+import { onRoll } from '../../../shared/people';
 import {
   addDays,
   DEFAULT_MEETINGS,
@@ -53,7 +54,7 @@ export class CheckInData {
     this.stops.push(
       onSnapshot(collection(this.db, 'people'), { includeMetadataChanges: true }, (snap) => {
         this.people = snap.docs
-          .filter((d) => !d.get('mergedInto'))
+          .filter((d) => !d.get('mergedInto') && onRoll(d.get('status')))
           .map((d): Person => ({
             id: d.id,
             name: String(d.get('name') ?? ''),

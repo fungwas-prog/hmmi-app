@@ -60,14 +60,18 @@ npm run lint && npm run check
 
 ## Roles
 
-| Role      | Reads                                                    | Writes                                     |
-| --------- | -------------------------------------------------------- | ------------------------------------------ |
-| Member    | Own record and family, own attendance, published notices | Own phone, email, address; prayer requests |
-| Usher     | The roll (name, family, photo, phone), attendance        | Check-ins, away marks, visitors            |
-| Care team | Care notes assigned to them, prayer requests             | Care notes (append-only)                   |
-| Treasurer | Contributions                                            | Pending entries; approves others' entries  |
-| Elder     | Everything except finance                                | Announcements, services; grants Usher/Care |
-| Admin     | Everything                                               | Settings, all roles                        |
+| Role           | Reads                                                                | Writes                                                                            |
+| -------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Member         | Own record, details and family; own attendance; published notices    | Own phone, email, address; own care requests                                      |
+| Usher / Deacon | The roll, personal details, portraits, families, attendance          | Check-ins, away marks, people, details, families; requests passed on for visitors |
+| Care team      | Care notes assigned to them; care requests that are not confidential | Care notes (append-only)                                                          |
+| Treasurer      | Contributions; the roll (name, family, phone) and family names only  | Pending entries; approves others' entries                                         |
+| Elder          | Everything except finance, including change history                  | Announcements, services, conflicts; grants Usher/Deacon/Care                      |
+| Admin          | Everything                                                           | Settings, all roles                                                               |
+
+The Treasury never sees personal details (contact, birth date, where people
+come from, baptism, portraits), attendance or care requests. Ushers and
+deacons never see finance.
 
 Roles live on the sign-in token and are set only by the `setAccess` function.
 Member sessions end after 30 days; Treasurer and Admin sessions after 7.

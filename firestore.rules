@@ -70,10 +70,11 @@ service cloud.firestore {
 
     // ---- People -------------------------------------------------------------
 
-    // The roll: only what Check-In needs. Anything more personal lives in
-    // people/{id}/private/profile.
+    // The roll: what Check-In and the Treasury need (name, family, phone for
+    // receipts). Anything more personal lives in people/{id}/private/profile,
+    // which the Treasury cannot read.
     function rollFields() {
-      return ['name', 'familyId', 'photoUrl', 'phone', 'gender', 'kind', 'mergedInto',
+      return ['name', 'familyId', 'familyRole', 'status', 'photoUrl', 'phone', 'gender', 'kind', 'mergedInto',
               'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'opId', 'device', 'tapAt'];
     }
     function validRoll() {
@@ -81,11 +82,13 @@ service cloud.firestore {
         && str(data().name, 120)
         && data().kind in ['member', 'visitor']
         && optStr('familyId', 64) && optStr('photoUrl', 500) && optStr('phone', 32)
-        && (!('gender' in data()) || data().gender in ['Male', 'Female', null]);
+        && (!('gender' in data()) || data().gender in ['Male', 'Female', null])
+        && (!('familyRole' in data()) || data().familyRole in ['head', 'spouse', 'child', 'relative', 'other', null])
+        && (!('status' in data()) || data().status in ['active', 'inactive', 'transferred', 'deceased']);
     }
 
     match /people/{personId} {
-      allow read: if isUsher()
+      allow read: if isUsher() || isTreasurer()
         || (isMember() && (personId == myPerson()
              || (myFamily() != null && resource.data.familyId == myFamily())));
 
@@ -104,9 +107,9 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
 
-      // Details only Elders (and the person) read: contact, birth date, where
-      // they come from, faith. Ushers may enter them for someone they add at
-      // the door (create only); they cannot read them back.
+      // Personal details: contact, birth date, where they come from, faith.
+      // Ushers (who manage people), Elders and the person read them; the
+      // Treasury does not.
       match /private/profile {
         function profileFields() {
           return ['email', 'address', 'birthDate', 'middleName', 'occupation', 'comingFrom', 'homeChurch',
@@ -122,10 +125,10 @@ service cloud.firestore {
             && (!('wantsBaptism' in data()) || data().wantsBaptism is bool || data().wantsBaptism == null)
             && byMe('updatedBy') && stampedNow('updatedAt');
         }
-        allow read: if isElder() || (isMember() && personId == myPerson());
-        allow create: if validProfile() && (isElder() || isUsher() || (isMember() && personId == myPerson()));
+        allow read: if isUsher() || (isMember() && personId == myPerson());
+        allow create: if validProfile() && (isUsher() || (isMember() && personId == myPerson()));
         allow update: if validProfile()
-          && (isElder()
+          && (isUsher()
               || (isMember() && personId == myPerson()
                   && changed().hasOnly(['email', 'address', 'updatedAt', 'updatedBy', 'opId', 'device', 'tapAt'])));
         allow delete: if isAdmin();
@@ -151,6 +154,21 @@ service cloud.firestore {
           && str(data().field, 64) && byMe('by') && stampedNow('at') && opMeta();
         allow update, delete: if false;
       }
+    }
+
+    // ---- Families ----------------------------------------------------------
+
+    // A family groups people through people/{id}.familyId. Ushers create and
+    // name them; the Treasury reads names for family giving.
+    match /families/{familyId} {
+      allow read: if isUsher() || isTreasurer() || (isMember() && familyId == myFamily());
+      allow create, update: if isUsher()
+        && data().keys().hasOnly(['name', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'opId', 'device', 'tapAt'])
+        && str(data().name, 120)
+        && byMe('updatedBy') && stampedNow('updatedAt') && opMeta()
+        && (resource == null ? byMe('createdBy') && stampedNow('createdAt')
+                             : unchanged('createdBy') && unchanged('createdAt'));
+      allow delete: if isElder();
     }
 
     // ---- Services and attendance -------------------------------------------

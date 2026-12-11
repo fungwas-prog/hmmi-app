@@ -73,6 +73,10 @@
       {#await import('./checkin/CheckInScreen.svelte') then { default: CheckInScreen }}
         <CheckInScreen uid={user.uid} />
       {/await}
+    {:else if current === 'people'}
+      {#await import('./people/PeopleScreen.svelte') then { default: PeopleScreen }}
+        <PeopleScreen uid={user.uid} elder={isElder(access.roles)} />
+      {/await}
     {:else if current === 'more'}
       {#if isElder(access.roles)}
         {#await import('./Conflicts.svelte') then { default: Conflicts }}

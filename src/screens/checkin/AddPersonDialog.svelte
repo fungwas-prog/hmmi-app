@@ -4,13 +4,13 @@
     addPerson,
     emptyDetails,
     emptyRequests,
-    resizePortrait,
     type NewPerson,
     type PersonDetails,
     type PersonRequests,
     type Service,
   } from './actions';
-  import Modal from './Modal.svelte';
+  import Modal from '../../lib/Modal.svelte';
+  import DetailsFields from '../../lib/forms/DetailsFields.svelte';
 
   let {
     sync,
@@ -25,20 +25,7 @@
   // svelte-ignore state_referenced_locally
   let checkInNow = $state(canCheckIn);
   let error = $state('');
-  let photoError = $state('');
   let busy = $state(false);
-  const today = new Date().toISOString().slice(0, 10);
-
-  async function pickPhoto(e: Event) {
-    const file = (e.currentTarget as HTMLInputElement).files?.[0];
-    photoError = '';
-    if (!file) return;
-    try {
-      details.portrait = await resizePortrait(file);
-    } catch (err) {
-      photoError = (err as Error).message || 'This photo could not be used. Try another one.';
-    }
-  }
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
@@ -55,7 +42,7 @@
 </script>
 
 <Modal title="Add a member or visitor" onclose={() => onclose()}>
-  <form onsubmit={save}>
+  <form class="form" onsubmit={save}>
     <div class="chips" role="radiogroup" aria-label="Kind">
       <label class:on={p.kind === 'visitor'}><input type="radio" bind:group={p.kind} value="visitor" /> Visitor</label>
       <label class:on={p.kind === 'member'}><input type="radio" bind:group={p.kind} value="member" /> New member</label>
@@ -79,84 +66,9 @@
 
     <details class="more">
       <summary>More details</summary>
-      <p class="hint">All optional. Only Elders and the person can see these details later.</p>
+      <p class="hint">All optional. Ushers, Elders and the person can see these details; the Treasury cannot.</p>
 
-      <fieldset>
-        <legend>Contact</legend>
-        <div class="grid">
-          <label>
-            Email
-            <input bind:value={details.email} type="email" inputmode="email" autocomplete="off" autocapitalize="none" />
-          </label>
-          <label>Address or area <input bind:value={details.address} autocomplete="off" /></label>
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>About them</legend>
-        <div class="grid">
-          <label>Middle name <input bind:value={details.middleName} autocomplete="off" autocapitalize="words" /></label>
-          <label>Date of birth <input bind:value={details.birthDate} type="date" max={today} /></label>
-          <label>Occupation or school <input bind:value={details.occupation} autocomplete="off" /></label>
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Where they are coming from</legend>
-        <div class="grid">
-          <label>Town or area <input bind:value={details.comingFrom} autocomplete="off" /></label>
-          <label>Home church <input bind:value={details.homeChurch} autocomplete="off" /></label>
-        </div>
-        <p class="q" id="staying-q">Are they staying?</p>
-        <div class="chips" role="radiogroup" aria-labelledby="staying-q">
-          <label class:on={details.staying === 'visiting'}>
-            <input type="radio" bind:group={details.staying} value="visiting" /> Just visiting
-          </label>
-          <label class:on={details.staying === 'staying'}>
-            <input type="radio" bind:group={details.staying} value="staying" /> Come to stay
-          </label>
-          <label class:on={details.staying === 'unsure'}>
-            <input type="radio" bind:group={details.staying} value="unsure" /> Not sure yet
-          </label>
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Baptized?</legend>
-        <div class="chips" role="radiogroup" aria-label="Baptized?">
-          <label class:on={details.baptized === 'yes'}>
-            <input type="radio" bind:group={details.baptized} value="yes" /> Yes
-          </label>
-          <label class:on={details.baptized === 'no'}>
-            <input type="radio" bind:group={details.baptized} value="no" /> No
-          </label>
-          <label class:on={details.baptized === 'unsure'}>
-            <input type="radio" bind:group={details.baptized} value="unsure" /> Not sure
-          </label>
-        </div>
-        {#if details.baptized === 'no' || details.baptized === 'unsure'}
-          <label class="check">
-            <input type="checkbox" bind:checked={details.wantsBaptism} /> Would like to be baptized
-          </label>
-        {/if}
-      </fieldset>
-
-      <fieldset>
-        <legend>Portrait</legend>
-        <div class="photo">
-          {#if details.portrait}
-            <img src={details.portrait} alt="Portrait preview" />
-          {/if}
-          <label class="btn">
-            {details.portrait ? 'Change photo' : 'Take or choose a photo'}
-            <input class="visually-hidden" type="file" accept="image/*" capture="user" onchange={pickPhoto} />
-          </label>
-          {#if details.portrait}
-            <button type="button" class="btn" onclick={() => (details.portrait = '')}>Remove</button>
-          {/if}
-        </div>
-        {#if photoError}<p class="error" role="alert">{photoError}</p>{/if}
-      </fieldset>
+      <DetailsFields bind:details />
 
       <fieldset>
         <legend>Requests for the care team</legend>
@@ -195,122 +107,3 @@
     </div>
   </form>
 </Modal>
-
-<style>
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin: 0.5rem 0 0.75rem;
-  }
-  .chips label {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--tap);
-    padding: 0 1rem;
-    border: 1px solid var(--c-border);
-    border-radius: 999px;
-    cursor: pointer;
-  }
-  .chips label.on {
-    border-color: var(--c-brand);
-    background: var(--c-accent);
-    font-weight: 600;
-  }
-  .chips input {
-    position: absolute;
-    opacity: 0;
-    width: 1px;
-    height: 1px;
-  }
-  .chips label:has(input:focus-visible) {
-    outline: 3px solid var(--c-focus);
-  }
-  .grid {
-    display: grid;
-    gap: 0.75rem;
-    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  }
-  .grid label,
-  .stack {
-    display: grid;
-    gap: 0.25rem;
-  }
-  .stack {
-    margin-top: 0.5rem;
-  }
-  input:not([type='radio'], [type='checkbox'], [type='file']),
-  select,
-  textarea {
-    min-height: var(--tap);
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--c-border);
-    border-radius: var(--radius);
-    background: var(--c-surface);
-  }
-  textarea {
-    resize: vertical;
-  }
-  .more {
-    margin-top: 1rem;
-    border-top: 1px solid var(--c-border);
-    padding-top: 0.5rem;
-  }
-  .more summary {
-    min-height: var(--tap);
-    display: flex;
-    align-items: center;
-    font-weight: 600;
-    color: var(--c-brand);
-    cursor: pointer;
-  }
-  fieldset {
-    border: 0;
-    margin: 0.75rem 0 0;
-    padding: 0;
-  }
-  legend {
-    font-weight: 600;
-    margin-bottom: 0.25rem;
-  }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-height: var(--tap);
-    margin-top: 0.5rem;
-  }
-  .check input {
-    width: 22px;
-    height: 22px;
-  }
-  .photo {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-  }
-  .photo img {
-    width: 72px;
-    height: 72px;
-    object-fit: cover;
-    border-radius: 50%;
-  }
-  .q {
-    margin: 0.75rem 0 0;
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--c-muted);
-  }
-  .error {
-    color: var(--c-bad);
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    margin-top: 1rem;
-  }
-</style>

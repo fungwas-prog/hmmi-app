@@ -19,6 +19,8 @@
     width: min(34rem, calc(100% - 1.5rem));
     max-height: calc(100dvh - 2rem);
     overflow-y: auto;
+    /* Reserve the scrollbar's space, so content near the height limit does not flicker. */
+    scrollbar-gutter: stable;
     overscroll-behavior: contain;
     border: 0;
     border-radius: var(--radius);
