@@ -24,7 +24,8 @@ if (!email || !personId) {
 }
 initializeApp({ projectId: process.env.GCLOUD_PROJECT });
 // REST rather than gRPC, so the script also works behind HTTPS-only proxies.
-getFirestore().settings({ preferRest: true });
+// (The emulator needs no credentials over gRPC; REST would ask for real ones.)
+getFirestore().settings({ preferRest: !process.env.FIRESTORE_EMULATOR_HOST });
 const parsed = parseAccessRequest({ email, personId, familyId, roles: ['member', 'admin'] });
 if (!parsed.ok) {
   console.error(parsed.message);

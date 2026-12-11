@@ -16,7 +16,8 @@ if (!/-test$|^demo-/.test(project)) {
 }
 initializeApp({ projectId: project });
 const db = getFirestore();
-db.settings({ preferRest: true });
+// (The emulator needs no credentials over gRPC; REST would ask for real ones.)
+db.settings({ preferRest: !process.env.FIRESTORE_EMULATOR_HOST });
 
 const FIRST = [
   'Grace',
