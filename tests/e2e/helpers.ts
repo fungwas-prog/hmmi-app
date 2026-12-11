@@ -93,3 +93,15 @@ export async function grant(adminEmail: string, email: string, personId: string,
   await httpsCallable(fns, 'setAccess')({ email, personId, familyId: null, roles });
   await deleteApp(app);
 }
+
+/** Reads documents with the rules off, to check what the app wrote. */
+export async function readAll(collectionPath: string) {
+  const env = await initializeTestEnvironment({ projectId: PROJECT, firestore: { host: '127.0.0.1', port: 8080 } });
+  let out: { id: string; data: Record<string, unknown> }[] = [];
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const snap = await ctx.firestore().collection(collectionPath).get();
+    out = snap.docs.map((d) => ({ id: d.id, data: d.data() }));
+  });
+  await env.cleanup();
+  return out;
+}

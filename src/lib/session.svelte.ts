@@ -26,9 +26,15 @@ async function readToken(user: User, force = false) {
 }
 
 export function startSession() {
+  // A sign-out always ends in a page reload; a marker left from an interrupted one must not stick.
+  sessionStorage.removeItem('hmmi:wiping');
   onAuthStateChanged(auth, async (user) => {
     watchAccount?.();
     watchAccount = null;
+    if (!user && sessionStorage.getItem('hmmi:wiping')) {
+      session.current = { status: 'loading' };
+      return;
+    }
     if (!user) {
       // Nothing of a previous person's may remain, even a write that raced the sign-out wipe.
       for (const key of Object.keys(localStorage)) if (key.startsWith('hmmi:')) localStorage.removeItem(key);

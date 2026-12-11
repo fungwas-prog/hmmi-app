@@ -9,7 +9,9 @@
 <UpdateBar />
 
 {#if session.current.status === 'loading'}
-  <main class="center" aria-busy="true"><p>Opening…</p></main>
+  <main class="center" aria-busy="true">
+    <p>{sessionStorage.getItem('hmmi:wiping') ? 'Signing out…' : 'Opening…'}</p>
+  </main>
 {:else if session.current.status === 'signed-out'}
   <SignIn notice={session.current.notice} />
 {:else if session.current.status === 'unlinked'}

@@ -231,6 +231,39 @@ describe('people', () => {
     await assertFails(updateDoc(doc(member(), 'people/p-ann/private/profile'), { birthDate: '1990-01-01', ...stamp }));
   });
 
+  it('lets an usher enter private details for someone new, but not read or change them', async () => {
+    const profile = {
+      email: 'chipo@example.com',
+      comingFrom: 'Kabwe',
+      homeChurch: 'Kabwe Central',
+      staying: 'staying',
+      baptized: 'no',
+      wantsBaptism: true,
+      birthDate: '2008-03-14',
+      updatedBy: 'u-usher',
+      updatedAt: serverTimestamp(),
+      ...meta(),
+    };
+    await assertSucceeds(setDoc(doc(usher(), 'people/v-new/private/profile'), profile));
+    await assertFails(getDoc(doc(usher(), 'people/v-new/private/profile')));
+    await assertFails(setDoc(doc(usher(), 'people/v-new/private/profile'), { ...profile, comingFrom: 'Ndola' }));
+    await assertFails(setDoc(doc(usher(), 'people/p-ann/private/profile'), profile));
+    await assertFails(setDoc(doc(usher(), 'people/v-two/private/profile'), { ...profile, staying: 'forever' }));
+    await assertSucceeds(getDoc(doc(elder(), 'people/v-new/private/profile')));
+  });
+
+  it('accepts a small JPEG portrait from an usher and refuses anything else', async () => {
+    const photo = (dataUrl: string) => ({ dataUrl, updatedBy: 'u-usher', updatedAt: serverTimestamp(), ...meta() });
+    const jpeg = 'data:image/jpeg;base64,' + 'A'.repeat(40_000);
+    await assertSucceeds(setDoc(doc(usher(), 'people/v-new/photo/portrait'), photo(jpeg)));
+    await assertSucceeds(getDoc(doc(usher(), 'people/v-new/photo/portrait')));
+    await assertFails(
+      setDoc(doc(usher(), 'people/v-new/photo/portrait'), photo('data:image/jpeg;base64,' + 'A'.repeat(210_000))),
+    );
+    await assertFails(setDoc(doc(usher(), 'people/v-new/photo/portrait'), photo('data:text/html;base64,PHNjcmlwdD4=')));
+    await assertFails(setDoc(doc(member(), 'people/v-new/photo/portrait'), photo(jpeg)));
+  });
+
   it('keeps history append-only and visible to Elders', async () => {
     const entry = { field: 'phone', from: '+265888', to: '+265111', by: 'u-usher', at: serverTimestamp(), ...meta() };
     await assertSucceeds(setDoc(doc(usher(), 'people/p-ann/history/h1'), entry));
@@ -363,19 +396,36 @@ describe('care', () => {
     await assertFails(getDoc(doc(treasurer(), 'careNotes/n2')));
   });
 
-  it('lets a member send a prayer request only as themselves', async () => {
-    const req = (personId: string) => ({
-      personId,
-      body: 'Please pray for my exams',
-      private: true,
-      by: 'u-ann',
-      createdAt: serverTimestamp(),
-      ...meta(),
-    });
-    await assertSucceeds(setDoc(doc(member(), 'prayerRequests/r1'), req('p-ann')));
-    await assertFails(setDoc(doc(member(), 'prayerRequests/r2'), req('p-other')));
-    await assertSucceeds(getDoc(doc(care(), 'prayerRequests/r1')));
-    await assertFails(getDoc(doc(usher(), 'prayerRequests/r1')));
+  const request = (uid: string, personId: string, extra: Record<string, unknown> = {}) => ({
+    personId,
+    kind: 'prayer',
+    body: 'Please pray for my exams',
+    private: false,
+    by: uid,
+    createdAt: serverTimestamp(),
+    ...meta(),
+    ...extra,
+  });
+
+  it('lets a member send a request only as themselves', async () => {
+    await assertSucceeds(setDoc(doc(member(), 'careRequests/r1'), request('u-ann', 'p-ann')));
+    await assertFails(setDoc(doc(member(), 'careRequests/r2'), request('u-ann', 'p-other')));
+    await assertFails(setDoc(doc(member(), 'careRequests/r3'), request('u-ann', 'p-ann', { kind: 'gossip' })));
+    await assertSucceeds(getDoc(doc(care(), 'careRequests/r1')));
+    await assertFails(getDoc(doc(treasurer(), 'careRequests/r1')));
+  });
+
+  it('lets an usher pass on a request for someone at the door, without reading it back', async () => {
+    await assertSucceeds(setDoc(doc(usher(), 'careRequests/r4'), request('u-usher', 'v-new', { kind: 'visit' })));
+    await assertSucceeds(getDoc(doc(usher(), 'careRequests/r4')));
+    await seed('careRequests/r5', { ...request('u-other', 'v-new'), createdAt: Timestamp.now() });
+    await assertFails(getDoc(doc(usher(), 'careRequests/r5')));
+  });
+
+  it('shows confidential requests to Elders only', async () => {
+    await seed('careRequests/r6', { ...request('u-usher', 'v-new', { private: true }), createdAt: Timestamp.now() });
+    await assertFails(getDoc(doc(care(), 'careRequests/r6')));
+    await assertSucceeds(getDoc(doc(elder(), 'careRequests/r6')));
   });
 });
 

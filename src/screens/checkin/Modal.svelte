@@ -16,7 +16,10 @@
 
 <style>
   dialog {
-    width: min(32rem, calc(100% - 1.5rem));
+    width: min(34rem, calc(100% - 1.5rem));
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     border: 0;
     border-radius: var(--radius);
     padding: 1.25rem;

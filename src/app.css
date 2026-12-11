@@ -87,6 +87,8 @@ button {
 }
 
 .btn {
+  min-height: var(--tap);
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;

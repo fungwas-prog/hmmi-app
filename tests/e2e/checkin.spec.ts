@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { grant, makeAdmin, roll, seedPeople } from './helpers';
+import { grant, makeAdmin, readAll, roll, seedPeople } from './helpers';
 
 // A meeting held every day, so the tests do not depend on which weekday they run.
 const MEETINGS = { meetings: [{ name: 'Test Meeting', slug: 'test-meeting', days: [0, 1, 2, 3, 4, 5, 6] }] };
@@ -62,6 +62,60 @@ test('an usher checks people in, marks someone away and adds a visitor', async (
   await expect(page.getByRole('button', { name: 'Changes on this phone' })).not.toContainText(/\d/);
 });
 
+// A 2 x 2 PNG, standing in for a photo from the phone's camera.
+const PHOTO = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test('an usher records more details, a portrait and requests for a visitor', async ({ page }) => {
+  await openCheckIn(page);
+  await page.getByRole('button', { name: '+ Member / Visitor' }).click();
+  const d = page.getByRole('dialog');
+  await d.getByLabel('First name').fill('Mwila');
+  await d.getByLabel('Last name (optional)').fill('Mwansa');
+  await d.getByText('More details').click();
+  await d.getByLabel('Email').fill('Mwila.Mwansa@example.com');
+  await d.getByLabel('Date of birth').fill('2009-05-01');
+  await d.getByLabel('Town or area').fill('Kabwe');
+  await d.getByLabel('Home church').fill('Kabwe Central SDA');
+  await d.getByText('Come to stay').click();
+  await d.getByRole('radiogroup', { name: 'Baptized?' }).getByText('No', { exact: true }).click();
+  await d.getByLabel('Would like to be baptized').check();
+  await d.locator('input[type=file]').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: PHOTO });
+  await expect(d.getByRole('img', { name: 'Portrait preview' })).toBeVisible();
+  await d.getByLabel('Prayer request').fill('For my mother in hospital');
+  await d.getByLabel('Confidential (Elders only)').check();
+  await d.getByLabel('Would like a visit').check();
+  await d.getByRole('button', { name: 'Save' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Welcome, Mwila Mwansa! Checked in. Requests passed on.' }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Changes on this phone' })).not.toContainText(/\d/, {
+    timeout: 15_000,
+  });
+
+  const person = (await readAll('people')).find((p) => p.data.name === 'Mwila Mwansa');
+  expect(person).toBeTruthy();
+  const [profile] = await readAll(`people/${person!.id}/private`);
+  expect(profile.data).toMatchObject({
+    email: 'mwila.mwansa@example.com',
+    birthDate: '2009-05-01',
+    comingFrom: 'Kabwe',
+    homeChurch: 'Kabwe Central SDA',
+    staying: 'staying',
+    baptized: 'no',
+    wantsBaptism: true,
+  });
+  const [photo] = await readAll(`people/${person!.id}/photo`);
+  expect(String(photo.data.dataUrl)).toMatch(/^data:image\/jpeg;base64,/);
+  const asks = (await readAll('careRequests')).filter((r) => r.data.personId === person!.id);
+  expect(asks.map((r) => [r.data.kind, r.data.private]).sort()).toEqual([
+    ['prayer', true],
+    ['visit', false],
+  ]);
+});
+
 test('check-ins made offline wait on the phone and are sent when the signal returns', async ({ page, context }) => {
   await openCheckIn(page);
   await context.setOffline(true);
@@ -90,8 +144,8 @@ test('Check-In opens offline in under a second (Phase 1 gate)', async ({ page, c
   const ms = await page.evaluate(() => performance.now());
   console.log(`Offline cold start to a usable Check-In: ${Math.round(ms)} ms`);
   expect(ms).toBeLessThan(1000);
-  // 143 people, the admin, the usher and the visitor added in the first test.
-  await expect(page.getByTestId('row')).toHaveCount(146);
+  // 143 people, the admin, the usher and the two visitors added by the earlier tests.
+  await expect(page.getByTestId('row')).toHaveCount(147);
   await context.setOffline(false);
 });
 
