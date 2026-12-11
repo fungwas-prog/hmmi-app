@@ -242,3 +242,16 @@ dialog .form .actions {
   background: var(--c-bg);
   border-top: 1px solid var(--c-border);
 }
+
+/* Printing (Register as PDF): only the page content. */
+@media print {
+  header,
+  nav,
+  .toast {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+    color: #000;
+  }
+}

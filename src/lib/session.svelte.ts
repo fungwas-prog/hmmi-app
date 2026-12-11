@@ -25,6 +25,41 @@ async function readToken(user: User, force = false) {
   session.current = access ? { status: 'ready', user, access } : { status: 'unlinked', user };
 }
 
+/** What the account record says, compared with what the session holds. */
+function matches(want: { roles: string[]; personId: string | null }): boolean {
+  const cur = session.current;
+  const have = cur.status === 'ready' ? { roles: cur.access.roles as string[], personId: cur.access.personId } : null;
+  if (want.roles.length === 0) return have === null;
+  return (
+    have !== null && have.personId === want.personId && [...have.roles].sort().join() === [...want.roles].sort().join()
+  );
+}
+
+let syncing = false;
+/**
+ * When an Elder or Admin changes this account's roles, setAccess updates
+ * users/{uid}. Refresh the token until it carries the same roles: the record
+ * can arrive a moment before the new roles reach the token.
+ */
+async function syncRoles(user: User, want: { roles: string[]; personId: string | null }) {
+  if (syncing || matches(want)) return;
+  syncing = true;
+  try {
+    for (const wait of [0, 1000, 2000, 4000, 8000]) {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      if (auth.currentUser?.uid !== user.uid) return;
+      // Removing access also revokes the account's sessions: the refresh then fails and Firebase signs out.
+      const ok = await readToken(user, true).then(
+        () => true,
+        () => false,
+      );
+      if (!ok || matches(want)) return;
+    }
+  } finally {
+    syncing = false;
+  }
+}
+
 export function startSession() {
   // A sign-out always ends in a page reload; a marker left from an interrupted one must not stick.
   sessionStorage.removeItem('hmmi:wiping');
@@ -48,15 +83,14 @@ export function startSession() {
     // users/{uid}; refresh the token so the new roles apply at once.
     const [{ doc, onSnapshot }, db] = await Promise.all([import('firebase/firestore'), getDb()]);
     if (auth.currentUser?.uid !== user.uid) return;
-    let first = true;
     watchAccount = onSnapshot(
       doc(db, 'users', user.uid),
-      () => {
-        if (first) {
-          first = false;
-          return;
-        }
-        void readToken(user, true);
+      (snap) => {
+        if (!snap.exists()) return;
+        void syncRoles(user, {
+          roles: (snap.get('roles') as string[] | undefined) ?? [],
+          personId: (snap.get('personId') as string | null) ?? null,
+        });
       },
       () => {
         /* Not readable yet: nothing to watch. */

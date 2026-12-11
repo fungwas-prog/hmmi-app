@@ -14,6 +14,7 @@
   import { checkIn, undoCheckIn, type Service } from './actions';
   import AwayDialog from './AwayDialog.svelte';
   import AddPersonDialog from './AddPersonDialog.svelte';
+  import FamilyCheckIn from './FamilyCheckIn.svelte';
 
   let { data, sync, today }: { data: CheckInData; sync: SyncEngine; today: string } = $props();
 
@@ -74,11 +75,11 @@
   }
 
   // Toast with a 10-second Undo after each check-in.
-  let toast = $state<{ text: string; undo?: () => void } | null>(null);
+  let toast = $state<{ text: string; undo?: () => void; family?: Person } | null>(null);
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
-  function say(text: string, undo?: () => void) {
+  function say(text: string, undo?: () => void, family?: Person) {
     clearTimeout(toastTimer);
-    toast = { text, undo };
+    toast = { text, undo, family };
     toastTimer = setTimeout(() => (toast = null), undo ? 10_000 : 4_000);
   }
   onDestroy(() => clearTimeout(toastTimer));
@@ -86,10 +87,21 @@
   async function tapCheckIn(p: Person) {
     await checkIn(sync, svc, p.id, p.name);
     const offline = !navigator.onLine;
-    say(offline ? `⏳ ${p.name} saved on this phone — sent when the signal returns` : `✓ ${p.name} checked in`, () =>
-      undo(p),
+    say(
+      offline ? `⏳ ${p.name} saved on this phone — sent when the signal returns` : `✓ ${p.name} checked in`,
+      () => undo(p),
+      p,
     );
   }
+
+  /** Family members of p not yet checked in to this service. */
+  function familyToCheck(p: Person): Person[] {
+    if (!p.familyId) return [];
+    return data.people.filter(
+      (o) => o.id !== p.id && o.familyId === p.familyId && data.marks.get(o.id)?.state !== 'present',
+    );
+  }
+  let familyFor = $state<Person | null>(null);
 
   // Undo from the row needs a second tap within 4 seconds, as in Version 55.
   let armed = $state<string | null>(null);
@@ -246,6 +258,18 @@
 {#if toast}
   <div class="toast" role="status">
     <span>{toast.text}</span>
+    {#if toast.family && familyToCheck(toast.family).length}
+      {@const f = toast.family}
+      <button
+        class="btn small"
+        onclick={() => {
+          familyFor = f;
+          toast = null;
+        }}
+      >
+        Family ({familyToCheck(f).length})
+      </button>
+    {/if}
     {#if toast.undo}<button class="btn small" onclick={toast.undo}>Undo</button>{/if}
   </div>
 {/if}
@@ -258,6 +282,19 @@
     mark={data.marks.get(awayFor.id) ?? null}
     onclose={(msg) => {
       awayFor = null;
+      if (msg) say(msg);
+    }}
+  />
+{/if}
+
+{#if familyFor}
+  <FamilyCheckIn
+    {sync}
+    {svc}
+    person={familyFor}
+    others={familyToCheck(familyFor)}
+    onclose={(msg) => {
+      familyFor = null;
       if (msg) say(msg);
     }}
   />

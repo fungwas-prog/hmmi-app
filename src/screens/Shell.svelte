@@ -73,6 +73,10 @@
       {#await import('./checkin/CheckInScreen.svelte') then { default: CheckInScreen }}
         <CheckInScreen uid={user.uid} />
       {/await}
+    {:else if current === 'register'}
+      {#await import('./register/RegisterScreen.svelte') then { default: RegisterScreen }}
+        <RegisterScreen />
+      {/await}
     {:else if current === 'people'}
       {#await import('./people/PeopleScreen.svelte') then { default: PeopleScreen }}
         <PeopleScreen uid={user.uid} elder={isElder(access.roles)} />
@@ -126,6 +130,8 @@
   .shell {
     display: grid;
     grid-template-rows: auto 1fr auto;
+    /* Wide content (the Register grid) scrolls inside its own box, never the whole page. */
+    grid-template-columns: minmax(0, 1fr);
     min-height: 100dvh;
   }
   header {

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { grant, makeAdmin, seedPeople } from './helpers';
 
 test.beforeAll(async () => {
-  await seedPeople({ 'p-admin': 'Pat Admin', 'p-ann': 'Ann Phiri' });
+  await seedPeople({ 'p-admin': 'Pat Admin', 'p-ann': 'Ann Phiri', 'p-bob': 'Bob Banda' });
   await makeAdmin('pat@example.com', 'p-admin');
 });
 
@@ -60,6 +60,14 @@ function cachedDocs(page: Page) {
     return counts.reduce((a, b) => a + b, 0);
   });
 }
+
+test('an account linked the moment it signs in still gets its roles without reloading', async ({ page }) => {
+  await page.goto('/');
+  await testSignIn(page, 'bob@example.com');
+  // No waiting for "Almost there": link at once, racing the app's watch on its account.
+  await grant('pat@example.com', 'bob@example.com', 'p-bob', ['usher']);
+  await expect(page.getByTestId('roles')).toHaveText('Member, Usher', { timeout: 20_000 });
+});
 
 test('sign-out removes the church data from the phone', async ({ page }) => {
   await page.goto('/');

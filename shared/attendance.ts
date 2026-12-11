@@ -123,3 +123,10 @@ export function flagFor(isVisitor: boolean, lastSeen: string | null, today: stri
   if (lastSeen >= addDays(ws, -28)) return 'orange';
   return 'red';
 }
+
+/** Week of the year, weeks starting Sunday, as Version 55 numbers them. */
+export function weekNum(date: string): number {
+  const d = new Date(`${date}T12:00:00Z`);
+  const jan1 = new Date(Date.UTC(d.getUTCFullYear(), 0, 1, 12));
+  return Math.floor(((d.getTime() - jan1.getTime()) / 86_400_000 + jan1.getUTCDay()) / 7) + 1;
+}
