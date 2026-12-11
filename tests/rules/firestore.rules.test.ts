@@ -160,6 +160,15 @@ describe('sign-in and sessions', () => {
     await assertFails(getDoc(doc(oldAdmin, 'config/app')));
   });
 
+  it('lets Elders see account records and waiting access, but not ushers', async () => {
+    await seed('users/u-ann', { roles: ['member'], personId: 'p-ann' });
+    await seed('pendingAccess/new@example.com', { personId: 'p-other', roles: ['member'] });
+    await assertSucceeds(getDoc(doc(elder(), 'users/u-ann')));
+    await assertSucceeds(getDoc(doc(elder(), 'pendingAccess/new@example.com')));
+    await assertFails(getDoc(doc(usher(), 'users/u-ann')));
+    await assertFails(getDoc(doc(usher(), 'pendingAccess/new@example.com')));
+  });
+
   it('never lets the app write accounts or person links', async () => {
     await assertFails(setDoc(doc(admin(), 'users/u-ann'), { roles: ['admin'] }));
     await assertFails(setDoc(doc(admin(), 'personLinks/p-ann'), { uid: 'u-admin' }));

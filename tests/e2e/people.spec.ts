@@ -86,3 +86,32 @@ test('the Treasury has no People tab', async ({ page }) => {
   await expect(nav(page).getByRole('button', { name: 'Finance' })).toBeVisible();
   await expect(nav(page).getByRole('button', { name: 'People' })).toHaveCount(0);
 });
+
+test('an Admin gives access before someone first signs in, and it applies when they do', async ({ page, browser }) => {
+  await signIn(page, 'pat@example.com');
+  await nav(page).getByRole('button', { name: 'People' }).click();
+  await page.getByTestId('person-row').filter({ hasText: 'Daniel Mwale' }).click();
+  const d = page.getByRole('dialog');
+  await d.getByText('App access').click();
+  await expect(d.getByTestId('access-state')).toHaveText('No app access yet.');
+  await d.getByLabel('Google email').fill('daniel@example.com');
+  await d.getByLabel('Usher').check();
+  await d.getByRole('button', { name: 'Give access' }).click();
+  await expect(d.getByRole('status')).toContainText('It applies when they first sign in with daniel@example.com');
+  await expect(d.getByTestId('access-state')).toHaveText(
+    'Waiting for daniel@example.com to sign in for the first time.',
+  );
+
+  // Daniel signs in for the first time, on his own phone.
+  const phone = await browser.newContext();
+  const his = await phone.newPage();
+  await signIn(his, 'daniel@example.com').catch(() => {});
+  await expect(his.getByTestId('roles')).toHaveText('Member, Usher', { timeout: 20_000 });
+  await phone.close();
+
+  await page.reload();
+  await nav(page).getByRole('button', { name: 'People' }).click();
+  await page.getByTestId('person-row').filter({ hasText: 'Daniel Mwale' }).click();
+  await page.getByRole('dialog').getByText('App access').click();
+  await expect(page.getByRole('dialog').getByTestId('access-state')).toHaveText('Signs in as daniel@example.com.');
+});

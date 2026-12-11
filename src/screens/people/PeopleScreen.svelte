@@ -5,7 +5,7 @@
   import { PeopleData } from '../../lib/data/people.svelte';
   import People from './People.svelte';
 
-  let { uid, elder }: { uid: string; elder: boolean } = $props();
+  let { uid, elder, admin = false }: { uid: string; elder: boolean; admin?: boolean } = $props();
   let data: PeopleData | null = null;
 
   async function load() {
@@ -22,7 +22,7 @@
 {#await ready}
   <p class="muted" aria-busy="true">Opening People…</p>
 {:then { data, sync }}
-  <People {data} {sync} {elder} />
+  <People {data} {sync} {elder} {admin} />
 {:catch}
   <p role="alert">People could not open. Close the app and open it again.</p>
 {/await}

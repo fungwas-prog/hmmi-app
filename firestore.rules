@@ -58,14 +58,15 @@ service cloud.firestore {
     // Written only by Cloud Functions (Admin SDK). The app watches its own
     // document to know when to refresh its token after a role change.
     match /users/{userId} {
-      allow read: if signedIn() && (userId == uid() || isAdmin());
+      // Elders and Admins manage access, so they can see who has which roles.
+      allow read: if signedIn() && (userId == uid() || isElder());
       allow write: if false;
     }
 
     // Roles waiting for a person's first sign-in, by email (written by the
     // migration; applied by the onAccountCreated function).
     match /pendingAccess/{email} {
-      allow read: if isAdmin();
+      allow read: if isElder();
       allow write: if false;
     }
 

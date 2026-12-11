@@ -24,8 +24,30 @@ export const setAccess = onCall({ enforceAppCheck: false }, async (req) => {
 
   const auth = getAuth();
   const target = await auth.getUserByEmail(parsed.request.email).catch(() => null);
-  if (!target)
-    throw new HttpsError('not-found', 'No account with that email. Ask them to sign in to the app once first.');
+  if (!target) {
+    // Not signed in yet: keep the access waiting; claimAccess applies it on their first sign-in.
+    const plan = planAccessChange(
+      { uid: req.auth.uid, claims: callerClaims },
+      { uid: '', current: null },
+      parsed.request,
+    );
+    if (!plan.ok) throw new HttpsError(plan.code, plan.message);
+    if (plan.request.roles.length === 0) {
+      await getFirestore().doc(`pendingAccess/${plan.request.email}`).delete();
+      return { pending: false, removed: true };
+    }
+    const person = await getFirestore().doc(`people/${plan.request.personId}`).get();
+    if (!person.exists) throw new HttpsError('not-found', `No person with id ${plan.request.personId}.`);
+    await getFirestore().doc(`pendingAccess/${plan.request.email}`).set({
+      personId: plan.request.personId,
+      familyId: plan.request.familyId,
+      roles: plan.request.roles,
+      source: 'setAccess',
+      by: req.auth.uid,
+      writtenAt: new Date(),
+    });
+    return { pending: true, roles: plan.request.roles };
+  }
 
   const plan = planAccessChange(
     { uid: req.auth.uid, claims: callerClaims },

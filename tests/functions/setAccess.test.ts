@@ -157,6 +157,23 @@ describe('sign-in with roles', () => {
     expect((await claim({})).data).toEqual({ claimed: false });
   });
 
+  it('keeps access waiting for someone who has not signed in yet, applied on their first sign-in', async () => {
+    const pat = await phone('pat');
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'people/MEM0077'), {
+        name: 'Mary Banda',
+        kind: 'member',
+        familyId: null,
+        phone: null,
+      });
+    });
+    const r = await pat.setAccess({ email: 'mary@example.com', personId: 'MEM0077', familyId: null, roles: ['usher'] });
+    expect(r.data).toEqual({ pending: true, roles: ['member', 'usher'] });
+    const mary = await phone('mary');
+    expect((await mary.claimAccess({})).data).toEqual({ claimed: true, roles: ['member', 'usher'] });
+    expect((await claimsOf(mary.auth))?.personId).toBe('MEM0077');
+  });
+
   it('removes all access with an empty role list and frees the person for another account', async () => {
     const pat = await phone('pat');
     await pat.setAccess({ email: 'ann@example.com', personId: 'p-ann', familyId: null, roles: [] });

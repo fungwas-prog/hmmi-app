@@ -8,7 +8,12 @@
   import { findDuplicates } from '../../../shared/duplicates';
   import { createFamily } from './actions';
 
-  let { data, sync, elder }: { data: PeopleData; sync: SyncEngine; elder: boolean } = $props();
+  let {
+    data,
+    sync,
+    elder,
+    admin = false,
+  }: { data: PeopleData; sync: SyncEngine; elder: boolean; admin?: boolean } = $props();
 
   let view = $state<'people' | 'families'>('people');
   let q = $state('');
@@ -149,6 +154,7 @@
     {data}
     {sync}
     {elder}
+    {admin}
     person={open}
     onclose={(msg) => {
       open = null;

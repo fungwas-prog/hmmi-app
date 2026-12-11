@@ -89,7 +89,7 @@
       {/await}
     {:else if current === 'people'}
       {#await import('./people/PeopleScreen.svelte') then { default: PeopleScreen }}
-        <PeopleScreen uid={user.uid} elder={isElder(access.roles)} />
+        <PeopleScreen uid={user.uid} elder={isElder(access.roles)} admin={access.roles.includes('admin')} />
       {/await}
     {:else if current === 'more'}
       {#if extra.length}

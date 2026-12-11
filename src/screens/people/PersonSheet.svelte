@@ -6,17 +6,20 @@
   import Modal from '../../lib/Modal.svelte';
   import DetailsFields from '../../lib/forms/DetailsFields.svelte';
   import { savePerson } from './actions';
+  import AccessSection from './AccessSection.svelte';
 
   let {
     data,
     sync,
     elder,
+    admin = false,
     person,
     onclose,
   }: {
     data: PeopleData;
     sync: SyncEngine;
     elder: boolean;
+    admin?: boolean;
     person: RollEntry;
     onclose: (msg?: string) => void;
   } = $props();
@@ -163,6 +166,10 @@
       </details>
     {:else}
       <p class="hint" aria-busy="true">Loading details…</p>
+    {/if}
+
+    {#if elder && loaded}
+      <AccessSection personId={person.id} familyId={roll.familyId} email={details.email} {admin} />
     {/if}
 
     {#if elder}
