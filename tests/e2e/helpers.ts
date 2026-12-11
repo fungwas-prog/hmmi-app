@@ -8,14 +8,56 @@ import type { Role } from '../../shared/roles';
 
 export const PROJECT = 'demo-hmmi';
 
-export async function seedPeople(people: Record<string, string>) {
+export async function seedPeople(people: Record<string, string>, extra?: Record<string, Record<string, unknown>>) {
   const env = await initializeTestEnvironment({ projectId: PROJECT, firestore: { host: '127.0.0.1', port: 8080 } });
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
-    for (const [id, name] of Object.entries(people))
-      await setDoc(doc(ctx.firestore(), `people/${id}`), { name, kind: 'member', familyId: null, phone: null });
+    const db = ctx.firestore();
+    await Promise.all(
+      Object.entries(people).map(([id, name]) =>
+        setDoc(doc(db, `people/${id}`), { name, kind: 'member', familyId: null, phone: null }),
+      ),
+    );
+    for (const [path, data] of Object.entries(extra ?? {})) await setDoc(doc(db, path), data);
   });
   await env.cleanup();
+}
+
+const FIRST = [
+  'Grace',
+  'Joseph',
+  'Mary',
+  'Peter',
+  'Ruth',
+  'Daniel',
+  'Esther',
+  'John',
+  'Naomi',
+  'Samuel',
+  'Lydia',
+  'Paul',
+];
+const LAST = [
+  'Banda',
+  'Phiri',
+  'Mwale',
+  'Tembo',
+  'Zulu',
+  'Mulenga',
+  'Chanda',
+  'Bwalya',
+  'Sakala',
+  'Lungu',
+  'Daka',
+  'Ngoma',
+];
+
+/** A roll the size of the church's: 143 people with distinct names. */
+export function roll(size = 143): Record<string, string> {
+  const people: Record<string, string> = {};
+  for (let i = 0; i < size; i++)
+    people[`p${String(i).padStart(3, '0')}`] = `${FIRST[i % 12]} ${LAST[Math.floor(i / 12) % 12]} ${i}`;
+  return people;
 }
 
 /** Signs an account in to the Auth emulator once, as its first visit to the app would. */
@@ -42,6 +84,8 @@ export async function makeAdmin(email: string, personId: string) {
 
 /** An Admin grants roles through the setAccess function, as from the admin screen. */
 export async function grant(adminEmail: string, email: string, personId: string, roles: Role[]) {
+  // setAccess needs the account to exist, as after its first visit to the app.
+  await deleteApp((await signedIn(email)).app);
   const { app, auth } = await signedIn(adminEmail);
   await auth.currentUser!.getIdToken(true);
   const fns = getFunctions(app, 'africa-south1');

@@ -1,0 +1,123 @@
+/* eslint-disable svelte/prefer-svelte-reactivity -- maps here are built fresh and replaced whole on each snapshot, never mutated in place, so plain Map in $state is reactive. */
+/**
+ * Live data for Check-In, read from Firestore's cache on the phone first and
+ * then kept up to date. After the first visit only changed records travel.
+ */
+import { collection, doc, onSnapshot, query, where, type Firestore, type Unsubscribe } from 'firebase/firestore';
+import {
+  addDays,
+  DEFAULT_MEETINGS,
+  weekStart,
+  type AttendanceState,
+  type AwayReason,
+  type Meeting,
+} from '../../../shared/attendance';
+
+export interface Person {
+  id: string;
+  name: string;
+  kind: 'member' | 'visitor';
+  familyId: string | null;
+  phone: string | null;
+  gender: 'Male' | 'Female' | null;
+}
+
+export interface Mark {
+  state: AttendanceState;
+  reason: AwayReason | null;
+  note: string | null;
+  tapAt: number;
+  /** Still waiting to reach the database. */
+  pending: boolean;
+}
+
+export class CheckInData {
+  people = $state<Person[]>([]);
+  /** This service's records, by person id. */
+  marks = $state<Map<string, Mark>>(new Map());
+  /** Latest date each person was present before this week (for the colour flags). */
+  lastSeen = $state<Map<string, string>>(new Map());
+  meetings = $state<Meeting[]>(DEFAULT_MEETINGS);
+  /** True once the roll has come from the phone's copy or the server. */
+  ready = $state(false);
+  /** True while what is shown came only from the phone's copy. */
+  fromCache = $state(true);
+
+  private stops: Unsubscribe[] = [];
+  private serviceStop: Unsubscribe | null = null;
+
+  constructor(private readonly db: Firestore) {}
+
+  /** Starts watching the roll, the meetings and the last five weeks of attendance. */
+  start(today: string) {
+    this.stops.push(
+      onSnapshot(collection(this.db, 'people'), { includeMetadataChanges: true }, (snap) => {
+        this.people = snap.docs
+          .filter((d) => !d.get('mergedInto'))
+          .map((d): Person => ({
+            id: d.id,
+            name: String(d.get('name') ?? ''),
+            kind: d.get('kind') === 'visitor' ? 'visitor' : 'member',
+            familyId: d.get('familyId') ?? null,
+            phone: d.get('phone') ?? null,
+            gender: d.get('gender') ?? null,
+          }))
+          .sort((a, b) => a.name.localeCompare(b.name));
+        this.fromCache = snap.metadata.fromCache;
+        this.ready = true;
+      }),
+      onSnapshot(
+        doc(this.db, 'config', 'meetings'),
+        (snap) => {
+          const list = snap.get('meetings') as Meeting[] | undefined;
+          if (Array.isArray(list) && list.length > 0) this.meetings = list;
+        },
+        () => {},
+      ),
+    );
+
+    const ws = weekStart(today);
+    const from = addDays(ws, -28);
+    this.stops.push(
+      onSnapshot(query(collection(this.db, 'attendance'), where('serviceDate', '>=', from)), (snap) => {
+        const seen = new Map<string, string>();
+        for (const d of snap.docs) {
+          const date = d.get('serviceDate') as string;
+          if (d.get('state') !== 'present' || date >= ws) continue;
+          const p = d.get('personId') as string;
+          if (!seen.has(p) || seen.get(p)! < date) seen.set(p, date);
+        }
+        this.lastSeen = seen;
+      }),
+    );
+  }
+
+  /** Watches one service's records. */
+  watchService(serviceId: string) {
+    this.serviceStop?.();
+    this.marks = new Map();
+    this.serviceStop = onSnapshot(
+      query(collection(this.db, 'attendance'), where('serviceId', '==', serviceId)),
+      { includeMetadataChanges: true },
+      (snap) => {
+        const marks = new Map<string, Mark>();
+        for (const d of snap.docs) {
+          marks.set(d.get('personId'), {
+            state: d.get('state'),
+            reason: d.get('reason') ?? null,
+            note: d.get('note') ?? null,
+            tapAt: d.get('tapAt')?.toMillis?.() ?? 0,
+            pending: d.metadata.hasPendingWrites,
+          });
+        }
+        this.marks = marks;
+      },
+    );
+  }
+
+  stop() {
+    this.serviceStop?.();
+    for (const s of this.stops) s();
+    this.stops = [];
+  }
+}

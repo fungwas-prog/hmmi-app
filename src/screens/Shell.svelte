@@ -3,6 +3,7 @@
   import { tabsFor, type AccessClaims, type Tab } from '../../shared/roles';
   import { signOutAndWipe } from '../lib/auth';
   import SyncDot from '../lib/SyncDot.svelte';
+  import { connection } from '../lib/connection.svelte';
 
   let { user, access }: { user: User; access: AccessClaims } = $props();
 
@@ -28,10 +29,21 @@
   };
 
   const tabs = $derived(tabsFor(access.roles));
-  let current = $state<Tab>('home');
+  // Reopen on the tab used last (sign-out clears it), so an usher lands straight on Check-In.
+  const saved = localStorage.getItem('hmmi:tab') as Tab | null;
+  // svelte-ignore state_referenced_locally
+  let current = $state<Tab>(saved && tabs.includes(saved) ? saved : 'home');
+  $effect(() => localStorage.setItem('hmmi:tab', current));
   let signingOut = $state(false);
+  let warnUnsent = $state(false);
+  let showOutbox = $state(false);
 
   async function signOut() {
+    // As in Version 55: never lose unsent check-ins by signing out without a warning.
+    if (connection.pending > 0 && !warnUnsent) {
+      warnUnsent = true;
+      return;
+    }
     signingOut = true;
     await signOutAndWipe();
   }
@@ -40,7 +52,9 @@
 <div class="shell">
   <header>
     <h1>HMMI</h1>
-    <SyncDot />
+    <button class="dot" onclick={() => (showOutbox = true)} aria-label="Changes on this phone">
+      <SyncDot />{#if connection.pending > 0}<span class="count">{connection.pending}</span>{/if}
+    </button>
   </header>
 
   <main id="main" tabindex="-1">
@@ -52,9 +66,19 @@
           <span data-testid="roles">{access.roles.map((r) => ROLE_LABELS[r]).join(', ')}</span>.
         </p>
       </section>
+    {:else if current === 'checkin'}
+      {#await import('./checkin/CheckInScreen.svelte') then { default: CheckInScreen }}
+        <CheckInScreen uid={user.uid} />
+      {/await}
     {:else if current === 'more'}
       <section class="card">
         <h2>More</h2>
+        {#if warnUnsent}
+          <p class="warn" role="alert">
+            {connection.pending} change{connection.pending === 1 ? ' is' : 's are'} still waiting to be sent. Connect to the
+            internet first, or tap Sign out again to sign out anyway and lose them.
+          </p>
+        {/if}
         <button class="btn" onclick={signOut} disabled={signingOut}>
           {signingOut ? 'Signing out…' : 'Sign out and remove my data from this phone'}
         </button>
@@ -66,6 +90,12 @@
       </section>
     {/if}
   </main>
+
+  {#if showOutbox}
+    {#await import('../lib/OutboxPanel.svelte') then { default: OutboxPanel }}
+      <OutboxPanel uid={user.uid} onclose={() => (showOutbox = false)} />
+    {/await}
+  {/if}
 
   <nav aria-label="Main">
     {#each tabs as tab (tab)}
@@ -98,6 +128,21 @@
     margin: 0;
     font-size: var(--text-lg);
   }
+  .dot {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: none;
+    border: 0;
+    color: inherit;
+  }
+  .count {
+    font-size: var(--text-sm);
+    font-weight: 700;
+  }
+  .warn {
+    color: var(--c-bad);
+  }
   main {
     padding: 1rem;
     outline: none;
@@ -128,6 +173,9 @@
   }
   nav button {
     min-height: 56px;
+    min-width: 0;
+    padding: 0 2px;
+    white-space: nowrap;
     border: 0;
     background: none;
     font-size: var(--text-sm);

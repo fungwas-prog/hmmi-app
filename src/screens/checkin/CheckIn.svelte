@@ -1,0 +1,448 @@
+<script lang="ts">
+  import { onDestroy } from 'svelte';
+  import type { SyncEngine } from '../../lib/sync/engine';
+  import type { CheckInData, Person } from '../../lib/data/checkin.svelte';
+  import {
+    AWAY_ICONS,
+    churchTime,
+    flagFor,
+    heldOn,
+    serviceId,
+    type Flag,
+    type Meeting,
+  } from '../../../shared/attendance';
+  import { checkIn, undoCheckIn, type Service } from './actions';
+  import AwayDialog from './AwayDialog.svelte';
+  import AddPersonDialog from './AddPersonDialog.svelte';
+
+  let { data, sync, today }: { data: CheckInData; sync: SyncEngine; today: string } = $props();
+
+  const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const DAY_LONG = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+  const FLAG_LABEL: Record<Flag, string> = {
+    green: 'Present last week',
+    orange: 'Missed recently',
+    red: 'Needs a visit',
+    visitor: 'Visitor',
+  };
+
+  // Today's meetings first, then department meetings (any day), as in Version 55.
+  const todays = $derived(data.meetings.filter((m) => m.days.length > 0 && heldOn(m, today)));
+  const anyDay = $derived(data.meetings.filter((m) => m.days.length === 0));
+  const others = $derived(data.meetings.filter((m) => m.days.length > 0 && !heldOn(m, today)));
+
+  let picked = $state<string | null>(null);
+  const meeting = $derived.by<Meeting>(() => {
+    const chosen = data.meetings.find((m) => m.slug === picked);
+    if (chosen) return chosen;
+    return todays.find((m) => /sabbath/i.test(m.name)) ?? todays[0] ?? anyDay[0] ?? data.meetings[0];
+  });
+  const open = $derived(heldOn(meeting, today));
+  const svc = $derived<Service>({ id: serviceId(today, meeting.slug), date: today, meeting });
+
+  $effect(() => {
+    data.watchService(svc.id);
+  });
+
+  let q = $state('');
+  const shown = $derived.by(() => {
+    const needle = q.trim().toLowerCase();
+    return needle ? data.people.filter((p) => p.name.toLowerCase().includes(needle)) : data.people;
+  });
+  const toCheck = $derived(shown.filter((p) => !['present', 'away'].includes(data.marks.get(p.id)?.state ?? '')));
+  const away = $derived(shown.filter((p) => data.marks.get(p.id)?.state === 'away'));
+  const here = $derived(shown.filter((p) => data.marks.get(p.id)?.state === 'present'));
+  const hereCount = $derived([...data.marks.values()].filter((m) => m.state === 'present').length);
+  const memberCount = $derived(data.people.filter((p) => p.kind === 'member').length);
+
+  function flag(p: Person): Flag {
+    return flagFor(p.kind === 'visitor', data.lastSeen.get(p.id) ?? null, today);
+  }
+
+  function subtitle(p: Person): string {
+    const mark = data.marks.get(p.id);
+    if (mark?.state === 'away' && mark.reason) {
+      return `${AWAY_ICONS[mark.reason]} ${mark.reason} today${mark.note ? ` — ${mark.note}` : ''}`;
+    }
+    const seen = data.lastSeen.get(p.id);
+    const when = seen ? `Last here ${fmtDate(seen)}` : 'Not here in the last 5 weeks';
+    return p.kind === 'visitor' ? `Visitor${seen ? ` · last here ${fmtDate(seen)}` : ''}` : when;
+  }
+
+  function fmtDate(d: string) {
+    return new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  }
+
+  // Toast with a 10-second Undo after each check-in.
+  let toast = $state<{ text: string; undo?: () => void } | null>(null);
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  function say(text: string, undo?: () => void) {
+    clearTimeout(toastTimer);
+    toast = { text, undo };
+    toastTimer = setTimeout(() => (toast = null), undo ? 10_000 : 4_000);
+  }
+  onDestroy(() => clearTimeout(toastTimer));
+
+  async function tapCheckIn(p: Person) {
+    await checkIn(sync, svc, p.id, p.name);
+    const offline = !navigator.onLine;
+    say(offline ? `⏳ ${p.name} saved on this phone — sent when the signal returns` : `✓ ${p.name} checked in`, () =>
+      undo(p),
+    );
+  }
+
+  // Undo from the row needs a second tap within 4 seconds, as in Version 55.
+  let armed = $state<string | null>(null);
+  let armTimer: ReturnType<typeof setTimeout> | undefined;
+  async function tapHere(p: Person) {
+    if (armed !== p.id) {
+      armed = p.id;
+      clearTimeout(armTimer);
+      armTimer = setTimeout(() => (armed = null), 4_000);
+      return;
+    }
+    armed = null;
+    await undo(p);
+  }
+  async function undo(p: Person) {
+    toast = null;
+    await undoCheckIn(sync, svc, p.id, p.name);
+    say(navigator.onLine ? 'Check-in removed' : 'Check-in removed — saved on this phone');
+  }
+
+  let awayFor = $state<Person | null>(null);
+  let adding = $state(false);
+</script>
+
+<section class="checkin" aria-labelledby="ci-title">
+  <h2 id="ci-title" class="visually-hidden">Check-In</h2>
+
+  <div class="bar">
+    <label class="meeting">
+      <span class="visually-hidden">Meeting</span>
+      <select value={meeting.slug} onchange={(e) => (picked = e.currentTarget.value)}>
+        {#if todays.length}
+          <optgroup label="Today">
+            {#each todays as m (m.slug)}<option value={m.slug}>{m.name}</option>{/each}
+          </optgroup>
+        {/if}
+        {#if anyDay.length}
+          <optgroup label="Department meetings (any day)">
+            {#each anyDay as m (m.slug)}<option value={m.slug}>{m.name}</option>{/each}
+          </optgroup>
+        {/if}
+        {#if others.length}
+          <optgroup label="Other days">
+            {#each others as m (m.slug)}
+              <option value={m.slug}>
+                {m.name} · {(m.label ? `${m.label} ` : '') + m.days.map((d) => DAY_SHORT[d]).join('/')}
+              </option>
+            {/each}
+          </optgroup>
+        {/if}
+      </select>
+    </label>
+    <div class="chips" aria-live="polite">
+      <span class="chip"><strong data-testid="here-count">{hereCount}</strong> here today</span>
+      <span class="chip"><strong>{memberCount}</strong> members</span>
+    </div>
+  </div>
+
+  {#if data.fromCache && data.ready}
+    <p class="offline" role="status">
+      Working offline. Anything you do here is kept on this phone and sent when the signal returns.
+    </p>
+  {/if}
+
+  {#if !open}
+    <div class="closed">
+      <h3>No {meeting.name} today</h3>
+      <p>
+        {meeting.name} is held on {meeting.days.map((d) => DAY_LONG[d]).join(' and ')}, so nobody can be checked in to
+        it today.
+      </p>
+      {#if todays.length || anyDay.length}
+        <p>Today's meetings:</p>
+        <div class="pick">
+          {#each [...todays, ...anyDay] as m (m.slug)}
+            <button class="btn" onclick={() => (picked = m.slug)}>{m.name}</button>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {:else if !data.ready}
+    <p class="muted" aria-busy="true">Opening the roll…</p>
+  {:else}
+    <div class="tools">
+      <label class="search">
+        <span class="visually-hidden">Search by name</span>
+        <input type="search" placeholder="Search name…" bind:value={q} autocomplete="off" enterkeyhint="search" />
+      </label>
+      <button class="btn" onclick={() => (adding = true)}>+ Member / Visitor</button>
+    </div>
+
+    {#snippet row(p: Person)}
+      {@const mark = data.marks.get(p.id)}
+      {@const f = flag(p)}
+      <li class="row" data-testid="row">
+        <span class="flag {f}" role="img" aria-label={FLAG_LABEL[f]} title={FLAG_LABEL[f]}></span>
+        <div class="who">
+          <span class="name">{p.name}</span>
+          <span class="sub" class:awaynote={mark?.state === 'away'}>{subtitle(p)}</span>
+        </div>
+        {#if mark?.state !== 'present'}
+          <button class="btn small" onclick={() => (awayFor = p)}>{mark?.state === 'away' ? 'Change' : 'Away'}</button>
+          <button class="btn btn-primary" onclick={() => tapCheckIn(p)} aria-label="Check in {p.name}">Check in</button>
+        {:else}
+          <button
+            class="btn here"
+            class:armed={armed === p.id}
+            onclick={() => tapHere(p)}
+            aria-label={armed === p.id ? `Tap again to undo ${p.name}'s check-in` : `${p.name} checked in. Tap to undo`}
+          >
+            {armed === p.id ? 'Undo?' : `${mark.pending ? '⏳' : '✓'} ${mark.tapAt ? churchTime(mark.tapAt) : 'Here'}`}
+          </button>
+        {/if}
+      </li>
+    {/snippet}
+
+    <h3 class="section">To check in ({toCheck.length})</h3>
+    {#if toCheck.length}
+      <ul class="list">
+        {#each toCheck as p (p.id)}{@render row(p)}{/each}
+      </ul>
+    {:else if !q}
+      <p class="muted">Everyone in this list is checked in 🎉</p>
+    {:else}
+      <p class="muted">Nobody called “{q}” is waiting to be checked in.</p>
+    {/if}
+
+    {#if away.length}
+      <h3 class="section">Away today ({away.length})</h3>
+      <ul class="list">
+        {#each away as p (p.id)}{@render row(p)}{/each}
+      </ul>
+    {/if}
+
+    {#if here.length}
+      <h3 class="section">Checked in ({here.length})</h3>
+      <ul class="list">
+        {#each here as p (p.id)}{@render row(p)}{/each}
+      </ul>
+    {/if}
+
+    <details class="legend">
+      <summary>What the colours mean</summary>
+      <ul>
+        <li><span class="flag green"></span> Present last week</li>
+        <li><span class="flag orange"></span> Missed recently (last here 2–5 weeks ago)</li>
+        <li><span class="flag red"></span> Needs a visit (not here for over 5 weeks)</li>
+        <li><span class="flag visitor"></span> Visitor</li>
+      </ul>
+    </details>
+  {/if}
+</section>
+
+{#if toast}
+  <div class="toast" role="status">
+    <span>{toast.text}</span>
+    {#if toast.undo}<button class="btn small" onclick={toast.undo}>Undo</button>{/if}
+  </div>
+{/if}
+
+{#if awayFor}
+  <AwayDialog
+    {sync}
+    {svc}
+    person={awayFor}
+    mark={data.marks.get(awayFor.id) ?? null}
+    onclose={(msg) => {
+      awayFor = null;
+      if (msg) say(msg);
+    }}
+  />
+{/if}
+
+{#if adding}
+  <AddPersonDialog
+    {sync}
+    {svc}
+    canCheckIn={open}
+    onclose={(msg) => {
+      adding = false;
+      if (msg) say(msg);
+    }}
+  />
+{/if}
+
+<style>
+  .checkin {
+    max-width: 44rem;
+    margin: 0 auto;
+  }
+  .bar,
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.75rem;
+  }
+  select,
+  input[type='search'] {
+    min-height: var(--tap);
+    padding: 0 0.75rem;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+  }
+  .meeting select {
+    font-weight: 600;
+  }
+  .search {
+    flex: 1 1 12rem;
+  }
+  .search input {
+    width: 100%;
+  }
+  .chips {
+    display: flex;
+    gap: 0.5rem;
+  }
+  .chip {
+    padding: 0.25rem 0.75rem;
+    border-radius: 999px;
+    background: var(--c-accent);
+    font-size: var(--text-sm);
+  }
+  .offline {
+    margin: 0 0 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius);
+    background: var(--c-band);
+    font-size: var(--text-sm);
+  }
+  .closed {
+    padding: 1rem;
+    border-radius: var(--radius);
+    background: var(--c-surface);
+  }
+  .closed h3 {
+    margin: 0 0 0.5rem;
+  }
+  .pick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .section {
+    margin: 1.25rem 0 0.5rem;
+    font-size: var(--text);
+    color: var(--c-muted);
+  }
+  .list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-radius: var(--radius);
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    min-height: 60px;
+  }
+  .row + .row {
+    border-top: 1px solid var(--c-border);
+  }
+  .who {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .sub {
+    font-size: var(--text-sm);
+    color: var(--c-muted);
+  }
+  .sub.awaynote {
+    color: var(--c-brand);
+  }
+  .flag {
+    flex: none;
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+  }
+  .flag.green {
+    background: var(--c-ok);
+  }
+  .flag.orange {
+    background: var(--c-wait);
+  }
+  .flag.red {
+    background: var(--c-bad);
+  }
+  .flag.visitor {
+    background: #9aa0a6;
+  }
+  .btn.small {
+    padding: 0 0.75rem;
+    font-weight: 500;
+  }
+  .btn.here {
+    background: var(--c-ok-bg);
+    color: var(--c-ok);
+    border-color: transparent;
+    min-width: 6.5rem;
+  }
+  .btn.here.armed {
+    background: var(--c-bad);
+    color: #fff;
+  }
+  .muted {
+    color: var(--c-muted);
+  }
+  .legend {
+    margin: 1.5rem 0 5rem;
+    font-size: var(--text-sm);
+    color: var(--c-muted);
+  }
+  .legend ul {
+    list-style: none;
+    padding: 0.5rem 0 0;
+    margin: 0;
+    display: grid;
+    gap: 0.25rem;
+  }
+  .toast {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    z-index: 20;
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    max-width: calc(100% - 1.5rem);
+    padding: 0.5rem 0.5rem 0.5rem 1rem;
+    border-radius: var(--radius);
+    background: var(--c-text);
+    color: var(--c-bg);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+  }
+  .toast .btn {
+    background: transparent;
+    color: var(--c-bg);
+    border-color: currentColor;
+  }
+</style>

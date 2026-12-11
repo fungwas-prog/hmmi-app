@@ -211,4 +211,21 @@ describe('three offline ushers on one service', () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(counts.at(-1)).toEqual({ pending: 0, attention: 0 });
   });
+
+  it('adds a visitor made offline and checks them in under the id made on the phone', async () => {
+    const u = usher('visitor');
+    const { addPerson, checkIn } = await import('../../src/screens/checkin/actions');
+    const svc = { id: SVC, date: TODAY, meeting: { name: 'Sabbath Service', slug: 'sabbath-service', days: [6] } };
+    await disableNetwork(u.db);
+    const { id } = await addPerson(u.sync, { kind: 'visitor', first: 'Chipo', last: '', gender: null, phone: '' }, svc);
+    await enableNetwork(u.db);
+    await u.sync.settled();
+    const ops = await u.sync.list();
+    expect(ops.map((o) => [o.label, o.state, o.problem ?? ''])).toEqual([
+      ['Add visitor Chipo', 'done', ''],
+      ['Check in Chipo', 'done', ''],
+    ]);
+    void checkIn;
+    expect(id).toMatch(/^v-/);
+  });
 });

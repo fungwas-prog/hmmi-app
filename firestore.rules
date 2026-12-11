@@ -73,14 +73,15 @@ service cloud.firestore {
     // The roll: only what Check-In needs. Anything more personal lives in
     // people/{id}/private/profile.
     function rollFields() {
-      return ['name', 'familyId', 'photoUrl', 'phone', 'kind', 'mergedInto',
+      return ['name', 'familyId', 'photoUrl', 'phone', 'gender', 'kind', 'mergedInto',
               'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'opId', 'device', 'tapAt'];
     }
     function validRoll() {
       return data().keys().hasOnly(rollFields())
         && str(data().name, 120)
         && data().kind in ['member', 'visitor']
-        && optStr('familyId', 64) && optStr('photoUrl', 500) && optStr('phone', 32);
+        && optStr('familyId', 64) && optStr('photoUrl', 500) && optStr('phone', 32)
+        && (!('gender' in data()) || data().gender in ['Male', 'Female', null]);
     }
 
     match /people/{personId} {

@@ -1,0 +1,33 @@
+<script lang="ts">
+  import { onMount, type Snippet } from 'svelte';
+
+  let { title, onclose, children }: { title: string; onclose: () => void; children: Snippet } = $props();
+  let dialog: HTMLDialogElement;
+
+  onMount(() => {
+    dialog.showModal();
+  });
+</script>
+
+<dialog bind:this={dialog} aria-labelledby="modal-title" {onclose} oncancel={onclose}>
+  <h2 id="modal-title">{title}</h2>
+  {@render children()}
+</dialog>
+
+<style>
+  dialog {
+    width: min(32rem, calc(100% - 1.5rem));
+    border: 0;
+    border-radius: var(--radius);
+    padding: 1.25rem;
+    background: var(--c-bg);
+    color: var(--c-text);
+  }
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.45);
+  }
+  h2 {
+    margin: 0 0 1rem;
+    font-size: var(--text-lg);
+  }
+</style>
