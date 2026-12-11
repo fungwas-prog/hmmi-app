@@ -23,6 +23,8 @@ if (!email || !personId) {
   process.exit(2);
 }
 initializeApp({ projectId: process.env.GCLOUD_PROJECT });
+// REST rather than gRPC, so the script also works behind HTTPS-only proxies.
+getFirestore().settings({ preferRest: true });
 const parsed = parseAccessRequest({ email, personId, familyId, roles: ['member', 'admin'] });
 if (!parsed.ok) {
   console.error(parsed.message);
