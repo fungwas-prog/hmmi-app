@@ -148,10 +148,25 @@ export function stanzas(e: Entry, repeatRefrain: boolean): { label: string; line
   return out;
 }
 
-/** The tune file for an entry, if the church has one: tunes/cis/<z>.mid or tunes/sdah/<nnn>.mid. */
-export function tunePath(e: Entry, available: { cis: number[]; sdah: number[] }): string | null {
+/** Tune files the church has, as listed in the content manifest. */
+export interface TuneList {
+  cis: number[];
+  sdah: number[];
+  /** Tunes Elders uploaded in Version 55, by 1908 Christ in Song number. */
+  elder?: number[];
+}
+
+/**
+ * The tune file for an entry, in Version 55's order: an Elder's upload for this
+ * 1908 hymn, the SDA Hymnal tune (words not under copyright), an Elder's upload for
+ * the matching 1908 hymn, then the Christ in Song app tune by pew-book number.
+ */
+export function tunePath(e: Entry, available: TuneList): string | null {
   const h = e.hymn;
+  const elder = available.elder ?? [];
+  if (h.n < 2000 && elder.includes(h.n)) return `tunes/elder/${h.n}.mid`;
   if (h.sd && !h.cr && available.sdah.includes(h.sd)) return `tunes/sdah/${String(h.sd).padStart(3, '0')}.mid`;
+  if (h.m && elder.includes(h.m)) return `tunes/elder/${h.m}.mid`;
   if (h.z && available.cis.includes(h.z)) return `tunes/cis/${h.z}.mid`;
   return null;
 }

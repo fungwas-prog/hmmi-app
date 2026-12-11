@@ -15,7 +15,7 @@ export interface BibleInfo {
 export interface Manifest {
   bible?: Partial<Record<'KJV' | 'BSB', BibleInfo>>;
   hymns: { file: string; bytes: number; version: string; cis: number; sdah: number };
-  tunes: { cis: number[]; sdah: number[]; bytes: number };
+  tunes: { cis: number[]; sdah: number[]; elder?: number[]; bytes: number };
 }
 
 const BASE = '/content/';
@@ -88,6 +88,7 @@ class HymnsContent {
     const all = [
       ...m.tunes.cis.map((n) => `tunes/cis/${n}.mid`),
       ...m.tunes.sdah.map((n) => `tunes/sdah/${String(n).padStart(3, '0')}.mid`),
+      ...(m.tunes.elder ?? []).map((n) => `tunes/elder/${n}.mid`),
     ];
     const pri = first.filter((p) => all.includes(p));
     return [...new Set([...pri, ...all])];

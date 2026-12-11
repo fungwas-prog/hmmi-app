@@ -2,7 +2,7 @@
 /**
  * Publishes the hymn content with the app, from content/ into public/content/:
  *   hymns-<hash>.json   both hymnals in one file, named by its contents
- *   tunes/cis/<n>.mid   tunes/sdah/<nnn>.mid
+ *   tunes/cis/<n>.mid   tunes/sdah/<nnn>.mid   tunes/elder/<1908 n>.mid
  *   manifest.json       what is available, with sizes, so phones know what to fetch
  * Run by `npm run build` (prebuild). public/content/ is generated, not committed.
  */
@@ -25,7 +25,7 @@ writeFileSync(join(OUT, hymnsFile), hymnal);
 cpSync(join(SRC, 'tunes'), join(OUT, 'tunes'), { recursive: true });
 const tunes = {};
 let tuneBytes = 0;
-for (const book of ['cis', 'sdah']) {
+for (const book of ['cis', 'sdah', 'elder']) {
   const files = readdirSync(join(SRC, 'tunes', book)).filter((f) => f.endsWith('.mid'));
   tunes[book] = files.map((f) => Number(f.replace('.mid', ''))).sort((a, b) => a - b);
   for (const f of files) tuneBytes += statSync(join(SRC, 'tunes', book, f)).size;
@@ -79,5 +79,5 @@ console.log(
     Object.entries(bible)
       .map(([t, b]) => `${t} ${b.books.length} books`)
       .join(', ') || 'none'
-  }; ${hymnsFile} (${cis.length} + ${sdah.length} hymns), ${tunes.cis.length + tunes.sdah.length} tunes, ${(tuneBytes / 1e6).toFixed(1)} MB`,
+  }; ${hymnsFile} (${cis.length} + ${sdah.length} hymns), ${tunes.cis.length + tunes.sdah.length + tunes.elder.length} tunes, ${(tuneBytes / 1e6).toFixed(1)} MB`,
 );
