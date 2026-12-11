@@ -1,13 +1,15 @@
 name: Deploy
 
-# Preview link for every pull request -> Test (on merge to main) -> Live (by hand).
+# Preview link for every pull request -> Test (on push to v2) -> Live (by hand).
+# Until cut-over, 2.0 lives on the v2 branch: main still serves Version 55 on GitHub Pages.
 # Each step is skipped, with a notice, until its Firebase project and service
 # account secret exist. See docs/SETUP.md.
 
 on:
   pull_request:
+    branches: [v2]
   push:
-    branches: [main]
+    branches: [v2]
   workflow_dispatch:
     inputs:
       target:
@@ -82,7 +84,7 @@ jobs:
           rm -f "$GOOGLE_APPLICATION_CREDENTIALS"
 
   live:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/v2'
     runs-on: ubuntu-latest
     # Add required reviewers to the "live" environment in the repository settings.
     environment: live
@@ -97,7 +99,7 @@ jobs:
           cache: npm
       - name: Sabbath freeze
         env:
-          CHURCH_TZ: ${{ vars.CHURCH_TZ }}
+          CHURCH_TZ: ${{ vars.CHURCH_TZ || 'Africa/Lusaka' }}
           OVERRIDE_SABBATH_FREEZE: ${{ inputs.override_sabbath_freeze }}
         run: node scripts/sabbath-freeze.mjs
       - if: env.HAS_SA != 'true'

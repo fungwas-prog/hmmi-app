@@ -2,8 +2,10 @@ name: CI
 
 on:
   pull_request:
+    branches: [v2]
   push:
-    branches: [main]
+    # v2 holds 2.0 until cut-over; main still serves Version 55 on GitHub Pages.
+    branches: [v2]
   workflow_dispatch:
 
 concurrency:

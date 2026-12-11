@@ -18,10 +18,12 @@ and in `.github/workflows/deploy.yml` (`projectId:`).
 
 In **each** project:
 
-1. **Firestore**: create the database in Native mode. Choose the location
-   nearest the church; it cannot be changed later. Use the matching Cloud
-   Functions region in `functions/src/index.ts` (`region`) and
-   `VITE_FUNCTIONS_REGION` (step 2).
+1. **Firestore**: create the database (Standard edition, Native mode,
+   database id `(default)`) in location **`africa-south1` (Johannesburg)**,
+   the closest to Lusaka. It cannot be changed later. Cloud Functions are
+   already set to the same region (`functions/src/index.ts`,
+   `VITE_FUNCTIONS_REGION`). Start in production mode: the deploy replaces
+   the rules with `firestore.rules`.
 2. **Authentication**: enable the Google provider. Under Settings, Authorized
    domains, add the app's domain if you use a custom one.
 3. **Upgrade to the Blaze plan** (needed for Cloud Functions) and, in Google
@@ -64,14 +66,18 @@ Service account roles: Firebase Admin, Cloud Functions Admin, Service Account
 User, Artifact Registry Administrator, Cloud Build Editor (needed to deploy
 functions).
 
-Repository **variable** `CHURCH_TZ`: the church's time zone in IANA form (for
-example `Europe/London`). Live releases are blocked from Friday 18:00 to
-Saturday 21:00 in this zone; without it Live releases are refused.
+Live releases are blocked from Friday 18:00 to Saturday 21:00, Lusaka time
+(`Africa/Lusaka`, taken from Version 55). To use another zone, set the
+repository variable `CHURCH_TZ`.
 
 **Environments**: create `test` and `live`; give `live` required reviewers so
 a release to Live needs a second person's approval.
 
-**Branch protection** on `main`: require the CI checks to pass.
+**Branch protection** on `v2`: require the CI checks to pass.
+
+**Branches.** Until cut-over, 2.0 lives on the `v2` branch. `main` keeps
+serving Version 55 on GitHub Pages and must not be changed. At cut-over
+(Phase 5), `v2` becomes the default branch and Pages is redirected.
 
 ## 5. The first Admin
 
@@ -92,8 +98,8 @@ GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json GCLOUD_PROJECT=hmmi-activity-bo
 ## Releasing and rolling back
 
 - Every pull request gets a 7-day preview link (Test project).
-- Merging to `main` deploys to Test.
-- Live: Actions, Deploy, Run workflow (from `main`).
+- Pushing or merging to `v2` deploys to Test.
+- Live: Actions, Deploy, Run workflow (from `v2`).
 - Roll back the web app: in the Firebase console, Hosting, Release history,
   choose the previous release and Rollback. From a terminal, one command
   re-releases an earlier version (its id is in the release history):

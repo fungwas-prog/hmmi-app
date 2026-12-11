@@ -83,7 +83,7 @@ function contribution(uid: string, receiptNo: string, extra: Record<string, unkn
     receiptNo,
     personId: 'p-ann',
     amount: 5000,
-    currency: 'USD',
+    currency: 'ZMW',
     fund: 'Tithe',
     method: 'cash',
     status: 'pending',

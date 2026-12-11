@@ -8,9 +8,9 @@ import { AccessError, applyAccessChange, parseAccessRequest, planAccessChange } 
 
 initializeApp();
 
-// The region must match the Firestore location chosen when the projects are created,
-// and FUNCTIONS_REGION in the app's .env files.
-setGlobalOptions({ region: 'us-central1', maxInstances: 5 });
+// Johannesburg, the closest region to Lusaka. Keep in step with the Firestore location
+// (africa-south1) and VITE_FUNCTIONS_REGION in the app's .env files.
+setGlobalOptions({ region: 'africa-south1', maxInstances: 5 });
 
 /** Links a Google account to a person and sets their roles. Elders and Admins only. */
 export const setAccess = onCall({ enforceAppCheck: false }, async (req) => {

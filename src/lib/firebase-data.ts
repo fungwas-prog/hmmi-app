@@ -12,7 +12,7 @@ export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
 });
 
-export const functions = getFunctions(app, import.meta.env.VITE_FUNCTIONS_REGION || 'us-central1');
+export const functions = getFunctions(app, import.meta.env.VITE_FUNCTIONS_REGION || 'africa-south1');
 
 if (usingEmulators) {
   connectFirestoreEmulator(db, emulatorHost, 8080);

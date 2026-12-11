@@ -1,22 +1,23 @@
-/*
- * Named styles. The HMMI colours from Version 55 should replace the
- * placeholder values below when its stylesheet is ported (Phase 1).
- */
+/* Named styles, carried over from Version 55's palette. */
 :root {
-  --c-brand: #1f3a5f;
+  --c-brand: #1a56a8; /* V55 --navy */
+  --c-brand-dark: #0f3d7a; /* V55 --navy-d */
   --c-brand-ink: #ffffff;
-  --c-accent: #c8962e;
-  --c-bg: #ffffff;
-  --c-surface: #f4f6f9;
-  --c-text: #1b1f24;
-  --c-muted: #535c68;
-  --c-border: #d5dae1;
-  --c-ok: #1e7b34;
-  --c-wait: #b26a00;
-  --c-bad: #b3261e;
-  --c-focus: #2563eb;
+  --c-band: #d2e3fc; /* V55 --band */
+  --c-accent: #e8f0fe; /* V55 --band2 */
+  --c-bg: #f5f7fb; /* V55 --bg */
+  --c-surface: #ffffff; /* V55 --card */
+  --c-text: #1f2937; /* V55 --ink */
+  --c-muted: #5f6672; /* V55 --mute, darkened slightly for contrast on --bg */
+  --c-border: #e5e7eb; /* V55 --line */
+  --c-ok: #1e8e3e; /* V55 --green */
+  --c-ok-bg: #e6f4ea; /* V55 --green-bg */
+  --c-wait: #e37400; /* V55 --orange */
+  --c-bad: #d93025; /* V55 --red */
+  --c-focus: #0f3d7a;
 
-  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+  --font: Roboto, 'Segoe UI', Arial, sans-serif;
+  --font-hymn: Georgia, 'Times New Roman', serif;
   --text: 1rem; /* 16 px base */
   --text-sm: 0.9375rem; /* 15 px: the smallest text in the app */
   --text-lg: 1.25rem;
@@ -37,7 +38,12 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --c-brand: #9cc0ea;
+    --c-brand-dark: #c7dcf5;
     --c-brand-ink: #0d1b2a;
+    --c-band: #1d3557;
+    --c-accent: #172a44;
+    --c-ok-bg: #16301f;
+    --c-focus: #c7dcf5;
     --c-bg: #111418;
     --c-surface: #1b2027;
     --c-text: #eef1f5;

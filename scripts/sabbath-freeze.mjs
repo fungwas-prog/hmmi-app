@@ -3,7 +3,7 @@
  * Sabbath freeze: no releases to Live from Friday 18:00 until Saturday 21:00,
  * church local time. Exits 1 during the freeze so the deploy job stops.
  *
- *   CHURCH_TZ=Europe/London node scripts/sabbath-freeze.mjs
+ *   CHURCH_TZ=Africa/Lusaka node scripts/sabbath-freeze.mjs
  *
  * CHURCH_TZ must be set (a GitHub repository variable): with no time zone the
  * check cannot know when the Sabbath is, so it refuses.
@@ -36,7 +36,7 @@ export function inSabbathFreeze(date, tz) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const tz = process.env.CHURCH_TZ;
   if (!tz) {
-    console.error('CHURCH_TZ is not set. Set it as a repository variable, for example Europe/London.');
+    console.error('CHURCH_TZ is not set. Set it as a repository variable, for example Africa/Lusaka.');
     process.exit(1);
   }
   if (process.env.OVERRIDE_SABBATH_FREEZE === 'true') {

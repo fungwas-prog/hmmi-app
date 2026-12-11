@@ -9,6 +9,9 @@ Functions, the Android project and CI are in place. The screens themselves
 arrive from Phase 1 (Check-In) onwards. See the
 [Upgrade Blueprint](https://claude.ai/artifact/HrnTTdvbKf6NeGwiqoniwt).
 
+This is the `v2` branch. `main` still holds Version 55, which GitHub Pages
+serves to the church; nothing here changes it until cut-over.
+
 ## Layout
 
 | Path                 | What it is                                                                  |

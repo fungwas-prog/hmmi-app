@@ -44,7 +44,7 @@ export async function makeAdmin(email: string, personId: string) {
 export async function grant(adminEmail: string, email: string, personId: string, roles: Role[]) {
   const { app, auth } = await signedIn(adminEmail);
   await auth.currentUser!.getIdToken(true);
-  const fns = getFunctions(app, 'us-central1');
+  const fns = getFunctions(app, 'africa-south1');
   connectFunctionsEmulator(fns, '127.0.0.1', 5001);
   await httpsCallable(fns, 'setAccess')({ email, personId, familyId: null, roles });
   await deleteApp(app);

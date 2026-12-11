@@ -26,7 +26,7 @@ async function phone(name: string) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   const db = getFirestore(app);
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
-  const fns = getFunctions(app, 'us-central1');
+  const fns = getFunctions(app, 'africa-south1');
   connectFunctionsEmulator(fns, '127.0.0.1', 5001);
   // The Auth emulator accepts an unsigned Google token.
   const fake = JSON.stringify({ sub: `google-${name}`, email: `${name}@example.com`, email_verified: true });
