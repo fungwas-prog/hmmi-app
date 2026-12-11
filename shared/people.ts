@@ -1,11 +1,12 @@
 /** People and families. Keep in step with match /people and /families in firestore.rules. */
 
-export const FAMILY_ROLES = ['head', 'spouse', 'child', 'relative', 'other'] as const;
+export const FAMILY_ROLES = ['head', 'spouse', 'child', 'dependant', 'relative', 'other'] as const;
 export type FamilyRole = (typeof FAMILY_ROLES)[number];
 export const FAMILY_ROLE_LABEL: Record<FamilyRole, string> = {
   head: 'Head of family',
   spouse: 'Spouse',
   child: 'Child',
+  dependant: 'Dependant',
   relative: 'Relative',
   other: 'Other',
 };

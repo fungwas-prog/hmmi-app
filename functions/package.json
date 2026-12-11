@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "exceljs": "^4.4.0",
     "typescript": "~6.0.3"
   }
 }

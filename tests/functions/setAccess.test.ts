@@ -31,7 +31,7 @@ async function phone(name: string) {
   // The Auth emulator accepts an unsigned Google token.
   const fake = JSON.stringify({ sub: `google-${name}`, email: `${name}@example.com`, email_verified: true });
   await signInWithCredential(auth, GoogleAuthProvider.credential(fake));
-  return { auth, db, setAccess: httpsCallable(fns, 'setAccess') };
+  return { auth, db, setAccess: httpsCallable(fns, 'setAccess'), claimAccess: httpsCallable(fns, 'claimAccess') };
 }
 
 async function claimsOf(auth: Auth) {
@@ -132,6 +132,29 @@ describe('sign-in with roles', () => {
     expect(
       await errorCode(ann.setAccess({ email: 'joe@example.com', personId: 'p-joe', familyId: null, roles: ['usher'] })),
     ).toBe('functions/permission-denied');
+  });
+
+  it('links a migrated member on first sign-in by their verified email, with their roster roles', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'people/MEM0042'), {
+        name: 'Joseph Mwale',
+        kind: 'member',
+        familyId: null,
+        phone: null,
+      });
+      await setDoc(doc(ctx.firestore(), 'pendingAccess/joseph@example.com'), {
+        personId: 'MEM0042',
+        familyId: null,
+        roles: ['member', 'usher'],
+        source: 'v55',
+      });
+    });
+    const joseph = await phone('joseph');
+    const claim = joseph.claimAccess;
+    expect((await claim({})).data).toEqual({ claimed: true, roles: ['member', 'usher'] });
+    expect(await claimsOf(joseph.auth)).toEqual({ roles: ['member', 'usher'], personId: 'MEM0042', familyId: null });
+    // Once only.
+    expect((await claim({})).data).toEqual({ claimed: false });
   });
 
   it('removes all access with an empty role list and frees the person for another account', async () => {

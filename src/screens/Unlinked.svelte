@@ -1,8 +1,22 @@
 <script lang="ts">
   import type { User } from 'firebase/auth';
   import { signOutAndWipe } from '../lib/auth';
+  import { getFns } from '../lib/firebase';
 
   let { user }: { user: User } = $props();
+
+  // Members the church Sheet already knows by this email are linked at once (Phase 3 migration).
+  let checking = $state(true);
+  void (async () => {
+    try {
+      const [{ httpsCallable }, fns] = await Promise.all([import('firebase/functions'), getFns()]);
+      const r = await httpsCallable<unknown, { claimed: boolean }>(fns, 'claimAccess')({});
+      // When claimed, the account record changes and the app refreshes its roles by itself.
+      if (!r.data.claimed) checking = false;
+    } catch {
+      checking = false;
+    }
+  })();
 </script>
 
 <main class="unlinked">
@@ -10,7 +24,11 @@
   <p>
     You are signed in as <strong>{user.email}</strong>, but this account is not linked to a church record yet.
   </p>
-  <p>Ask an Elder or the app administrator to link it. This page updates by itself when they do.</p>
+  {#if checking}
+    <p aria-busy="true">Looking for your record in the church register…</p>
+  {:else}
+    <p>Ask an Elder or the app administrator to link it. This page updates by itself when they do.</p>
+  {/if}
   <button class="btn" onclick={() => signOutAndWipe()}>Use a different account</button>
 </main>
 

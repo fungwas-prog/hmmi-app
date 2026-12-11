@@ -42,3 +42,34 @@ export const setAccess = onCall({ enforceAppCheck: false }, async (req) => {
   }
   return { uid: target.uid, roles: plan.request.roles };
 });
+
+/**
+ * First sign-in after the migration: if the Sheet listed this verified Google
+ * email on a member's record, link the account to that person with their
+ * roster roles (pendingAccess/{email}, written by migrate-sheet).
+ */
+export const claimAccess = onCall(async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Please sign in.');
+  const email = String(req.auth.token.email ?? '').toLowerCase();
+  if (!email || req.auth.token.email_verified !== true) return { claimed: false };
+  // Already linked (perhaps changed since by an Elder): leave it alone.
+  if (claimsFrom(req.auth.token as Record<string, unknown>)) return { claimed: false };
+  const db = getFirestore();
+  const pending = await db.doc(`pendingAccess/${email}`).get();
+  if (!pending.exists || pending.get('appliedTo')) return { claimed: false };
+  const parsed = parseAccessRequest({
+    email,
+    personId: pending.get('personId'),
+    familyId: pending.get('familyId') ?? null,
+    roles: pending.get('roles') ?? ['member'],
+  });
+  if (!parsed.ok || parsed.request.roles.length === 0) return { claimed: false };
+  try {
+    await applyAccessChange(db, getAuth(), req.auth.uid, parsed.request, 'migration');
+  } catch (e) {
+    if (e instanceof AccessError) return { claimed: false, reason: e.message };
+    throw e;
+  }
+  await pending.ref.update({ appliedTo: req.auth.uid, appliedAt: new Date() });
+  return { claimed: true, roles: parsed.request.roles };
+});

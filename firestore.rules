@@ -62,6 +62,13 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Roles waiting for a person's first sign-in, by email (written by the
+    // migration; applied by the onAccountCreated function).
+    match /pendingAccess/{email} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // One Google account per person: setAccess claims personLinks/{personId}.
     match /personLinks/{personId} {
       allow read: if isElder();
@@ -83,7 +90,7 @@ service cloud.firestore {
         && data().kind in ['member', 'visitor']
         && optStr('familyId', 64) && optStr('photoUrl', 500) && optStr('phone', 32) && optStr('mergedInto', 64)
         && (!('gender' in data()) || data().gender in ['Male', 'Female', null])
-        && (!('familyRole' in data()) || data().familyRole in ['head', 'spouse', 'child', 'relative', 'other', null])
+        && (!('familyRole' in data()) || data().familyRole in ['head', 'spouse', 'child', 'dependant', 'relative', 'other', null])
         && (!('status' in data()) || data().status in ['active', 'inactive', 'transferred', 'deceased']);
     }
 
@@ -116,7 +123,7 @@ service cloud.firestore {
       // Treasury does not.
       match /private/profile {
         function profileFields() {
-          return ['email', 'address', 'birthDate', 'middleName', 'occupation', 'comingFrom', 'homeChurch',
+          return ['email', 'address', 'birthDate', 'joined', 'middleName', 'occupation', 'comingFrom', 'homeChurch',
                   'staying', 'baptized', 'wantsBaptism', 'updatedAt', 'updatedBy', 'opId', 'device', 'tapAt'];
         }
         function validProfile() {
@@ -124,6 +131,7 @@ service cloud.firestore {
             && optStr('email', 200) && optStr('address', 300) && optStr('middleName', 80)
             && optStr('occupation', 120) && optStr('comingFrom', 200) && optStr('homeChurch', 200)
             && (!('birthDate' in data()) || data().birthDate == null || isDate(data().birthDate))
+            && (!('joined' in data()) || data().joined == null || isDate(data().joined))
             && (!('staying' in data()) || data().staying in ['visiting', 'staying', 'unsure', null])
             && (!('baptized' in data()) || data().baptized in ['yes', 'no', 'unsure', null])
             && (!('wantsBaptism' in data()) || data().wantsBaptism is bool || data().wantsBaptism == null)

@@ -305,6 +305,42 @@ describe('people', () => {
     );
   });
 
+  it('lets ushers edit records copied from Version 55', async () => {
+    const t = Timestamp.now();
+    await seed('people/MEM0099', {
+      name: 'Grace Phiri',
+      kind: 'member',
+      status: 'active',
+      familyId: 'FAM01',
+      familyRole: 'dependant',
+      phone: null,
+      gender: 'Female',
+      createdBy: 'migration',
+      createdAt: t,
+      updatedBy: 'migration',
+      updatedAt: t,
+      opId: 'v55:MEM0099',
+      device: 'v55-migration',
+      tapAt: t,
+    });
+    await seed('people/MEM0099/private/profile', {
+      email: null,
+      address: null,
+      birthDate: '1990-04-01',
+      joined: '2019-02-03',
+      middleName: null,
+      occupation: null,
+      updatedBy: 'migration',
+      updatedAt: t,
+      opId: 'v55:MEM0099:profile',
+      device: 'v55-migration',
+      tapAt: t,
+    });
+    const edit = { updatedBy: 'u-usher', updatedAt: serverTimestamp(), ...meta() };
+    await assertSucceeds(updateDoc(doc(usher(), 'people/MEM0099'), { phone: '0977000222', ...edit }));
+    await assertSucceeds(updateDoc(doc(usher(), 'people/MEM0099/private/profile'), { address: 'Area 6', ...edit }));
+  });
+
   it('accepts a small JPEG portrait from an usher and refuses anything else', async () => {
     const photo = (dataUrl: string) => ({ dataUrl, updatedBy: 'u-usher', updatedAt: serverTimestamp(), ...meta() });
     const jpeg = 'data:image/jpeg;base64,' + 'A'.repeat(40_000);
