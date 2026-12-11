@@ -26,11 +26,13 @@ export async function signInWithGoogle(): Promise<void> {
  */
 export async function signOutAndWipe(notice?: string): Promise<void> {
   if (notice) sessionStorage.setItem('hmmi:notice', notice);
-  if (Capacitor.isNativePlatform()) await FirebaseAuthentication.signOut().catch(() => {});
-  await signOut(auth);
+  // Delete the data first and sign out after, so the sign-in screen only
+  // appears once nothing of this person's is left on the phone.
   const [{ clearIndexedDbPersistence, terminate }, db] = await Promise.all([import('firebase/firestore'), getDb()]);
   await terminate(db);
   await clearIndexedDbPersistence(db).catch(() => {});
+  if (Capacitor.isNativePlatform()) await FirebaseAuthentication.signOut().catch(() => {});
+  await signOut(auth);
   const keepNotice = sessionStorage.getItem('hmmi:notice');
   localStorage.clear();
   sessionStorage.clear();
