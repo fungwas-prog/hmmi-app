@@ -45,11 +45,16 @@ builds are signed with a fixed key in the repository (`android/debug.keystore`),
 whose fingerprints the Test project knows. A test APK from CI signs in with
 Google against the Test project.
 
-Still needed for the release (Play) build: the SHA-1 of `hmmi-release.jks`
-(`keytool -list -v -keystore hmmi-release.jks`), added to the Android app in
-the **Live** project, and later Google Play's app signing key from the Play
-Console. Then download the Live `google-services.json` again into
-`android/app/src/release/`.
+Release builds: done. The SHA-1 and SHA-256 of `hmmi-release.jks` (alias `hmmi`,
+SHA-1 `F7:82:7D:58:…:B2:CD`, SHA-256 `7E:C0:5D:…:24:57`) are registered with the
+Android app in the Live project, and `android/app/src/release/google-services.json`
+holds the Android sign-in client. The current Play bundle is version code 1, signed
+with the same key, so 2.0 (version codes from 2,000,000) installs over it.
+
+Still needed when the app goes on Google Play: with Play App Signing, Google signs
+the installed app with its own key. Add that key's SHA-1 (Play Console > Test and
+release > App integrity) to the Live project's Android app, then download
+`google-services.json` again into `android/app/src/release/`.
 
 ## 4. GitHub
 

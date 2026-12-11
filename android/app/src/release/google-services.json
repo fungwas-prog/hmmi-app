@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "461134134909-kuubrtf340oninmvcjdd7ubtkg9gomn3.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "io.github.fungwasprog.hmmi",
+            "certificate_hash": "f7827d58322496fb71b440a82accbd0e5e57b2cd"
+          }
+        },
+        {
           "client_id": "461134134909-f5vcogn3drnce9p9c6q8m62mc99ll0r4.apps.googleusercontent.com",
           "client_type": 3
         }
