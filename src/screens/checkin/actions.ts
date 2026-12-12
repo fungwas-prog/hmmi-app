@@ -172,7 +172,7 @@ export async function addPerson(
   for (const a of asks) {
     await sync.submit({
       path: `careRequests/${crypto.randomUUID()}`,
-      data: { personId: id, kind: a.kind, body: a.body.slice(0, 2000), private: a.private },
+      data: { personId: id, name: name.slice(0, 120), kind: a.kind, body: a.body.slice(0, 2000), private: a.private },
       byFields: ['by'],
       stamp: ['createdAt'],
       label: `Pass on ${a.kind} request from ${name}`,

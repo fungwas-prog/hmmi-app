@@ -529,6 +529,28 @@ describe('care', () => {
     await assertFails(getDoc(doc(care(), 'careRequests/r6')));
     await assertSucceeds(getDoc(doc(elder(), 'careRequests/r6')));
   });
+
+  it('sends help to the Deacons; the team takes a request, marks it done, or reopens it', async () => {
+    const deacon = db('u-deacon', { roles: ['member', 'deacon'], personId: 'p-deacon' });
+    await seed('careRequests/h1', { ...request('u-ann', 'p-ann', { kind: 'help' }), createdAt: Timestamp.now() });
+    await seed('careRequests/p1', { ...request('u-ann', 'p-ann', { kind: 'prayer' }), createdAt: Timestamp.now() });
+    await assertSucceeds(getDoc(doc(deacon, 'careRequests/h1')));
+    await assertFails(getDoc(doc(deacon, 'careRequests/p1')));
+    const step = (extra: Record<string, unknown>) => ({ updatedAt: serverTimestamp(), ...meta(), ...extra });
+    await assertFails(updateDoc(doc(deacon, 'careRequests/p1'), step({ status: 'inprogress', takenBy: 'u-deacon' })));
+    await assertFails(updateDoc(doc(deacon, 'careRequests/h1'), step({ status: 'inprogress', takenBy: 'u-care' })));
+    await assertSucceeds(
+      updateDoc(doc(deacon, 'careRequests/h1'), step({ status: 'inprogress', takenBy: 'u-deacon', takenName: 'Dan' })),
+    );
+    await assertFails(updateDoc(doc(deacon, 'careRequests/h1'), step({ status: 'done', body: 'changed' })));
+    await assertSucceeds(updateDoc(doc(deacon, 'careRequests/h1'), step({ status: 'done', doneNote: 'Took food' })));
+    await assertSucceeds(updateDoc(doc(elder(), 'careRequests/h1'), step({ status: 'open' })));
+    await assertFails(updateDoc(doc(member(), 'careRequests/h1'), step({ status: 'done' })));
+    // Only prayer can be confidential.
+    await assertFails(
+      setDoc(doc(member(), 'careRequests/h2'), request('u-ann', 'p-ann', { kind: 'help', private: true })),
+    );
+  });
 });
 
 describe('finance', () => {

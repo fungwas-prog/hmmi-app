@@ -133,6 +133,15 @@
           name={user.displayName ?? user.email ?? ''}
         />
       {/await}
+    {:else if current === 'care'}
+      {#await import('./care/CareScreen.svelte') then { default: CareScreen }}
+        <CareScreen
+          uid={user.uid}
+          roles={access.roles}
+          personId={access.personId}
+          name={user.displayName ?? user.email ?? ''}
+        />
+      {/await}
     {:else if current === 'admin'}
       {#await import('./admin/AdminScreen.svelte') then { default: AdminScreen }}
         <AdminScreen uid={user.uid} admin={access.roles.includes('admin')} />

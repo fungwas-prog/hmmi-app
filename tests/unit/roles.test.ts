@@ -75,7 +75,7 @@ describe('tabsFor', () => {
     expect(tabsFor(['member', 'usher'])).toEqual(['home', 'checkin', 'register', 'people', 'hymns', 'more']);
   });
 
-  it('shows a member the content tabs only', () => {
-    expect(tabsFor(['member'])).toEqual(['home', 'hymns', 'bible', 'more']);
+  it('shows a member the content tabs and Care', () => {
+    expect(tabsFor(['member'])).toEqual(['home', 'hymns', 'bible', 'care', 'more']);
   });
 });

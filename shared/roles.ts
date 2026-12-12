@@ -41,7 +41,7 @@ export function claimsFrom(token: Record<string, unknown>): AccessClaims | null 
  * Capability checks. Keep these in step with the functions of the same name in firestore.rules.
  * Elder sees everything except finance; Admin sees everything.
  */
-const has = (roles: readonly Role[], r: Role) => roles.includes(r);
+export const has = (roles: readonly Role[], r: Role) => roles.includes(r);
 export const isAdmin = (roles: readonly Role[]) => has(roles, 'admin');
 export const isElder = (roles: readonly Role[]) => has(roles, 'elder') || isAdmin(roles);
 /** Ushers and deacons check people in (as in Version 55). */
@@ -81,6 +81,8 @@ export function screensFor(roles: readonly Role[]): Tab[] {
   if (isTreasurer(roles)) wanted.push('finance', 'expenses');
   if (isCare(roles)) wanted.push('care');
   wanted.push('hymns', 'bible');
+  // Everyone can ask for prayer, help or a visit (Care), as in Version 55.
+  wanted.push('care');
   if (isLeader(roles)) wanted.push('expenses');
   if (isElder(roles)) wanted.push('admin');
   return [...new Set(wanted)];

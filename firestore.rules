@@ -267,21 +267,35 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Prayer, help and visit requests, for the care team. A member sends their
-    // own; an usher can pass one on for someone at the door. Confidential
-    // ones are for Elders only.
+    // Prayer, help and visit requests (Version 55's Care): prayer goes to the Elders,
+    // help to the Deacons, visits to the care (visitation) team. A member sends their
+    // own; an usher can pass one on for someone at the door. Confidential ones are
+    // for Elders only. The team takes a request ("I'll handle it"), then marks it done
+    // with a short note, or reopens it. The name travels with the request, because the
+    // visitation team does not read the member list.
     match /careRequests/{requestId} {
       allow read: if isElder()
-        || (isCare() && resource.data.private == false)
+        || (isMember() && resource.data.private == false && (isCare() || (has('deacon') && resource.data.kind == 'help')))
         || (isMember() && resource.data.by == uid());
       allow create: if isMember()
-        && data().keys().hasOnly(['personId', 'kind', 'body', 'private', 'by', 'createdAt', 'opId', 'device', 'tapAt'])
+        && data().keys().hasOnly(['personId', 'name', 'kind', 'body', 'private', 'by', 'createdAt', 'opId', 'device', 'tapAt'])
         && (data().personId == myPerson() || isUsher())
-        && str(data().personId, 64)
+        && str(data().personId, 64) && optStr('name', 120)
         && data().kind in ['prayer', 'help', 'visit']
         && str(data().body, 2000) && data().private is bool
+        && (data().private == false || data().kind == 'prayer')
         && byMe('by') && stampedNow('createdAt') && opMeta();
-      allow update, delete: if false;
+      allow update: if handlesCare()
+        && changed().hasOnly(['status', 'takenBy', 'takenName', 'doneNote', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && data().status in ['open', 'inprogress', 'done']
+        && (data().status != 'inprogress' || byMe('takenBy'))
+        && optStr('takenName', 120) && optStr('doneNote', 500)
+        && stampedNow('updatedAt') && opMeta();
+      allow delete: if false;
+    }
+    function handlesCare() {
+      return isElder() || (isMember() && resource.data.private == false
+        && (isCare() || (has('deacon') && resource.data.kind == 'help')));
     }
 
     // ---- Finance ------------------------------------------------------------
