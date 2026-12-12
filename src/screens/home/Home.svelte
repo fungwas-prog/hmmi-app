@@ -1,12 +1,16 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { collection, doc, getDoc, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
+  import { collection, deleteDoc, doc, getDoc, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
-  import { churchDate } from '../../../shared/attendance';
+  import { syncFor } from '../../lib/sync/index.svelte';
+  import { churchDate, DEFAULT_MEETINGS, type Meeting } from '../../../shared/attendance';
+  import HomeEditor, { type Kind, type Values } from './HomeEditor.svelte';
   import { current, fastingLine, latestNotes, sabbathLine, upcoming } from '../../../shared/home';
   import { isLeader, type Role, type Tab } from '../../../shared/roles';
 
   let {
+    uid,
+    elder = false,
     personId,
     roles,
     roleLabels,
@@ -14,6 +18,9 @@
     shortcuts,
     ongo,
   }: {
+    uid: string;
+    /** Elders write service notes, announcements and programmes. */
+    elder?: boolean;
     personId: string;
     roles: Role[];
     roleLabels: string;
@@ -31,6 +38,7 @@
     readings: string | null;
     prayerPoints: string | null;
     notes: string | null;
+    leadersOnly: boolean;
   }
   interface Event {
     id: string;
@@ -52,6 +60,7 @@
     eventDate: string | null;
     eventTime: string | null;
     venue: string | null;
+    contact: string | null;
   }
   interface Duty {
     id: string;
@@ -65,7 +74,26 @@
   let events = $state<Event[]>([]);
   let announcements = $state<Announcement[]>([]);
   let duties = $state<Duty[]>([]);
+  let meetings = $state<Meeting[]>(DEFAULT_MEETINGS);
+  let deptNames = $state<string[]>([]);
+  let editing = $state<{ kind: Kind; id: string | null; initial: Values } | null>(null);
+  let toast = $state('');
   const stops: Unsubscribe[] = [];
+
+  function edit(kind: Kind, id: string | null = null, item: object = {}) {
+    editing = { kind, id, initial: { ...(item as Values) } };
+  }
+  async function save(path: string, data: Values) {
+    const sync = await syncFor(uid);
+    await sync.submit({ path, data, byFields: ['updatedBy'], stamp: ['updatedAt'], label: `Home: ${path}` });
+    toast = 'Saved';
+    setTimeout(() => (toast = ''), 2500);
+  }
+  async function remove(path: string) {
+    await deleteDoc(doc(await getDb(), path));
+    toast = 'Removed';
+    setTimeout(() => (toast = ''), 2500);
+  }
 
   const first = $derived((name || fallbackName).split(/[\s@]/)[0] || 'friend');
   const greeting = $derived.by(() => {
@@ -131,6 +159,7 @@
             readings: s(d.get('readings')),
             prayerPoints: s(d.get('prayerPoints')),
             notes: s(d.get('notes')),
+            leadersOnly: d.get('leadersOnly') === true,
           }))),
         () => {},
       ),
@@ -162,6 +191,7 @@
             eventDate: s(d.get('eventDate')),
             eventTime: s(d.get('eventTime')),
             venue: s(d.get('venue')),
+            contact: s(d.get('contact')),
           }))),
         () => {},
       ),
@@ -169,7 +199,16 @@
         collection(db, 'departments'),
         (snap) => {
           depts = Object.fromEntries(snap.docs.map((d) => [d.id, String(d.get('name') ?? d.id)]));
+          deptNames = Object.values(depts).sort();
           showDuties();
+        },
+        () => {},
+      ),
+      onSnapshot(
+        doc(db, 'config', 'meetings'),
+        (snap) => {
+          const list = (snap.get('meetings') as Meeting[] | undefined)?.filter((m) => !m.hidden);
+          if (list?.length) meetings = list;
         },
         () => {},
       ),
@@ -207,10 +246,23 @@
     </nav>
   {/if}
 
+  {#if elder}
+    <div class="elder" role="group" aria-label="For Elders">
+      <button class="btn" onclick={() => edit('notes')}>+ Service notes</button>
+      {#if !nowAnnouncements.length}<button class="btn" onclick={() => edit('announcement')}>
+          + Announcement
+        </button>{/if}
+    </div>
+  {/if}
+
   <div class="cols">
     {#each shownNotes as n (n.id)}
       <section class="panel" aria-label="Service notes">
-        <h3>{n.service} · {short(n.date)}</h3>
+        <h3>
+          {n.service} · {short(n.date)}
+          {#if n.leadersOnly}<span class="tag">Leaders only</span>{/if}
+          {#if elder}<button class="btn small" onclick={() => edit('notes', n.id, n)}>Edit</button>{/if}
+        </h3>
         {#if n.sermonTitle}<p class="sermon">“{n.sermonTitle}”</p>{/if}
         {#if n.preacher}<p><b>Preacher:</b> {n.preacher}</p>{/if}
         {#if n.readings}<p><b>Readings:</b> {n.readings}</p>{/if}
@@ -231,10 +283,14 @@
 
     {#if nowAnnouncements.length}
       <section class="panel" aria-labelledby="ann">
-        <h3 id="ann">Announcements</h3>
+        <h3 id="ann">
+          Announcements
+          {#if elder}<button class="btn small" onclick={() => edit('announcement')}>+ Add</button>{/if}
+        </h3>
         {#each nowAnnouncements as a (a.id)}
           <article class="item">
             <b>{a.title}</b>
+            {#if elder}<button class="btn small" onclick={() => edit('announcement', a.id, a)}>Edit</button>{/if}
             {#if a.body}<p>{a.body}</p>{/if}
             <p class="muted">
               {[a.department, a.eventDate && short(a.eventDate), a.eventTime, a.venue].filter(Boolean).join(' · ')}
@@ -245,7 +301,10 @@
     {/if}
 
     <section class="panel" aria-labelledby="up">
-      <h3 id="up">Upcoming programmes</h3>
+      <h3 id="up">
+        Upcoming programmes
+        {#if elder}<button class="btn small" onclick={() => edit('event')}>+ Add</button>{/if}
+      </h3>
       {#if nextEvents.length}
         {#each nextEvents as e (e.id)}
           <article class="item event">
@@ -257,6 +316,7 @@
             </div>
             <div>
               <b>{e.title}</b>
+              {#if elder}<button class="btn small" onclick={() => edit('event', e.id, e)}>Edit</button>{/if}
               <p class="muted">
                 {short(e.date)}{e.startTime ? ` · ${e.startTime}` : ''}{e.endDate && e.endDate !== e.date
                   ? ` to ${short(e.endDate)}`
@@ -283,6 +343,21 @@
     </section>
   </div>
 </div>
+
+{#if editing}
+  <HomeEditor
+    kind={editing.kind}
+    id={editing.id}
+    initial={editing.initial}
+    {today}
+    {meetings}
+    departments={deptNames}
+    onsave={save}
+    onremove={remove}
+    onclose={() => (editing = null)}
+  />
+{/if}
+{#if toast}<div class="toast" role="status">{toast}</div>{/if}
 
 <style>
   .home {
@@ -375,5 +450,42 @@
   .muted {
     color: var(--c-muted);
     font-size: var(--text-sm);
+  }
+  .panel h3 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .small {
+    min-height: 36px;
+    padding: 0 0.75rem;
+    font-size: var(--text-sm);
+  }
+  .item .small {
+    margin-left: 0.5rem;
+  }
+  .tag {
+    font-size: var(--text-sm);
+    font-weight: 400;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    background: var(--c-accent);
+  }
+  .elder {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .toast {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    z-index: 40;
+    padding: 0.6rem 1rem;
+    border-radius: var(--radius);
+    background: var(--c-text);
+    color: var(--c-bg);
   }
 </style>

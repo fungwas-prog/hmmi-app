@@ -75,3 +75,58 @@ test('members do not see leaders-only notes', async ({ page }) => {
   await expect(page.getByText('Give us grace')).toBeVisible();
   await expect(page.getByText('Budget for next year')).toHaveCount(0);
 });
+
+test('an Elder writes service notes, an announcement and a programme; members see them', async ({
+  page,
+  browser,
+}, info) => {
+  await signIn(page, 'pat@example.com');
+  await page.getByRole('button', { name: '+ Service notes' }).click();
+  let dlg = page.getByRole('dialog', { name: 'New service notes' });
+  await dlg.getByLabel('Sermon title').fill('Walking in the light');
+  await dlg.getByLabel('Preacher(s)').fill('Elder Banda');
+  await dlg.getByLabel('Readings').fill('1 John 1:7');
+  await dlg.getByLabel('Prayer points (one per line)').fill('For the sick\nFor the youth');
+  await dlg.getByLabel('Readings').press('Enter');
+  await expect(page.getByText('“Walking in the light”')).toBeVisible();
+  await expect(page.getByText('For the youth')).toBeVisible();
+
+  // Editing keeps the same service and day.
+  await page
+    .getByRole('region', { name: 'Service notes' })
+    .filter({ hasText: 'Walking in the light' })
+    .getByRole('button', { name: 'Edit' })
+    .click();
+  dlg = page.getByRole('dialog', { name: 'Edit service notes' });
+  await expect(dlg.getByLabel('Date')).toBeDisabled();
+  await dlg.getByLabel('Preacher(s)').fill('Elder Banda; Sis Phiri');
+  await dlg.getByLabel('Preacher(s)').press('Enter');
+  await expect(page.getByText('Elder Banda; Sis Phiri')).toBeVisible();
+
+  await page
+    .getByRole('heading', { name: /Upcoming programmes/ })
+    .getByRole('button', { name: '+ Add' })
+    .click();
+  dlg = page.getByRole('dialog', { name: 'New upcoming programme' });
+  await dlg.getByLabel('Title').fill('Youth Camp');
+  await dlg.getByLabel('Starts').fill(addDays(today, 10));
+  await dlg.getByLabel('Place').fill('Mukuba');
+  await dlg.getByLabel('Place').press('Enter');
+  await expect(page.getByText('Youth Camp')).toBeVisible();
+
+  // A member sees what the Elder wrote, without the Elder's buttons.
+  const mo = await (await browser.newContext({ baseURL: info.project.use.baseURL })).newPage();
+  await signIn(mo, 'mo@example.com');
+  await expect(mo.getByText('“Walking in the light”')).toBeVisible();
+  await expect(mo.getByText('Youth Camp')).toBeVisible();
+  await expect(mo.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+  await expect(mo.getByRole('button', { name: '+ Service notes' })).toHaveCount(0);
+
+  // The Elder removes the programme.
+  await page.getByText('Youth Camp').locator('..').getByRole('button', { name: 'Edit' }).click();
+  dlg = page.getByRole('dialog', { name: 'Edit upcoming programme' });
+  await dlg.getByRole('button', { name: 'Remove' }).click();
+  await dlg.getByRole('button', { name: 'Sure? Remove' }).click();
+  await expect(page.getByText('Youth Camp')).toHaveCount(0);
+  await expect(mo.getByText('Youth Camp')).toHaveCount(0);
+});

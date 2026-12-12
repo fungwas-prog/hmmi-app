@@ -81,6 +81,8 @@
     {#if current === 'home'}
       {#await import('./home/Home.svelte') then { default: Home }}
         <Home
+          uid={user.uid}
+          elder={isElder(access.roles)}
           personId={access.personId}
           roles={access.roles}
           roleLabels={access.roles.map((r) => ROLE_LABELS[r]).join(', ')}
