@@ -1,0 +1,99 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import Modal from '../../lib/Modal.svelte';
+  import { METHODS, incomeFunds, kwacha, parseAmount } from '../../../shared/finance';
+  import type { FinanceData } from '../../lib/data/finance.svelte';
+  import { recall, remember, serviceFor } from './remember';
+
+  let { data, today, onclose }: { data: FinanceData; today: string; onclose: (msg?: string) => void } = $props();
+
+  const funds = $derived(incomeFunds(data.funds));
+  // Starting values; the person changes them from here.
+  const start = untrack(() => ({ today, service: serviceFor(data.meetings, today) }));
+  let date = $state(start.today);
+  let service = $state(start.service);
+  let fund = $state('General Offering');
+  let amount = $state('');
+  let method = $state('Cash');
+  let reference = $state('');
+  let countedBy = $state(recall().by ?? '');
+  let verifiedBy = $state('');
+  let note = $state('');
+  let error = $state('');
+  let busy = $state(false);
+
+  async function save(e: SubmitEvent) {
+    e.preventDefault();
+    error = '';
+    const amt = parseAmount(amount);
+    if (amt === null) return void (error = 'Enter the amount in kwacha, e.g. 1250 or 1250.50');
+    if (!countedBy.trim() || !verifiedBy.trim())
+      return void (error = 'Two people count the offering: enter both names');
+    if (countedBy.trim().toLowerCase() === verifiedBy.trim().toLowerCase())
+      return void (error = 'The person who verifies should not be the one who counted');
+    busy = true;
+    remember({ by: countedBy.trim() });
+    const id = await data.addCollection({
+      date,
+      fund,
+      amount: amt,
+      method,
+      reference,
+      service,
+      note,
+      countedBy,
+      verifiedBy,
+    });
+    onclose(`Collection ${id} saved · ${kwacha(amt)}`);
+  }
+</script>
+
+<Modal title="New collection (counted offering)" onclose={() => onclose()}>
+  <form class="form" onsubmit={save}>
+    <div class="grid">
+      <label>
+        Service
+        <select bind:value={service}>
+          {#each data.meetings as m (m.slug)}<option>{m.name}</option>{/each}
+        </select>
+      </label>
+      <label>Date <input type="date" bind:value={date} max={today} required /></label>
+      <label>
+        Category
+        <select bind:value={fund}>
+          {#each funds as f (f)}<option>{f}</option>{/each}
+        </select>
+      </label>
+      <label>Amount (K) <input bind:value={amount} inputmode="decimal" autocomplete="off" placeholder="0.00" /></label>
+      <label>
+        Method
+        <select bind:value={method}>
+          {#each METHODS as m (m)}<option>{m}</option>{/each}
+        </select>
+      </label>
+      <label>Reference (bank / mobile money) <input bind:value={reference} autocomplete="off" maxlength="60" /></label>
+      <label>Counted by <input bind:value={countedBy} list="fin-counters" autocomplete="off" maxlength="80" /></label>
+      <label>Verified by <input bind:value={verifiedBy} list="fin-counters" autocomplete="off" maxlength="80" /></label>
+      <datalist id="fin-counters">
+        {#each data.people as p (p.id)}<option value={p.name}></option>{/each}
+      </datalist>
+    </div>
+    <label class="stack">Notes <input bind:value={note} autocomplete="off" maxlength="500" /></label>
+    <p class="hint">Two people should count cash together, and both names go on the collection.</p>
+    {#if error}<p class="error" role="alert">{error}</p>{/if}
+    <div class="actions">
+      <button type="button" class="btn" onclick={() => onclose()}>Cancel</button>
+      <button class="btn btn-primary" disabled={busy}>Save collection</button>
+    </div>
+  </form>
+</Modal>
+
+<style>
+  .hint {
+    color: var(--c-muted);
+    font-size: var(--text-sm);
+  }
+  .error {
+    color: var(--c-bad);
+  }
+</style>

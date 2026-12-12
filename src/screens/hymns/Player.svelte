@@ -160,7 +160,8 @@
   }
 
   async function tapNext() {
-    const at = synth?.where(0.18); // allow for reaction time
+    // Allow for reaction time; a tap right at the start counts from the start.
+    const at = synth?.where(0.18) ?? synth?.where(0);
     if (!tap || !now || !at) return;
     if (at.seg.kind !== 'verse') {
       note = 'Wait for a verse to start.';

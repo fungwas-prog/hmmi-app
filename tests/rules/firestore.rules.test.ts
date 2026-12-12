@@ -86,13 +86,17 @@ function attendance(uid: string, svc: string, personId: string, extra: Record<st
 }
 
 function contribution(uid: string, receiptNo: string, extra: Record<string, unknown> = {}) {
+  const receipt = receiptNo.startsWith('R');
   return {
-    receiptNo,
-    personId: 'p-ann',
-    amount: 5000,
+    kind: receipt ? 'receipt' : 'collection',
+    date: `${receiptNo.slice(1, 5)}-03-07`,
+    fund: receipt ? 'Tithes' : 'General Offering',
+    amount: 500,
     currency: 'ZMW',
-    fund: 'Tithe',
-    method: 'cash',
+    method: 'Cash',
+    ...(receipt
+      ? { personId: 'p-ann', asFamily: false }
+      : { service: 'Sabbath Service', countedBy: 'Ann', verifiedBy: 'Bo' }),
     status: 'pending',
     createdBy: uid,
     createdAt: serverTimestamp(),
@@ -537,33 +541,87 @@ describe('finance', () => {
     await assertFails(getDoc(doc(member(), 'contributions/R-1')));
   });
 
-  it('accepts a new entry only as pending, under its own receipt number', async () => {
-    await assertSucceeds(setDoc(doc(treasurer(), 'contributions/R-100'), contribution('u-tr1', 'R-100')));
-    await assertFails(
-      setDoc(doc(treasurer(), 'contributions/R-101'), contribution('u-tr1', 'R-101', { status: 'approved' })),
+  it('accepts a receipt or a collection only as pending, under a number the phone made', async () => {
+    const tr = treasurer();
+    await assertSucceeds(setDoc(doc(tr, 'contributions/R2026-AB234'), contribution('u-tr1', 'R2026-AB234')));
+    await assertSucceeds(setDoc(doc(tr, 'contributions/C2026-AB234'), contribution('u-tr1', 'C2026-AB234')));
+    // A visitor by name; a family's gift.
+    await assertSucceeds(
+      setDoc(
+        doc(tr, 'contributions/R2026-VIS01'),
+        contribution('u-tr1', 'R2026-VIS01', { personId: null, giverName: 'A Visitor' }),
+      ),
     );
-    await assertFails(setDoc(doc(treasurer(), 'contributions/R-102'), contribution('u-tr1', 'R-999')));
-    await assertFails(setDoc(doc(treasurer(), 'contributions/R-103'), contribution('u-tr1', 'R-103', { amount: -5 })));
+    await assertSucceeds(
+      setDoc(
+        doc(tr, 'contributions/R2026-FAM01'),
+        contribution('u-tr1', 'R2026-FAM01', { asFamily: true, familyId: 'f-ann' }),
+      ),
+    );
+    // A family's gift handed in without saying by whom.
+    await assertSucceeds(
+      setDoc(
+        doc(tr, 'contributions/R2026-FAM02'),
+        contribution('u-tr1', 'R2026-FAM02', { personId: null, asFamily: true, familyId: 'f-ann' }),
+      ),
+    );
+    const bad: [string, Record<string, unknown>][] = [
+      ['R2026-BAD01', { status: 'approved' }],
+      ['R2026-BAD02', { amount: -5 }],
+      ['R2026-BAD03', { currency: 'USD' }],
+      ['R2025-BAD04', { date: '2026-03-07' }], // year in the number does not match the date
+      ['C2026-BAD05', { kind: 'receipt', personId: 'p-ann' }], // a receipt under a collection number
+      ['R2026-BAD06', { personId: null }], // nobody named
+      ['R2026-BAD07', { asFamily: true }], // family gift without the family
+      ['R2026-BAD08', { createdBy: 'u-tr2' }],
+      ['R2026-BAD09', { phone: '0977' }],
+      ['X-1', {}],
+    ];
+    for (const [id, extra] of bad) {
+      try {
+        await assertFails(
+          setDoc(doc(tr, `contributions/${id}`), contribution('u-tr1', id.replace('X-1', 'R2026-XXXXX'), extra)),
+        );
+      } catch (e) {
+        throw new Error(`${id} was accepted`, { cause: e });
+      }
+    }
+    await assertFails(
+      setDoc(doc(tr, 'contributions/C2026-BAD10'), contribution('u-tr1', 'C2026-BAD10', { personId: 'p-ann' })),
+    );
+    await assertFails(setDoc(doc(usher(), 'contributions/R2026-USH01'), contribution('u-usher', 'R2026-USH01')));
   });
 
-  it('refuses a second write to the same receipt number, so a retried receipt is not counted twice', async () => {
-    await assertSucceeds(setDoc(doc(treasurer(), 'contributions/R-200'), contribution('u-tr1', 'R-200')));
-    await assertFails(setDoc(doc(treasurer(), 'contributions/R-200'), contribution('u-tr1', 'R-200')));
+  it('refuses a second write to the same number, so a retried receipt is not counted twice', async () => {
+    await assertSucceeds(setDoc(doc(treasurer(), 'contributions/R2026-TWICE'), contribution('u-tr1', 'R2026-TWICE')));
+    await assertFails(setDoc(doc(treasurer(), 'contributions/R2026-TWICE'), contribution('u-tr1', 'R2026-TWICE')));
   });
 
-  it('needs a second Treasurer, recently signed in, to approve', async () => {
-    await seed('contributions/R-300', { ...contribution('u-tr1', 'R-300'), createdAt: Timestamp.now() });
-    const review = (uid: string) => ({ status: 'approved', reviewedBy: uid, reviewedAt: serverTimestamp() });
-    await assertFails(updateDoc(doc(treasurer(), 'contributions/R-300'), review('u-tr1')));
-    await assertFails(updateDoc(doc(treasurer2(3600), 'contributions/R-300'), review('u-tr2')));
-    await assertFails(updateDoc(doc(treasurer2(), 'contributions/R-300'), { ...review('u-tr2'), amount: 1 }));
-    await assertSucceeds(updateDoc(doc(treasurer2(), 'contributions/R-300'), review('u-tr2')));
-    await assertFails(updateDoc(doc(treasurer2(), 'contributions/R-300'), { ...review('u-tr2'), status: 'rejected' }));
+  it('needs a second Treasurer, recently signed in, to approve or void (with a reason)', async () => {
+    await seed('contributions/R2026-REV01', { ...contribution('u-tr1', 'R2026-REV01'), createdAt: Timestamp.now() });
+    await seed('contributions/R2026-REV02', { ...contribution('u-tr1', 'R2026-REV02'), createdAt: Timestamp.now() });
+    const review = (uid: string, status = 'approved', extra = {}) => ({
+      status,
+      reviewedBy: uid,
+      reviewedAt: serverTimestamp(),
+      ...extra,
+    });
+    const r1 = 'contributions/R2026-REV01';
+    await assertFails(updateDoc(doc(treasurer(), r1), review('u-tr1')));
+    await assertFails(updateDoc(doc(treasurer2(3600), r1), review('u-tr2')));
+    await assertFails(updateDoc(doc(treasurer2(), r1), { ...review('u-tr2'), amount: 1 }));
+    await assertSucceeds(updateDoc(doc(treasurer2(), r1), review('u-tr2')));
+    await assertFails(updateDoc(doc(treasurer2(), r1), review('u-tr2', 'rejected', { reviewNote: 'x' })));
+    const r2 = 'contributions/R2026-REV02';
+    await assertFails(updateDoc(doc(treasurer2(), r2), review('u-tr2', 'rejected')));
+    await assertSucceeds(
+      updateDoc(doc(treasurer2(), r2), review('u-tr2', 'rejected', { reviewNote: 'Entered twice' })),
+    );
   });
 
   it('never deletes a contribution', async () => {
-    await seed('contributions/R-400', { status: 'pending' });
-    await assertFails(deleteDoc(doc(admin(), 'contributions/R-400')));
+    await seed('contributions/R2026-DEL01', { status: 'pending' });
+    await assertFails(deleteDoc(doc(admin(), 'contributions/R2026-DEL01')));
   });
 });
 

@@ -1,0 +1,247 @@
+/* eslint-disable svelte/prefer-svelte-reactivity -- maps here are built fresh and replaced whole on each snapshot. */
+/**
+ * What the Treasury sees: the year's receipts and collections, the finance funds,
+ * the services, and only the names (and phone, for sending receipts) of people and
+ * families. Personal details stay out of reach (the security rules make sure).
+ */
+import {
+  collection,
+  doc,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  updateDoc,
+  where,
+  type Firestore,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import { DEFAULT_MEETINGS, type Meeting } from '../../../shared/attendance';
+import { DEFAULT_FUNDS, entryNumber, type Entry, type Fund } from '../../../shared/finance';
+import { onRoll } from '../../../shared/people';
+import type { SyncEngine } from '../sync/engine';
+
+export interface Giver {
+  id: string;
+  name: string;
+  familyId: string | null;
+  phone: string | null;
+}
+
+export interface NewReceipt {
+  date: string;
+  fund: string;
+  amount: number;
+  method: string;
+  reference: string;
+  service: string;
+  note: string;
+  personId: string | null;
+  giverName: string;
+  familyId: string | null;
+  asFamily: boolean;
+}
+
+export interface NewCollection {
+  date: string;
+  fund: string;
+  amount: number;
+  method: string;
+  reference: string;
+  service: string;
+  note: string;
+  countedBy: string;
+  verifiedBy: string;
+}
+
+const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
+const clean = (t: string) => t.trim() || null;
+
+export class FinanceData {
+  people = $state<Giver[]>([]);
+  families = $state<Map<string, string>>(new Map());
+  funds = $state<Fund[]>(DEFAULT_FUNDS);
+  meetings = $state<Meeting[]>(DEFAULT_MEETINGS);
+  /** Entries by year ('2026' → entries), for the years being looked at. */
+  byYear = $state<Map<string, Entry[]>>(new Map());
+  ready = $state(false);
+
+  private stops: Unsubscribe[] = [];
+  private years = new Map<string, Unsubscribe>();
+
+  constructor(
+    private readonly db: Firestore,
+    private readonly sync: SyncEngine,
+  ) {
+    this.stops.push(
+      onSnapshot(collection(db, 'people'), (snap) => {
+        this.people = snap.docs
+          .filter((d) => !d.get('mergedInto') && onRoll(d.get('status')))
+          .map((d) => ({
+            id: d.id,
+            name: String(d.get('name') ?? ''),
+            familyId: s(d.get('familyId')),
+            phone: s(d.get('phone')),
+          }))
+          .sort((a, b) => a.name.localeCompare(b.name));
+        this.ready = true;
+      }),
+      onSnapshot(collection(db, 'families'), (snap) => {
+        this.families = new Map(snap.docs.map((d) => [d.id, String(d.get('name') ?? d.id)]));
+      }),
+      onSnapshot(
+        doc(db, 'config', 'finance'),
+        (snap) => {
+          const f = snap.get('funds') as Fund[] | undefined;
+          if (Array.isArray(f) && f.length) this.funds = f;
+        },
+        () => {},
+      ),
+      onSnapshot(
+        doc(db, 'config', 'meetings'),
+        (snap) => {
+          const m = snap.get('meetings') as Meeting[] | undefined;
+          if (Array.isArray(m) && m.length) this.meetings = m;
+        },
+        () => {},
+      ),
+    );
+  }
+
+  /** Keeps the entries of these years loaded (and up to date). */
+  watchYears(years: string[]) {
+    for (const y of years) {
+      if (this.years.has(y)) continue;
+      this.years.set(
+        y,
+        onSnapshot(
+          query(
+            collection(this.db, 'contributions'),
+            where('date', '>=', `${y}-01-01`),
+            where('date', '<=', `${y}-12-31`),
+          ),
+          (snap) => {
+            const next = new Map(this.byYear);
+            next.set(
+              y,
+              snap.docs.map((d) => toEntry(d.id, d.data())),
+            );
+            this.byYear = next;
+          },
+          () => {},
+        ),
+      );
+    }
+  }
+
+  /** Entries dated from..to (inclusive), newest first. */
+  between(from: string, to: string): Entry[] {
+    const out: Entry[] = [];
+    for (const list of this.byYear.values()) for (const e of list) if (e.date >= from && e.date <= to) out.push(e);
+    return out.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  }
+
+  personName = (id: string) => this.people.find((p) => p.id === id)?.name;
+  familyName = (id: string) => this.families.get(id);
+
+  /** Who an entry is from, as shown in lists and receipts. */
+  who(e: Entry): string {
+    if (e.kind === 'collection') return `Collection – ${e.service ?? ''}`.trim();
+    if (e.asFamily && e.familyId) return this.familyName(e.familyId) ?? e.giverName ?? 'Family';
+    return (e.personId && this.personName(e.personId)) || e.giverName || '—';
+  }
+
+  async addReceipt(r: NewReceipt): Promise<string> {
+    const id = entryNumber('receipt', r.date);
+    await this.sync.submit({
+      path: `contributions/${id}`,
+      data: {
+        kind: 'receipt',
+        date: r.date,
+        fund: r.fund,
+        amount: r.amount,
+        currency: 'ZMW',
+        method: r.method,
+        reference: clean(r.reference),
+        service: clean(r.service),
+        note: clean(r.note),
+        personId: r.personId,
+        giverName: clean(r.giverName),
+        familyId: r.asFamily ? r.familyId : null,
+        asFamily: r.asFamily,
+        status: 'pending',
+      },
+      byFields: ['createdBy'],
+      stamp: ['createdAt'],
+      label: `Receipt ${id}`,
+    });
+    return id;
+  }
+
+  async addCollection(c: NewCollection): Promise<string> {
+    const id = entryNumber('collection', c.date);
+    await this.sync.submit({
+      path: `contributions/${id}`,
+      data: {
+        kind: 'collection',
+        date: c.date,
+        fund: c.fund,
+        amount: c.amount,
+        currency: 'ZMW',
+        method: c.method,
+        reference: clean(c.reference),
+        service: clean(c.service),
+        note: clean(c.note),
+        countedBy: clean(c.countedBy),
+        verifiedBy: clean(c.verifiedBy),
+        status: 'pending',
+      },
+      byFields: ['createdBy'],
+      stamp: ['createdAt'],
+      label: `Collection ${id}`,
+    });
+    return id;
+  }
+
+  /**
+   * A second Treasurer approves or voids an entry. Online only, and the database
+   * checks they signed in within the last 10 minutes.
+   */
+  async review(id: string, uid: string, status: 'approved' | 'rejected', note = '') {
+    await updateDoc(doc(this.db, 'contributions', id), {
+      status,
+      reviewedBy: uid,
+      reviewedAt: serverTimestamp(),
+      ...(note.trim() ? { reviewNote: note.trim().slice(0, 300) } : {}),
+    });
+  }
+
+  close() {
+    for (const stop of [...this.stops, ...this.years.values()]) stop();
+    this.stops = [];
+    this.years.clear();
+  }
+}
+
+function toEntry(id: string, d: Record<string, unknown>): Entry {
+  return {
+    id,
+    kind: d.kind === 'collection' ? 'collection' : 'receipt',
+    date: String(d.date ?? ''),
+    fund: String(d.fund ?? ''),
+    amount: Number(d.amount ?? 0),
+    method: String(d.method ?? ''),
+    reference: s(d.reference),
+    service: s(d.service),
+    note: s(d.note),
+    personId: s(d.personId),
+    giverName: s(d.giverName),
+    familyId: s(d.familyId),
+    asFamily: d.asFamily === true,
+    countedBy: s(d.countedBy),
+    verifiedBy: s(d.verifiedBy),
+    status: d.status === 'approved' || d.status === 'rejected' ? d.status : 'pending',
+    createdBy: String(d.createdBy ?? ''),
+    reviewedBy: s(d.reviewedBy),
+    reviewNote: s(d.reviewNote),
+  };
+}

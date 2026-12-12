@@ -91,6 +91,10 @@
       {#await import('./people/PeopleScreen.svelte') then { default: PeopleScreen }}
         <PeopleScreen uid={user.uid} elder={isElder(access.roles)} admin={access.roles.includes('admin')} />
       {/await}
+    {:else if current === 'finance'}
+      {#await import('./finance/FinanceScreen.svelte') then { default: FinanceScreen }}
+        <FinanceScreen uid={user.uid} />
+      {/await}
     {:else if current === 'more'}
       {#if extra.length}
         <section class="card" aria-labelledby="more-screens">

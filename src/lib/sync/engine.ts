@@ -167,6 +167,8 @@ export class SyncEngine {
   private async refused(op: Op): Promise<OpState> {
     try {
       const current = await getDocFromServer(doc(this.opts.db, op.path));
+      // A retry of a change that did get through (the reply was lost): nothing more to do.
+      if (current.get('opId') === op.opId) return this.finish(op, 'done');
       const theirs = current.get('tapAt') as Timestamp | undefined;
       if (theirs && theirs.toMillis() > op.tapAt) return this.finish(op, 'superseded');
     } catch {

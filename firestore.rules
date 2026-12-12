@@ -284,29 +284,53 @@ service cloud.firestore {
 
     // ---- Finance ------------------------------------------------------------
 
-    // Entries arrive as pending (offline allowed). A second Treasurer, signed
-    // in within the last 10 minutes, approves online. Nothing is ever deleted.
+    // Receipts (R2026-XXXXX: one person's or one family's giving) and collections
+    // (C2026-XXXXX: the counted offering). Entries arrive as pending (offline allowed),
+    // numbered on the phone. A second Treasurer, signed in within the last 10 minutes,
+    // approves or voids each one (a void needs a reason). Nothing is ever deleted.
     match /contributions/{receiptNo} {
       allow read: if isTreasurer();
 
       allow create: if isTreasurer()
-        && data().keys().hasOnly(['receiptNo', 'personId', 'amount', 'currency', 'fund', 'method', 'note',
-                                  'status', 'createdBy', 'createdAt', 'opId', 'device', 'tapAt'])
-        && data().receiptNo == receiptNo && str(receiptNo, 40)
-        && str(data().personId, 64)
+        && receiptNo.matches('^[RC][0-9]{4}-[A-Z0-9]{5}$')
+        && data().keys().hasOnly(['kind', 'date', 'fund', 'amount', 'currency', 'method', 'reference', 'service',
+                                  'note', 'personId', 'giverName', 'familyId', 'asFamily', 'countedBy',
+                                  'verifiedBy', 'status', 'createdBy', 'createdAt', 'opId', 'device', 'tapAt'])
+        && isDate(data().date)
+        && receiptNo.split('-')[0] == (data().kind == 'receipt' ? 'R' : 'C') + data().date.split('-')[0]
         && (data().amount is int || data().amount is float) && data().amount > 0 && data().amount < 100000000
-        && str(data().currency, 3) && str(data().fund, 60) && str(data().method, 30) && optStr('note', 500)
+        && data().currency == 'ZMW' && str(data().fund, 60) && str(data().method, 30)
+        && optStr('reference', 60) && optStr('service', 60) && optStr('note', 500)
+        && ((data().kind == 'receipt' && validReceipt())
+          || (data().kind == 'collection' && validCollection()))
         && data().status == 'pending'
         && byMe('createdBy') && stampedNow('createdAt') && opMeta();
 
       allow update: if isTreasurer() && recentSignIn()
         && resource.data.status == 'pending'
         && data().status in ['approved', 'rejected']
-        && changed().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
+        && changed().hasOnly(['status', 'reviewedBy', 'reviewedAt', 'reviewNote'])
+        && (data().status == 'approved' ? optStr('reviewNote', 300) : str(data().get('reviewNote', ''), 300))
         && byMe('reviewedBy') && stampedNow('reviewedAt')
         && resource.data.createdBy != uid();
 
       allow delete: if false;
+    }
+
+    // A receipt names a member, or a visitor by name; a family gift names the family.
+    function validReceipt() {
+      return (data().get('personId', null) == null || str(data().personId, 64))
+        && optStr('giverName', 120)
+        && (data().get('personId', null) != null || str(data().get('giverName', ''), 120)
+            || data().get('asFamily', false) == true)
+        && data().get('asFamily', false) is bool
+        && (data().get('asFamily', false) ? str(data().get('familyId', ''), 64) : data().get('familyId', null) == null)
+        && !('countedBy' in data()) && !('verifiedBy' in data());
+    }
+    function validCollection() {
+      return optStr('countedBy', 80) && optStr('verifiedBy', 80)
+        && data().get('personId', null) == null && data().get('giverName', null) == null
+        && data().get('familyId', null) == null && data().get('asFamily', false) == false;
     }
 
     // ---- Personal preferences ----------------------------------------------

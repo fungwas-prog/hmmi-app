@@ -1,6 +1,13 @@
 import { Capacitor } from '@capacitor/core';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
-import { GoogleAuthProvider, signInWithCredential, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  GoogleAuthProvider,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
+  signInWithCredential,
+  signInWithPopup,
+  signOut,
+} from 'firebase/auth';
 import { auth, getDb } from './firebase';
 
 /** Local databases whose names start with this hold shared content (hymns, Bible) and survive sign-out. */
@@ -18,6 +25,34 @@ export async function signInWithGoogle(): Promise<void> {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   await signInWithPopup(auth, provider);
+}
+
+/** Seconds since this account last signed in (approving money needs under 600). */
+export async function secondsSinceSignIn(): Promise<number> {
+  const user = auth.currentUser;
+  if (!user) return Infinity;
+  const t = await user.getIdTokenResult();
+  return (Date.now() - Date.parse(t.authTime)) / 1000;
+}
+
+/**
+ * Asks the person to choose their Google account again, to confirm it is them
+ * (before approving money). Refreshes the token so the database sees the new time.
+ */
+export async function confirmIdentity(): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Not signed in.');
+  if (Capacitor.isNativePlatform()) {
+    const result = await FirebaseAuthentication.signInWithGoogle();
+    const idToken = result.credential?.idToken;
+    if (!idToken) throw new Error('Google sign-in did not return a token.');
+    await reauthenticateWithCredential(user, GoogleAuthProvider.credential(idToken));
+  } else {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account', login_hint: user.email ?? '' });
+    await reauthenticateWithPopup(user, provider);
+  }
+  await user.getIdToken(true);
 }
 
 /**
