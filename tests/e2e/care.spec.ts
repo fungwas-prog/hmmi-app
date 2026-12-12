@@ -74,3 +74,33 @@ test('a member asks; each team sees its requests, takes one and marks it done; t
   await expect(mine).toContainText('Done');
   await expect(mine).toContainText('Fixed on Sunday');
 });
+
+test('the visitation team sees who to visit, plans a visit, and records how it went', async ({ browser }, info) => {
+  const base = info.project.use.baseURL;
+  // Mo asked for a visit in the test above; Cara plans it from "Who to visit".
+  const cara = await as(browser, base, 'cara@example.com');
+  await cara.getByRole('tab', { name: '🏠 Visits & calls' }).click();
+  const mo = cara.getByTestId('to-visit').filter({ hasText: 'Mo Member' });
+  await expect(mo).toContainText('Asked for a visit');
+  await mo.getByRole('button', { name: 'Plan visit / call' }).click();
+  const dlg = cara.getByRole('dialog', { name: 'Plan a visit or call' });
+  await dlg.getByLabel('Time').fill('15:00');
+  await dlg.getByLabel('Who will go (or call)').fill('Cara and Bo');
+  await dlg.getByRole('button', { name: 'Plan it' }).dispatchEvent('click');
+  const visit = cara.getByTestId('visit').filter({ hasText: 'Mo Member' });
+  await expect(visit).toContainText('15:00');
+  await expect(visit).toContainText('Cara and Bo');
+  await expect(cara.getByTestId('to-visit').filter({ hasText: 'Mo Member' })).toHaveCount(0);
+
+  await visit.getByRole('button', { name: '✔ Done — record feedback' }).click();
+  const fb = cara.getByRole('dialog', { name: /How did it go\?/ });
+  await fb.getByLabel('How it went').fill('Prayed with the family');
+  await fb.getByRole('button', { name: 'Save' }).dispatchEvent('click');
+  await expect(cara.getByText('↳ Prayed with the family')).toBeVisible();
+
+  // The visit request is closed with the feedback, and Mo sees it.
+  const moPage = await as(browser, base, 'mo@example.com');
+  const req = moPage.getByTestId('my-request').filter({ hasText: 'Please visit us' });
+  await expect(req).toContainText('Done');
+  await expect(req).toContainText('Prayed with the family');
+});

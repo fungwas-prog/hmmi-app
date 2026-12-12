@@ -4,11 +4,13 @@
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import { CareData } from '../../lib/data/care.svelte';
-  import type { Role } from '../../../shared/roles';
+  import { VisitsData } from '../../lib/data/visits.svelte';
+  import { isCare, type Role } from '../../../shared/roles';
   import Care from './Care.svelte';
 
   let { uid, roles, personId, name }: { uid: string; roles: Role[]; personId: string; name: string } = $props();
   let data: CareData | null = null;
+  let visits: VisitsData | null = null;
   let myName = '';
 
   async function load() {
@@ -21,16 +23,21 @@
       })
       .catch(() => {});
     data = new CareData(db, sync, uid, roles, personId, () => myName, named);
-    return data;
+    // The visitation team and Elders plan visits and calls.
+    if (isCare(roles)) visits = new VisitsData(db, sync);
+    return { data, visits };
   }
   const ready = load();
-  onDestroy(() => data?.close());
+  onDestroy(() => {
+    data?.close();
+    visits?.close();
+  });
 </script>
 
 {#await ready}
   <p class="muted" aria-busy="true">Opening Care…</p>
-{:then data}
-  <Care {data} />
+{:then { data, visits }}
+  <Care {data} {visits} />
 {/await}
 
 <style>

@@ -8,9 +8,12 @@
     type CareRequest,
   } from '../../../shared/care';
   import type { CareData } from '../../lib/data/care.svelte';
+  import type { VisitsData } from '../../lib/data/visits.svelte';
   import Modal from '../../lib/Modal.svelte';
+  import Visits from './Visits.svelte';
 
-  let { data }: { data: CareData } = $props();
+  let { data, visits = null }: { data: CareData; visits?: VisitsData | null } = $props();
+  let view = $state<'requests' | 'visits'>('requests');
 
   let filter = $state<CareFilter>('open');
   let kindFilter = $state<CareKind | ''>('');
@@ -59,88 +62,113 @@
 <section class="care" aria-labelledby="care-title">
   <h2 id="care-title" class="visually-hidden">Care</h2>
 
-  <div class="panel ask">
-    <h3>How can we pray with you?</h3>
-    <p>Send a prayer request, or ask for help or a visit. Only the team that handles it sees your request.</p>
-    <button class="btn btn-primary" onclick={() => (asking = true)}>🙏 Ask for prayer, help or a visit</button>
-  </div>
-
-  {#if data.kinds.length}
-    <div class="bar">
-      <div class="chips" role="tablist" aria-label="Show">
-        {#each Object.keys(LABEL) as CareFilter[] as f (f)}
-          <button role="tab" aria-selected={filter === f} class:on={filter === f} onclick={() => (filter = f)}>
-            {LABEL[f]} ({count(f)})
-          </button>
-        {/each}
-      </div>
-      {#if data.kinds.length > 1}
-        <select bind:value={kindFilter} aria-label="Kind">
-          <option value="">All kinds</option>
-          {#each data.kinds as k (k)}<option value={k}>{CARE_KINDS[k].icon} {CARE_KINDS[k].label}</option>{/each}
-        </select>
-      {/if}
+  {#if visits}
+    <div class="views" role="tablist" aria-label="Care">
+      <button
+        role="tab"
+        aria-selected={view === 'requests'}
+        class:on={view === 'requests'}
+        onclick={() => (view = 'requests')}
+      >
+        🙏 Requests
+      </button>
+      <button
+        role="tab"
+        aria-selected={view === 'visits'}
+        class:on={view === 'visits'}
+        onclick={() => (view = 'visits')}
+      >
+        🏠 Visits &amp; calls
+      </button>
     </div>
-    <p class="muted">
-      Your team sees: {data.kinds.map((k) => `${CARE_KINDS[k].icon} ${CARE_KINDS[k].label}`).join(' · ')}.
-    </p>
-    {#each shown as r (r.id)}
-      <article class="req" data-testid="care-request">
-        <div class="top">
-          <b>{r.name ?? 'A member'}</b>
-          <span class="tag">{CARE_KINDS[r.kind].icon} {CARE_KINDS[r.kind].label}</span>
-          {#if r.private}<span class="tag bad">Confidential</span>{/if}
-          <span class="tag st {r.status}">{STATUS_LABEL[r.status]}</span>
-        </div>
-        <p class="body">{r.body}</p>
-        <p class="muted">
-          {when(r.createdAt)}{r.takenName
-            ? ` · ${r.status === 'done' ? 'handled' : 'being handled'} by ${r.takenName}`
-            : ''}
-        </p>
-        {#if r.doneNote}<p class="muted">↳ {r.doneNote}</p>{/if}
-        <div class="acts">
-          {#if r.status === 'open'}
-            <button class="btn" onclick={() => step(r, 'inprogress')}>I'll handle it</button>
-          {/if}
-          {#if r.status !== 'done'}
-            <input
-              bind:value={notes[r.id]}
-              placeholder="What was done (optional)"
-              aria-label="What was done"
-              maxlength="500"
-            />
-            <button class="btn btn-primary" onclick={() => step(r, 'done')}>Mark done</button>
-          {:else}
-            <button class="btn" onclick={() => step(r, 'open')}>Reopen</button>
-          {/if}
-        </div>
-      </article>
-    {:else}
-      <p class="muted">Nothing here.</p>
-    {/each}
   {/if}
 
-  <section class="panel" aria-labelledby="mine-title">
-    <h3 id="mine-title">My requests</h3>
-    {#each data.mine as r (r.id)}
-      <article class="mine" data-testid="my-request">
-        <div class="top">
-          <b>{CARE_KINDS[r.kind].icon} {CARE_KINDS[r.kind].label}</b>
-          <span class="tag st {r.status}">{STATUS_LABEL[r.status]}</span>
+  {#if visits && view === 'visits'}
+    <Visits {visits} care={data} />
+  {:else}
+    <div class="panel ask">
+      <h3>How can we pray with you?</h3>
+      <p>Send a prayer request, or ask for help or a visit. Only the team that handles it sees your request.</p>
+      <button class="btn btn-primary" onclick={() => (asking = true)}>🙏 Ask for prayer, help or a visit</button>
+    </div>
+
+    {#if data.kinds.length}
+      <div class="bar">
+        <div class="chips" role="tablist" aria-label="Show">
+          {#each Object.keys(LABEL) as CareFilter[] as f (f)}
+            <button role="tab" aria-selected={filter === f} class:on={filter === f} onclick={() => (filter = f)}>
+              {LABEL[f]} ({count(f)})
+            </button>
+          {/each}
         </div>
-        <p class="body">{r.body}</p>
-        <p class="muted">
-          Sent {when(r.createdAt)}{r.name && r.personId !== '' && r.name !== data.myName()
-            ? ` · for ${r.name}`
-            : ''}{r.status === 'inprogress' && r.takenName ? ` · ${r.takenName} is handling it` : ''}
-        </p>
-        {#if r.doneNote}<p class="muted">↳ {r.doneNote}</p>{/if}
-      </article>
-    {:else}
-      <p class="muted">Nothing yet. Your requests and what happens to them will show here.</p>
-    {/each}
-  </section>
+        {#if data.kinds.length > 1}
+          <select bind:value={kindFilter} aria-label="Kind">
+            <option value="">All kinds</option>
+            {#each data.kinds as k (k)}<option value={k}>{CARE_KINDS[k].icon} {CARE_KINDS[k].label}</option>{/each}
+          </select>
+        {/if}
+      </div>
+      <p class="muted">
+        Your team sees: {data.kinds.map((k) => `${CARE_KINDS[k].icon} ${CARE_KINDS[k].label}`).join(' · ')}.
+      </p>
+      {#each shown as r (r.id)}
+        <article class="req" data-testid="care-request">
+          <div class="top">
+            <b>{r.name ?? 'A member'}</b>
+            <span class="tag">{CARE_KINDS[r.kind].icon} {CARE_KINDS[r.kind].label}</span>
+            {#if r.private}<span class="tag bad">Confidential</span>{/if}
+            <span class="tag st {r.status}">{STATUS_LABEL[r.status]}</span>
+          </div>
+          <p class="body">{r.body}</p>
+          <p class="muted">
+            {when(r.createdAt)}{r.takenName
+              ? ` · ${r.status === 'done' ? 'handled' : 'being handled'} by ${r.takenName}`
+              : ''}
+          </p>
+          {#if r.doneNote}<p class="muted">↳ {r.doneNote}</p>{/if}
+          <div class="acts">
+            {#if r.status === 'open'}
+              <button class="btn" onclick={() => step(r, 'inprogress')}>I'll handle it</button>
+            {/if}
+            {#if r.status !== 'done'}
+              <input
+                bind:value={notes[r.id]}
+                placeholder="What was done (optional)"
+                aria-label="What was done"
+                maxlength="500"
+              />
+              <button class="btn btn-primary" onclick={() => step(r, 'done')}>Mark done</button>
+            {:else}
+              <button class="btn" onclick={() => step(r, 'open')}>Reopen</button>
+            {/if}
+          </div>
+        </article>
+      {:else}
+        <p class="muted">Nothing here.</p>
+      {/each}
+    {/if}
+
+    <section class="panel" aria-labelledby="mine-title">
+      <h3 id="mine-title">My requests</h3>
+      {#each data.mine as r (r.id)}
+        <article class="mine" data-testid="my-request">
+          <div class="top">
+            <b>{CARE_KINDS[r.kind].icon} {CARE_KINDS[r.kind].label}</b>
+            <span class="tag st {r.status}">{STATUS_LABEL[r.status]}</span>
+          </div>
+          <p class="body">{r.body}</p>
+          <p class="muted">
+            Sent {when(r.createdAt)}{r.name && r.personId !== '' && r.name !== data.myName()
+              ? ` · for ${r.name}`
+              : ''}{r.status === 'inprogress' && r.takenName ? ` · ${r.takenName} is handling it` : ''}
+          </p>
+          {#if r.doneNote}<p class="muted">↳ {r.doneNote}</p>{/if}
+        </article>
+      {:else}
+        <p class="muted">Nothing yet. Your requests and what happens to them will show here.</p>
+      {/each}
+    </section>
+  {/if}
 </section>
 
 {#if asking}
@@ -181,6 +209,24 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 0.75rem;
+  }
+  .views {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .views button {
+    min-height: var(--tap);
+    border: 0;
+    background: var(--c-surface);
+    font-weight: 600;
+    color: var(--c-muted);
+  }
+  .views button.on {
+    background: var(--c-brand);
+    color: var(--c-brand-ink);
   }
   .panel,
   .req {

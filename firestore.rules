@@ -98,7 +98,7 @@ service cloud.firestore {
     }
 
     match /people/{personId} {
-      allow read: if isUsher() || isTreasurer()
+      allow read: if isUsher() || isTreasurer() || isCare()
         || (isMember() && (personId == myPerson()
              || (myFamily() != null && resource.data.familyId == myFamily())));
 
@@ -176,7 +176,7 @@ service cloud.firestore {
     // A family groups people through people/{id}.familyId. Ushers create and
     // name them; the Treasury reads names for family giving.
     match /families/{familyId} {
-      allow read: if isUsher() || isTreasurer() || (isMember() && familyId == myFamily());
+      allow read: if isUsher() || isTreasurer() || isCare() || (isMember() && familyId == myFamily());
       allow create, update: if isUsher()
         && data().keys().hasOnly(['name', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'opId', 'device', 'tapAt'])
         && str(data().name, 120)
@@ -235,7 +235,7 @@ service cloud.firestore {
         return request.time > dayStart() - duration.value(1, 'd')
           && request.time < dayStart() + duration.value(2, 'd');
       }
-      allow read: if isUsher() || (isMember() && resource.data.personId == myPerson());
+      allow read: if isUsher() || isCare() || (isMember() && resource.data.personId == myPerson());
       allow create: if validAttendance() && (isElder() || (isUsher() && inWindow()));
       // The latest tap wins, whatever order the phones reconnect in.
       allow update: if validAttendance()
@@ -293,6 +293,29 @@ service cloud.firestore {
         && stampedNow('updatedAt') && opMeta();
       allow delete: if false;
     }
+    // Visits and calls planned by the visitation team (with Elders), and how they went.
+    // The team sees the roll, families and attendance (not finances or private details)
+    // to know who to visit. Nothing is deleted: a visit is cancelled instead.
+    match /careVisits/{visitId} {
+      allow read: if isCare();
+      allow create: if isCare()
+        && data().keys().hasOnly(['personId', 'name', 'how', 'date', 'time', 'who', 'reason', 'requestId', 'status',
+                                  'createdBy', 'createdAt', 'opId', 'device', 'tapAt'])
+        && str(data().personId, 64) && str(data().name, 120)
+        && data().how in ['home', 'phone', 'whatsapp', 'hospital', 'church']
+        && isDate(data().date) && optStr('time', 5) && str(data().who, 200) && optStr('reason', 200)
+        && optStr('requestId', 64) && data().status == 'planned'
+        && byMe('createdBy') && stampedNow('createdAt') && opMeta();
+      allow update: if isCare()
+        && changed().hasOnly(['status', 'outcome', 'feedback', 'followUp', 'doneDate', 'doneBy', 'date', 'time', 'who',
+                              'updatedAt', 'opId', 'device', 'tapAt'])
+        && data().status in ['planned', 'done', 'cancelled']
+        && (data().status != 'done' || (data().outcome in ['visited', 'called', 'not-reached'] && isDate(data().doneDate)))
+        && optStr('feedback', 1000) && (data().get('followUp', null) == null || isDate(data().followUp))
+        && stampedNow('updatedAt') && opMeta();
+      allow delete: if false;
+    }
+
     function handlesCare() {
       return isElder() || (isMember() && resource.data.private == false
         && (isCare() || (has('deacon') && resource.data.kind == 'help')));

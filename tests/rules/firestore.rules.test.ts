@@ -530,6 +530,44 @@ describe('care', () => {
     await assertSucceeds(getDoc(doc(elder(), 'careRequests/r6')));
   });
 
+  it('lets the visitation team see the roll and attendance to plan visits, not private details or money', async () => {
+    await assertSucceeds(getDoc(doc(care(), 'people/p-other')));
+    await assertSucceeds(getDoc(doc(care(), 'families/f-mwale')));
+    await seed('attendance/2026-12-12~sabbath-service_p-other', { personId: 'p-other', state: 'present' });
+    await assertSucceeds(getDoc(doc(care(), 'attendance/2026-12-12~sabbath-service_p-other')));
+    await assertFails(getDoc(doc(care(), 'people/p-ann/private/profile')));
+    await assertFails(getDoc(doc(care(), 'contributions/R2026-AAAAA')));
+  });
+
+  it('keeps planned visits for the team; a visit is done with an outcome or cancelled, never deleted', async () => {
+    const visit = {
+      personId: 'p-ann',
+      name: 'Ann Banda',
+      how: 'home',
+      date: '2026-12-14',
+      time: '15:00',
+      who: 'Cara and Bo',
+      reason: 'Asked for a visit',
+      status: 'planned',
+      createdBy: 'u-care',
+      createdAt: serverTimestamp(),
+      ...meta(),
+    };
+    await assertSucceeds(setDoc(doc(care(), 'careVisits/v1'), visit));
+    await assertFails(setDoc(doc(usher(), 'careVisits/v2'), { ...visit, createdBy: 'u-usher' }));
+    await assertFails(setDoc(doc(care(), 'careVisits/v3'), { ...visit, how: 'telepathy' }));
+    await assertFails(getDoc(doc(member(), 'careVisits/v1')));
+    const done = (extra: Record<string, unknown>) => ({ updatedAt: serverTimestamp(), ...meta(), ...extra });
+    await assertFails(updateDoc(doc(care(), 'careVisits/v1'), done({ status: 'done' })));
+    await assertSucceeds(
+      updateDoc(
+        doc(care(), 'careVisits/v1'),
+        done({ status: 'done', outcome: 'visited', doneDate: '2026-12-14', feedback: 'Well' }),
+      ),
+    );
+    await assertFails(deleteDoc(doc(elder(), 'careVisits/v1')));
+  });
+
   it('sends help to the Deacons; the team takes a request, marks it done, or reopens it', async () => {
     const deacon = db('u-deacon', { roles: ['member', 'deacon'], personId: 'p-deacon' });
     await seed('careRequests/h1', { ...request('u-ann', 'p-ann', { kind: 'help' }), createdAt: Timestamp.now() });
