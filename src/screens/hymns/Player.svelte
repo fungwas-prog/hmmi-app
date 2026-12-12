@@ -2,9 +2,20 @@
   import { onDestroy } from 'svelte';
   import { tunePath, type Entry } from '../../../shared/hymns';
   import { hymnsContent } from '../../lib/content/hymns.svelte';
-  import type { PlayOptions, Player as SynthPlayer, Voice } from '../../lib/music/synth';
+  import type { PlayOptions, Player as SynthPlayer, Tune, Voice } from '../../lib/music/synth';
+  import type { Follow, Segment, Shape } from '../../lib/music/follow';
 
-  let { entry }: { entry: Entry } = $props();
+  let {
+    entry,
+    parts,
+    playing = $bindable(false),
+    onfollow,
+  }: {
+    entry: Entry;
+    parts: { label: string; lines: string[] }[];
+    playing?: boolean;
+    onfollow: (f: Follow | null) => void;
+  } = $props();
 
   const KEY = 'hmmi:player';
   const saved = (() => {
@@ -19,15 +30,19 @@
   let transpose = $state(saved.transpose ?? 0);
   let intro = $state(saved.intro ?? true);
   let verses = $state(1);
-  let playing = $state(false);
   let part = $state<string>('');
   let error = $state('');
   let open = $state(false);
   let synth: SynthPlayer | null = null;
+  let ticker: ReturnType<typeof setInterval> | null = null;
 
   const path = $derived(hymnsContent.manifest ? tunePath(entry, hymnsContent.manifest.tunes) : null);
   const source = $derived(
-    path?.startsWith('tunes/sdah') ? 'SDA Hymnal accompaniment (Christ In Song app)' : 'Christ In Song app',
+    path?.startsWith('tunes/elder')
+      ? 'added by HMMI Elders'
+      : path?.startsWith('tunes/sdah')
+        ? 'SDA Hymnal accompaniment (Christ In Song app)'
+        : 'Christ In Song app',
   );
 
   // A new hymn: stop, and default the verses to how many it has.
@@ -51,25 +66,84 @@
       return;
     }
     try {
-      const { Player, readTune } = await import('../../lib/music/synth');
+      const [{ Player, readTune }, follow] = await Promise.all([
+        import('../../lib/music/synth'),
+        import('../../lib/music/follow'),
+      ]);
       synth ??= new Player();
       const tune = readTune(buf);
-      synth.play(
-        tune,
-        { voice, speed, transpose, verses, intro },
-        (v) => (part = v === 0 ? '♪ Intro' : `♪ Verse ${v} of ${verses}`),
-        () => ((playing = false), (part = '')),
-      );
+      const numbered = entry.verses.filter((v) => v.n).length || entry.verses.length || 1;
+      const v1 = entry.verses[0];
+      const syl = v1 ? [...v1.l, ...(v1.r ?? entry.hymn.r ?? [])].reduce((a, l) => a + follow.syllables(l), 0) : 0;
+      const sh = follow.shape(tune, numbered, syl);
+      const segs = follow.plan(sh, verses, intro);
+      synth.play(tune, segs, { voice, speed, transpose, verses, intro }, sh.one ? 0.4 : 0, () => stop());
       playing = true;
+      const times = new Map<number, { times: number[]; nl: number; vi: number; ri: number }>();
+      let last = '';
+      ticker = setInterval(() => {
+        const at = synth?.where();
+        if (!at) return;
+        part = at.seg.kind === 'intro' ? '♪ Intro' : `♪ Verse ${at.seg.v + 1} of ${verses}`;
+        const f = at.seg.kind === 'verse' ? place(follow, tune, sh, at.index, at.seg, at.t, times) : null;
+        const key = f ? `${f.stanza}:${f.line}` : '';
+        if (key !== last) {
+          last = key;
+          onfollow(f);
+        }
+      }, 100);
     } catch (e) {
       error = (e as Error).message || 'This browser cannot play music';
     }
   }
 
+  /** The stanza and line being sung at tune time t of a verse pass (Version 55's rules). */
+  function place(
+    follow: typeof import('../../lib/music/follow'),
+    tune: Tune,
+    sh: Shape,
+    index: number,
+    seg: Segment,
+    t: number,
+    cache: Map<number, { times: number[]; nl: number; vi: number; ri: number }>,
+  ): Follow | null {
+    let c = cache.get(index);
+    if (!c) {
+      const vIdx = parts.flatMap((p, i) => (p.label === 'Refrain' || p.label === 'Chorus 2' ? [] : [i]));
+      if (!vIdx.length) return null;
+      const vi = vIdx[Math.min(seg.v, vIdx.length - 1)]!;
+      // The refrain sung after this verse: shown after it, or only once at the top.
+      let ri = parts[vi + 1]?.label === 'Refrain' ? vi + 1 : -1;
+      const own = entry.verses[Math.min(seg.v, entry.verses.length - 1)];
+      const ref = ri >= 0 ? parts[ri]!.lines : (own?.r ?? entry.hymn.r ?? []);
+      if (ri < 0 && ref.length) ri = parts.findIndex((p) => p.label === 'Refrain');
+      const lines = [...parts[vi]!.lines, ...ref];
+      c = { times: follow.passLineTimes(tune, sh, seg, lines), nl: parts[vi]!.lines.length, vi, ri };
+      cache.set(index, c);
+    }
+    const li = follow.lineAt(c.times, t);
+    if (li < c.nl) return { stanza: c.vi, line: li };
+    return c.ri >= 0 ? { stanza: c.ri, line: li - c.nl } : { stanza: c.vi, line: c.nl - 1 };
+  }
+
+  /** Whether this hymn has a tune (Present shows a Play button if so). */
+  export function hasMusic() {
+    return !!path;
+  }
+
+  /** Play or stop (also used by Present). */
+  export function toggle() {
+    if (playing) stop();
+    else void play();
+  }
+
   function stop() {
+    if (ticker) clearInterval(ticker);
+    ticker = null;
     synth?.stop();
     playing = false;
     part = '';
+    onfollow(null);
   }
   onDestroy(stop);
 </script>

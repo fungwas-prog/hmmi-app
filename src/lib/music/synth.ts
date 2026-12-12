@@ -1,9 +1,9 @@
 /**
  * A small hymn player: reads a MIDI tune and plays it through Web Audio with
- * an organ or piano voice. Speed, key, number of verses and an intro (the end
- * of the tune, as in Version 55) can be set.
+ * an organ or piano voice, part by part (see follow.ts for the parts).
  */
 import { Midi } from '@tonejs/midi';
+import type { Segment } from './follow';
 
 export interface Note {
   time: number;
@@ -40,14 +40,6 @@ export function readTune(buf: ArrayBuffer): Tune {
   return { notes, length };
 }
 
-/** Where the intro starts: the note nearest 75% of the way through (Version 55). */
-export function introStart(tune: Tune): number {
-  const target = tune.length * 0.75;
-  let best = 0;
-  for (const n of tune.notes) if (Math.abs(n.time - target) < Math.abs(best - target)) best = n.time;
-  return best;
-}
-
 const freq = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 
 export class Player {
@@ -56,8 +48,15 @@ export class Player {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stops: ReturnType<typeof setTimeout>[] = [];
 
-  /** Plays the tune; calls onVerse(0 = intro, 1..n) as each part starts, and onEnd at the end. */
-  play(tune: Tune, o: PlayOptions, onVerse: (v: number) => void, onEnd: () => void) {
+  private start = 0;
+  private rate = 1;
+  private timeline: { at: number; seg: Segment }[] = [];
+
+  /**
+   * Plays the parts in order: each part's notes [from, to) of the tune. Parts of a full
+   * accompaniment follow straight on (gap 0); a one-pass tune pauses briefly between verses.
+   */
+  play(tune: Tune, parts: Segment[], o: PlayOptions, gap: number, onEnd: () => void) {
     this.stop();
     const Ctx =
       window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -67,30 +66,36 @@ export class Player {
     master.gain.value = 0.18;
     master.connect(ctx.destination);
 
-    const rate = o.speed / 100;
-    const start = ctx.currentTime + 0.15;
+    const rate = (this.rate = o.speed / 100);
+    const start = (this.start = ctx.currentTime + 0.15);
     let offset = 0;
-    const parts: { from: number; label: number }[] = [];
-    if (o.intro) {
-      const from = introStart(tune);
-      parts.push({ from: offset, label: 0 });
-      for (const n of tune.notes) if (n.time >= from) this.note(n, start + (offset + n.time - from) / rate, rate, o);
-      offset += tune.length - from + 0.6;
-    }
-    for (let v = 1; v <= o.verses; v++) {
-      parts.push({ from: offset, label: v });
-      for (const n of tune.notes) this.note(n, start + (offset + n.time) / rate, rate, o);
-      offset += tune.length + 0.4;
-    }
-    for (const p of parts)
-      this.stops.push(setTimeout(() => onVerse(p.label), (start - ctx.currentTime + p.from / rate) * 1000));
+    this.timeline = [];
+    parts.forEach((seg, i) => {
+      if (i) offset += seg.kind === 'verse' && parts[i - 1]!.kind === 'intro' && gap ? 0.6 : gap;
+      this.timeline.push({ at: offset, seg });
+      for (const n of tune.notes)
+        if (n.time >= seg.from - 1e-6 && n.time < seg.to - 1e-6)
+          this.note(n, start + (offset + n.time - seg.from) / rate, rate, o);
+      offset += seg.to - seg.from;
+    });
     this.timer = setTimeout(
       () => {
         this.stop();
         onEnd();
       },
-      (start - ctx.currentTime + offset / rate) * 1000,
+      (start - ctx.currentTime + offset / rate) * 1000 + 300,
     );
+  }
+
+  /** Where the music is now: the part playing and the tune time within it (null before it starts). */
+  where(): { index: number; seg: Segment; t: number } | null {
+    if (!this.ctx || !this.timeline.length) return null;
+    const played = (this.ctx.currentTime - this.start) * this.rate;
+    if (played < 0) return null;
+    let i = 0;
+    while (i + 1 < this.timeline.length && played >= this.timeline[i + 1]!.at) i++;
+    const { at, seg } = this.timeline[i]!;
+    return { index: i, seg, t: Math.min(seg.to, seg.from + played - at) };
   }
 
   private note(n: Note, at: number, rate: number, o: PlayOptions) {
@@ -130,5 +135,6 @@ export class Player {
     if (this.ctx) void this.ctx.close().catch(() => {});
     this.ctx = null;
     this.master = null;
+    this.timeline = [];
   }
 }

@@ -1,0 +1,109 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { lineAt, lineTimes, melody, passLineTimes, plan, shape, syllables } from '../../src/lib/music/follow';
+import { readTune, type Note, type Tune } from '../../src/lib/music/synth';
+import { bookEntries, type Hymnal } from '../../shared/hymns';
+
+/** A made-up tune: one melody note per syllable, a long note (a breath) at the end of each line. */
+function sung(lines: number[], passes = 1, introNotes = 0): Tune {
+  const notes: Note[] = [];
+  let t = 0;
+  const add = (pitch: number, d: number) => {
+    notes.push({ time: t, duration: d * 0.9, midi: pitch, velocity: 0.7 });
+    notes.push({ time: t, duration: d * 0.9, midi: pitch - 12, velocity: 0.5 });
+    t += d;
+  };
+  for (let i = 0; i < introNotes; i++) add(60 + (i % 5), 0.5);
+  for (let p = 0; p < passes; p++)
+    lines.forEach((n, li) => {
+      for (let k = 0; k < n; k++) add(60 + ((k * 3 + li * 2) % 12), k === n - 1 ? 1.5 : 0.5);
+    });
+  return { notes, length: t };
+}
+
+describe('syllables', () => {
+  it('counts syllables the way a hymn is sung', () => {
+    expect(syllables('Amazing grace, how sweet the sound')).toBe(8);
+    expect(syllables('That saved a wretch like me')).toBe(6);
+    expect(syllables('Holy, holy, holy! Lord God Almighty!')).toBe(11);
+  });
+});
+
+describe('following the words', () => {
+  const words = [
+    'Amazing grace, how sweet the sound',
+    'That saved a wretch like me',
+    'I once was lost',
+    'But now am found',
+  ];
+  const syl = words.map(syllables);
+
+  it('finds each line where its notes start', () => {
+    const tune = sung(syl);
+    const times = lineTimes(tune, 0, tune.length, words);
+    // Line k starts after the notes of the lines before it.
+    let t = 0;
+    const expected = [0];
+    syl.slice(0, -1).forEach((n) => {
+      t += (n - 1) * 0.5 + 1.5;
+      expected.push(t);
+    });
+    times.forEach((x, k) => expect(x).toBeCloseTo(expected[k]!, 5));
+    expect(lineAt(times, 0.1)).toBe(0);
+    expect(lineAt(times, expected[2]! + 0.1)).toBe(2);
+    expect(lineAt(times, tune.length)).toBe(3);
+  });
+
+  it('plays a one-pass tune once per verse, after an intro from its end', () => {
+    const tune = sung(syl);
+    const sh = shape(
+      tune,
+      3,
+      syl.reduce((a, b) => a + b),
+    );
+    expect(sh.one).toBe(true);
+    const segs = plan(sh, 3, true);
+    expect(segs.map((s) => s.kind)).toEqual(['intro', 'verse', 'verse', 'verse']);
+    expect(segs[1]).toMatchObject({ from: 0, to: tune.length });
+  });
+
+  it('finds the verses in a full accompaniment instead of repeating the whole file', () => {
+    const tune = sung(syl, 4, 12);
+    const sh = shape(
+      tune,
+      4,
+      syl.reduce((a, b) => a + b),
+    );
+    expect(sh.one).toBe(false);
+    expect(sh.passes).toHaveLength(4);
+    expect(sh.intro).not.toBeNull();
+    const segs = plan(sh, 4, true);
+    // Each verse's lines start at the same place within its pass.
+    const first = passLineTimes(tune, sh, segs[1]!, words).map((t) => t - segs[1]!.from);
+    const last = passLineTimes(tune, sh, segs[4]!, words).map((t) => t - segs[4]!.from);
+    first.forEach((t, k) => expect(last[k]).toBeCloseTo(t, 3));
+  });
+
+  it('times every line of a real hymn in order, inside the verse', () => {
+    const cis = JSON.parse(readFileSync('content/hymns/cis.json', 'utf8')) as Hymnal['cis'];
+    const sdah = JSON.parse(readFileSync('content/hymns/sdah.json', 'utf8')) as Hymnal['sdah'];
+    const e = bookEntries({ cis, sdah }, 'z').find((x) => x.num === 1)!;
+    const file = readFileSync(`content/tunes/cis/1.mid`);
+    const tune = readTune(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+    expect(melody(tune).length).toBeGreaterThan(10);
+    const lines = [...e.verses[0]!.l, ...(e.verses[0]!.r ?? e.hymn.r ?? [])];
+    const sh = shape(
+      tune,
+      e.verses.length,
+      lines.reduce((a, l) => a + syllables(l), 0),
+    );
+    const seg = plan(sh, 1, false)[0]!;
+    const times = passLineTimes(tune, sh, seg, lines);
+    expect(times).toHaveLength(lines.length);
+    expect(times[0]).toBe(seg.from);
+    for (let k = 1; k < times.length; k++) {
+      expect(times[k]!).toBeGreaterThan(times[k - 1]!);
+      expect(times[k]!).toBeLessThan(seg.to);
+    }
+  });
+});

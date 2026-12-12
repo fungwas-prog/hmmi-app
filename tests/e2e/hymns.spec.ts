@@ -67,7 +67,7 @@ test('after saving the tunes once, hymns and music work with no network (Phase 2
   await page.getByText(/Music on this phone/).click();
   await page.getByRole('button', { name: 'Save all tunes' }).click();
   await expect(page.getByText('Saved on this phone for offline use.')).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText(/Music on this phone: 684 of 684 tunes/)).toBeVisible();
+  await expect(page.getByText(/Music on this phone: 953 of 953 tunes/)).toBeVisible();
   await page.waitForFunction(async () => !!(await navigator.serviceWorker?.ready));
 
   await context.setOffline(true);
@@ -80,4 +80,27 @@ test('after saving the tunes once, hymns and music work with no network (Phase 2
   await expect(page.getByText(/♪ (Intro|Verse 1 of)/)).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: '■ Stop' }).click();
   await context.setOffline(false);
+});
+
+test('the line being sung lights up while the music plays, and Present follows it', async ({ page }) => {
+  await openHymns(page);
+  await openNumber(page, pew12.num);
+  await expect(page.getByRole('heading', { name: pew12.title })).toBeVisible();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('checkbox', { name: 'Intro' }).uncheck();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: '▶ Play' }).click();
+
+  const lit = page.locator('.text .ln.on');
+  await expect(lit).toHaveCount(1, { timeout: 10_000 });
+  await expect(lit).toHaveText(pew12.verses[0]!.l[0]!);
+  // A few seconds on, a later line of verse 1 is lit.
+  await expect(lit).toHaveText(pew12.verses[0]!.l[1]!, { timeout: 20_000 });
+
+  await page.getByRole('button', { name: '📺 Present' }).click();
+  const slide = page.getByRole('dialog', { name: `Presenting ${pew12.title}` });
+  await expect(slide.locator('.ln.on')).toHaveCount(1);
+  await slide.getByRole('button', { name: '■ Stop' }).click();
+  await expect(slide.locator('.ln.on')).toHaveCount(0);
+  await expect(slide.getByRole('button', { name: '▶ Play' })).toBeVisible();
 });

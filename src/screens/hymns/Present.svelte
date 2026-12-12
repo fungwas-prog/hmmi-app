@@ -1,11 +1,29 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { BOOK_TAG, type Entry } from '../../../shared/hymns';
+  import type { Follow } from '../../lib/music/follow';
 
-  let { entry, parts, onclose }: { entry: Entry; parts: { label: string; lines: string[] }[]; onclose: () => void } =
-    $props();
+  let {
+    entry,
+    parts,
+    follow = null,
+    playing = false,
+    onplay,
+    onclose,
+  }: {
+    entry: Entry;
+    parts: { label: string; lines: string[] }[];
+    /** While the music plays, the slides follow it and the sung line lights up. */
+    follow?: Follow | null;
+    playing?: boolean;
+    onplay?: () => void;
+    onclose: () => void;
+  } = $props();
 
   let i = $state(0);
+  $effect(() => {
+    if (follow) i = follow.stanza;
+  });
   let el: HTMLDivElement;
   const go = (by: number) => (i = Math.min(parts.length - 1, Math.max(0, i + by)));
 
@@ -40,12 +58,15 @@
   <button class="slide" onclick={() => go(1)} aria-label="Next stanza">
     {#if parts[i]!.label === 'Refrain'}<em>Refrain</em>{:else}<small>{parts[i]!.label}</small>{/if}
     <span>
-      {#each parts[i]!.lines as line, j (j)}{line}<br />{/each}
+      {#each parts[i]!.lines as line, j (j)}<span class="ln" class:on={follow?.stanza === i && follow.line === j}>
+          {line}
+        </span><br />{/each}
     </span>
   </button>
   <footer>
     <button onclick={() => go(-1)} disabled={i === 0} aria-label="Previous stanza">‹</button>
     <span aria-live="polite">{i + 1} / {parts.length}</span>
+    {#if onplay}<button class="play" onclick={onplay}>{playing ? '■ Stop' : '▶ Play'}</button>{/if}
     <button onclick={() => go(1)} disabled={i === parts.length - 1} aria-label="Next stanza">›</button>
   </footer>
 </div>
@@ -100,5 +121,19 @@
     font-family: var(--font);
     font-size: 1rem;
     color: #c7dcf5;
+  }
+  .ln {
+    opacity: 0.85;
+    transition:
+      opacity 0.2s,
+      color 0.2s;
+  }
+  .ln.on {
+    opacity: 1;
+    color: #ffd166;
+  }
+  footer .play {
+    padding: 0 1rem;
+    font-size: var(--text-md, 1rem);
   }
 </style>

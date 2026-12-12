@@ -4,6 +4,7 @@
   import type { HymnPrefs } from '../../lib/content/prefs.svelte';
   import Present from './Present.svelte';
   import Player from './Player.svelte';
+  import type { Follow } from '../../lib/music/follow';
 
   let {
     entry,
@@ -26,6 +27,16 @@
   const parts = $derived(stanzas(entry, prefs.repeat));
   const fav = $derived(prefs.isFavourite(entry.key));
   let presenting = $state(false);
+  // The line being sung while the music plays, lit up and kept in view.
+  let now = $state<Follow | null>(null);
+  let playing = $state(false);
+  let player = $state<ReturnType<typeof Player>>();
+  let textEl = $state<HTMLDivElement>();
+  $effect(() => {
+    if (!now || presenting || !textEl) return;
+    const line = textEl.querySelectorAll('.stanza')[now.stanza]?.querySelectorAll('.ln')[now.line];
+    line?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
   let toast = $state('');
   const h = $derived(entry.hymn);
   // An SDA hymn that is also in Christ in Song.
@@ -85,7 +96,7 @@
     {/if}
   </div>
 
-  <Player {entry} />
+  <Player bind:this={player} bind:playing {entry} {parts} onfollow={(f) => (now = f)} />
 
   {#if h.cr}
     <p class="note">
@@ -101,12 +112,18 @@
         Show the refrain after every verse
       </label>
     {/if}
-    <div class="text">
+    <div class="text" bind:this={textEl}>
       {#each parts as p, i (i)}
-        <section class="stanza" class:refrain={p.label === 'Refrain' || p.label === 'Chorus 2'}>
+        <section
+          class="stanza"
+          class:refrain={p.label === 'Refrain' || p.label === 'Chorus 2'}
+          class:sung={now?.stanza === i}
+        >
           <span class="num" aria-hidden={p.label === 'Refrain'}>{p.label === 'Refrain' ? '' : p.label}</span>
           <p>
-            {#each p.lines as line, j (j)}{line}<br />{/each}
+            {#each p.lines as line, j (j)}<span class="ln" class:on={now?.stanza === i && now.line === j}>
+                {line}
+              </span><br />{/each}
           </p>
         </section>
       {/each}
@@ -124,7 +141,16 @@
 </article>
 
 {#if toast}<div class="toast" role="status">{toast}</div>{/if}
-{#if presenting}<Present {entry} {parts} onclose={() => (presenting = false)} />{/if}
+{#if presenting}
+  <Present
+    {entry}
+    {parts}
+    follow={now}
+    {playing}
+    onplay={player?.hasMusic() ? () => player?.toggle() : undefined}
+    onclose={() => (presenting = false)}
+  />
+{/if}
 
 <style>
   .hymn {
@@ -171,6 +197,19 @@
   }
   .stanza p {
     margin: 0;
+  }
+  .stanza.sung {
+    border-left: 3px solid var(--c-brand);
+    margin-left: -3px;
+  }
+  .ln {
+    border-radius: 4px;
+    transition: background-color 0.2s;
+  }
+  .ln.on {
+    background: color-mix(in srgb, var(--c-brand) 18%, transparent);
+    color: var(--c-text);
+    font-weight: 600;
   }
   .num {
     color: var(--c-muted);

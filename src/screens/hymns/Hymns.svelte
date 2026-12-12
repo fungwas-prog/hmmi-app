@@ -72,7 +72,11 @@
           : 'Saved on this phone for offline use.';
   }
   const totalTunes = $derived(
-    hymnsContent.manifest ? hymnsContent.manifest.tunes.cis.length + hymnsContent.manifest.tunes.sdah.length : 0,
+    hymnsContent.manifest
+      ? hymnsContent.manifest.tunes.cis.length +
+          hymnsContent.manifest.tunes.sdah.length +
+          (hymnsContent.manifest.tunes.elder?.length ?? 0)
+      : 0,
   );
 
   function step(e: Entry, by: number) {
