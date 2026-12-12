@@ -761,6 +761,26 @@ describe('expense requests', () => {
   });
 });
 
+describe('messages after a service', () => {
+  it('lets Elders record a WhatsApp sent, once per person and service', async () => {
+    const id = '2026-12-12~sabbath-service_p-ann_whatsapp';
+    const log = (uid: string) => ({
+      serviceId: '2026-12-12~sabbath-service',
+      personId: 'p-ann',
+      channel: 'whatsapp',
+      audience: 'came',
+      by: uid,
+      sentAt: serverTimestamp(),
+      ...meta(),
+    });
+    await assertSucceeds(setDoc(doc(elder(), `messageLog/${id}`), log('u-elder')));
+    await assertSucceeds(getDoc(doc(elder(), `messageLog/${id}`)));
+    await assertFails(setDoc(doc(usher(), `messageLog/${id}`), log('u-usher')));
+    await assertFails(setDoc(doc(elder(), 'messageLog/other-id'), log('u-elder')));
+    await assertFails(getDoc(doc(member(), `messageLog/${id}`)));
+  });
+});
+
 describe('personal preferences', () => {
   it('keeps hymn favourites private to the account', async () => {
     const prefs = { favourites: ['z:12', 'sdah:100'], updatedAt: serverTimestamp(), ...meta() };

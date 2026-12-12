@@ -14,6 +14,7 @@
     finance: 'Finance',
     expenses: 'Expenses',
     admin: 'Admin',
+    messages: 'Messages',
     care: 'Care',
     people: 'People',
     hymns: 'Hymns',
@@ -27,6 +28,7 @@
     finance: '💰',
     expenses: '📝',
     admin: '⚙️',
+    messages: '✉️',
     care: '🙏',
     people: '👥',
     hymns: '🎵',
@@ -141,6 +143,10 @@
           personId={access.personId}
           name={user.displayName ?? user.email ?? ''}
         />
+      {/await}
+    {:else if current === 'messages'}
+      {#await import('./messages/Messages.svelte') then { default: Messages }}
+        <Messages uid={user.uid} />
       {/await}
     {:else if current === 'admin'}
       {#await import('./admin/AdminScreen.svelte') then { default: AdminScreen }}

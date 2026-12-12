@@ -69,7 +69,18 @@ export function sessionExpired(roles: readonly Role[], authTimeSec: number, nowM
 
 /** The bottom tabs: five fixed tabs chosen by role, then More. */
 export type Tab =
-  'home' | 'checkin' | 'register' | 'finance' | 'expenses' | 'care' | 'people' | 'hymns' | 'bible' | 'admin' | 'more';
+  | 'home'
+  | 'checkin'
+  | 'register'
+  | 'finance'
+  | 'expenses'
+  | 'care'
+  | 'people'
+  | 'hymns'
+  | 'bible'
+  | 'messages'
+  | 'admin'
+  | 'more';
 
 /** Anyone with a church role beyond member can ask for church money (Version 55's rule). */
 export const isLeader = (roles: readonly Role[]) => roles.some((r) => r !== 'member');
@@ -84,7 +95,7 @@ export function screensFor(roles: readonly Role[]): Tab[] {
   // Everyone can ask for prayer, help or a visit (Care), as in Version 55.
   wanted.push('care');
   if (isLeader(roles)) wanted.push('expenses');
-  if (isElder(roles)) wanted.push('admin');
+  if (isElder(roles)) wanted.push('messages', 'admin');
   return [...new Set(wanted)];
 }
 

@@ -412,6 +412,19 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Messages after a service (Elders): a record of each WhatsApp sent, so nobody is
+    // sent the same message twice. The message itself goes from the Elder's own phone.
+    match /messageLog/{messageId} {
+      allow read: if isElder();
+      allow create, update: if isElder()
+        && data().keys().hasOnly(['serviceId', 'personId', 'channel', 'audience', 'by', 'sentAt', 'opId', 'device', 'tapAt'])
+        && data().serviceId is string && data().serviceId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}~[a-z0-9-]{1,48}$')
+        && str(data().personId, 64) && data().channel == 'whatsapp' && data().audience in ['came', 'missed']
+        && messageId == data().serviceId + '_' + data().personId + '_' + data().channel
+        && byMe('by') && stampedNow('sentAt') && opMeta();
+      allow delete: if false;
+    }
+
     // ---- Personal preferences ----------------------------------------------
 
     // Hymn favourites and similar settings, only for the account itself.
