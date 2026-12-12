@@ -54,6 +54,12 @@
     current = tab;
     localStorage.setItem('hmmi:tab', tab);
   }
+  /** Opens the Bible at a passage (from Home's readings). */
+  let bibleAt = $state<{ book: number; chapter: number; verse?: number } | null>(null);
+  function openBible(ref: { book: number; chapter: number; verse?: number }) {
+    bibleAt = ref;
+    go('bible');
+  }
   let signingOut = $state(false);
   let warnUnsent = $state(false);
   let showOutbox = $state(false);
@@ -91,6 +97,7 @@
             .filter((t) => t !== 'home')
             .map((t) => ({ tab: t, label: TAB_LABELS[t], icon: TAB_ICONS[t] }))}
           ongo={go}
+          onbible={openBible}
         />
       {/await}
     {:else if current === 'checkin'}
@@ -103,7 +110,7 @@
       {/await}
     {:else if current === 'bible'}
       {#await import('./bible/BibleScreen.svelte') then { default: BibleScreen }}
-        <BibleScreen />
+        <BibleScreen open={bibleAt} />
       {/await}
     {:else if current === 'register'}
       {#await import('./register/RegisterScreen.svelte') then { default: RegisterScreen }}

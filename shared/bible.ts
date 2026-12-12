@@ -234,3 +234,18 @@ export function segments(verse: string, mark: 1 | string[] | undefined): Segment
       ),
   );
 }
+
+/**
+ * Splits service readings ("Colossians 3:1; Isaiah 14:4-7, Psalms 23") into passages,
+ * each with the place to open (its first verse) when it can be read.
+ */
+export function readingRefs(text: string): { label: string; ref: Ref | null }[] {
+  return text
+    .split(/[;\n]|,(?!\s*\d)/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((label) => ({
+      label,
+      ref: parseRef(label.replace(/\s*[-–]\s*\d+(?::\d+)?\s*$/, '').replace(/,\s*\d+$/, '')),
+    }));
+}

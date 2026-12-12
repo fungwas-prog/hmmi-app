@@ -7,6 +7,7 @@
   import HomeEditor, { type Kind, type Values } from './HomeEditor.svelte';
   import { current, fastingLine, latestNotes, sabbathLine, upcoming } from '../../../shared/home';
   import { isLeader, type Role, type Tab } from '../../../shared/roles';
+  import { readingRefs, type Ref } from '../../../shared/bible';
 
   let {
     uid,
@@ -17,6 +18,7 @@
     fallbackName,
     shortcuts,
     ongo,
+    onbible,
   }: {
     uid: string;
     /** Elders write service notes, announcements and programmes. */
@@ -27,6 +29,8 @@
     fallbackName: string;
     shortcuts: { tab: Tab; label: string; icon: string }[];
     ongo: (t: Tab) => void;
+    /** Opens the Bible at a passage. */
+    onbible: (r: Ref) => void;
   } = $props();
 
   interface Note {
@@ -265,7 +269,18 @@
         </h3>
         {#if n.sermonTitle}<p class="sermon">“{n.sermonTitle}”</p>{/if}
         {#if n.preacher}<p><b>Preacher:</b> {n.preacher}</p>{/if}
-        {#if n.readings}<p><b>Readings:</b> {n.readings}</p>{/if}
+        {#if n.readings}
+          <p class="readings">
+            <b>Readings:</b>
+            {#each readingRefs(n.readings) as r, i (i)}
+              {#if r.ref}
+                <button class="link" onclick={() => onbible(r.ref!)} aria-label="Open {r.label} in the Bible">
+                  📖 {r.label}
+                </button>
+              {:else}<span>{r.label}</span>{/if}
+            {/each}
+          </p>
+        {/if}
         {#if n.prayerPoints}
           <p><b>Prayer points</b></p>
           <ul>
@@ -411,6 +426,22 @@
   }
   .panel p {
     margin: 0.25rem 0;
+  }
+  .readings {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+  }
+  .link {
+    min-height: 36px;
+    padding: 0 0.25rem;
+    border: 0;
+    background: none;
+    color: var(--c-brand);
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
   }
   .sermon {
     font-size: var(--text-lg);

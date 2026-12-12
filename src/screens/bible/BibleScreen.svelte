@@ -1,5 +1,7 @@
 <script lang="ts">
   import Bible from './Bible.svelte';
+
+  let { open = null }: { open?: { book: number; chapter: number; verse?: number } | null } = $props();
 </script>
 
-<Bible />
+{#key open}<Bible {open} />{/key}

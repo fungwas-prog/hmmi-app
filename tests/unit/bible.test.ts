@@ -38,3 +38,24 @@ describe('red letters and italics', () => {
     ]);
   });
 });
+
+describe('service readings', () => {
+  it('splits the readings and opens each at its first verse', async () => {
+    const { readingRefs } = await import('../../shared/bible');
+    const r = readingRefs('Colossians 3:1; Isaiah 14:4-7, Psalms 23\nJohn 3:16, 18; not a book');
+    expect(r.map((x) => x.label)).toEqual([
+      'Colossians 3:1',
+      'Isaiah 14:4-7',
+      'Psalms 23',
+      'John 3:16, 18',
+      'not a book',
+    ]);
+    expect(r.map((x) => x.ref && `${x.ref.book}:${x.ref.chapter}:${x.ref.verse ?? ''}`)).toEqual([
+      '51:3:1',
+      '23:14:4',
+      '19:23:',
+      '43:3:16',
+      null,
+    ]);
+  });
+});

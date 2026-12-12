@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import {
     BOOKS,
     NEW_TESTAMENT,
@@ -11,6 +11,9 @@
   } from '../../../shared/bible';
   import { bibleContent } from '../../lib/content/bible.svelte';
 
+  /** A passage to open at (from Home's readings); otherwise where the reader left off. */
+  let { open = null }: { open?: { book: number; chapter: number; verse?: number } | null } = $props();
+
   const KEY = 'hmmi:bible';
   const saved = (() => {
     try {
@@ -19,13 +22,14 @@
       return {};
     }
   })();
+  const start = untrack(() => open);
   let tr = $state<Translation>(saved.tr === 'BSB' ? 'BSB' : 'KJV');
-  let bookNo = $state<number>(saved.book ?? 43);
-  let chapter = $state<number>(saved.chapter ?? 3);
+  let bookNo = $state<number>(start?.book ?? saved.book ?? 43);
+  let chapter = $state<number>(start?.chapter ?? saved.chapter ?? 3);
   let size = $state<number>(saved.size ?? 18);
   let red = $state<boolean>(saved.red ?? true);
   let rate = $state<number>(saved.rate ?? 1);
-  let verse = $state<number | null>(null);
+  let verse = $state<number | null>(start?.verse ?? null);
 
   let book = $state<BibleBook | null>(null);
   let loading = $state(true);
