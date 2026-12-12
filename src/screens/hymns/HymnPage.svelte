@@ -6,6 +6,7 @@
   import Player from './Player.svelte';
   import type { Follow } from '../../lib/music/follow';
   import type { HymnTimings } from '../../lib/content/timings.svelte';
+  import type { DjControl } from './dj';
 
   let {
     entry,
@@ -17,7 +18,11 @@
     onopen,
     timings = null,
     elder = false,
+    dj = null,
+    autoplay = $bindable(false),
   }: {
+    dj?: DjControl | null;
+    autoplay?: boolean;
     timings?: HymnTimings | null;
     elder?: boolean;
     entry: Entry;
@@ -101,7 +106,17 @@
     {/if}
   </div>
 
-  <Player bind:this={player} bind:playing {entry} {parts} {timings} {elder} onfollow={(f) => (now = f)} />
+  <Player
+    bind:this={player}
+    bind:playing
+    {entry}
+    {parts}
+    {timings}
+    {elder}
+    {dj}
+    bind:autoplay
+    onfollow={(f) => (now = f)}
+  />
 
   {#if h.cr}
     <p class="note">

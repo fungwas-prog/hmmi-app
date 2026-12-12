@@ -381,8 +381,11 @@ service cloud.firestore {
     match /userPrefs/{userId} {
       allow read: if signedIn() && userId == uid();
       allow create, update: if signedIn() && userId == uid()
-        && data().keys().hasOnly(['favourites', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && data().keys().hasOnly(['favourites', 'like', 'heard', 'updatedAt', 'opId', 'device', 'tapAt'])
         && (!('favourites' in data()) || (data().favourites is list && data().favourites.size() <= 1000))
+        // Auto DJ: 👍/👎 and what was played to the end or stopped early, per hymn.
+        && (!('like' in data()) || (data().like is map && data().like.size() <= 2000))
+        && (!('heard' in data()) || (data().heard is map && data().heard.size() <= 3000))
         && stampedNow('updatedAt') && opMeta();
       allow delete: if false;
     }

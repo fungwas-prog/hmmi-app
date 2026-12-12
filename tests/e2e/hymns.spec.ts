@@ -175,3 +175,32 @@ test('on a slow phone the music starts with the first notes, none silent or late
   // ... and nothing far ahead: notes go to the engine shortly before they sound.
   expect(Math.max(...notes.map((n) => n.lead))).toBeLessThan(0.8);
 });
+
+test('Auto DJ shows what is next, moves on to it and plays it; 👍 is kept with the account', async ({ page }) => {
+  await openHymns(page);
+  await openNumber(page, pew12.num);
+  await page.getByRole('button', { name: 'I like this hymn' }).click();
+  await expect(page.getByRole('button', { name: 'I like this hymn' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '🔀 Auto DJ' }).click();
+  await page.getByRole('combobox', { name: 'Which hymns' }).selectOption('cis');
+  await page.getByRole('button', { name: '▶ Play' }).click();
+  const next = page.getByTestId('up-next');
+  await expect(next).toContainText(/Up next: CIS \d+ · /);
+  const title = (await next.textContent())!.replace(/^Up next: CIS \d+ · /, '').trim();
+  await page.getByRole('button', { name: 'Skip to the next hymn' }).click();
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  // It starts by itself.
+  await expect(page.getByRole('button', { name: '■ Stop' })).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('button', { name: '■ Stop' }).click();
+  await page.getByRole('button', { name: '🔀 Auto DJ' }).click();
+  await expect
+    .poll(
+      async () => {
+        const p = (await readAll('userPrefs'))[0]?.data as
+          { like?: Record<string, number>; heard?: object } | undefined;
+        return p?.like?.[String(pew12.hymn.n)];
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(1);
+});

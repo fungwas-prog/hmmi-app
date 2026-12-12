@@ -13,6 +13,8 @@
   import type { HymnTimings } from '../../lib/content/timings.svelte';
   import { hymnsContent } from '../../lib/content/hymns.svelte';
   import { tunePath } from '../../../shared/hymns';
+  import { heard, like, pick, type DjBook } from '../../../shared/dj';
+  import type { DjControl } from './dj';
 
   let {
     hymnal,
@@ -85,6 +87,57 @@
       : 0,
   );
 
+  // ---- Auto DJ (kept on this phone: on/off and which hymns) ----
+  const DJ_KEY = 'hmmi:dj';
+  const djSaved = (() => {
+    try {
+      return JSON.parse(localStorage.getItem(DJ_KEY) ?? '{}') as { on?: boolean; book?: DjBook };
+    } catch {
+      return {};
+    }
+  })();
+  let djOn = $state(djSaved.on ?? false);
+  let djBook = $state<DjBook>(djSaved.book ?? 'mix');
+  let autoplay = $state(false);
+  let heardRecently: number[] = [];
+  const saveDj = () => localStorage.setItem(DJ_KEY, JSON.stringify({ on: djOn, book: djBook }));
+  // Hymns Auto DJ can play: words in the app and a tune.
+  const playable = $derived(
+    hymnsContent.manifest
+      ? [...books.z, ...books.sdah].filter(
+          (e) => e.verses.length && !e.hymn.cr && tunePath(e, hymnsContent.manifest!.tunes),
+        )
+      : [],
+  );
+  const favN = $derived(new Set(favourites.map((e) => e.hymn.n)));
+  const dj: DjControl = $derived({
+    on: djOn,
+    book: djBook,
+    setOn: (on) => {
+      djOn = on;
+      saveDj();
+    },
+    setBook: (b) => {
+      djBook = b;
+      saveDj();
+    },
+    next: (cur) => pick(playable, cur, prefs.dj, favN, djBook, heardRecently, Date.now()),
+    heard: (e, fraction) => {
+      prefs.saveDj(heard(prefs.dj, e.hymn.n, fraction, Date.now()));
+      heardRecently = [e.hymn.n, ...heardRecently.filter((n) => n !== e.hymn.n)].slice(0, 40);
+    },
+    advance: (e) => {
+      if (e.book !== prefs.book) prefs.setBook(e.book);
+      show(e);
+      autoplay = true;
+    },
+    like: (e, v) => {
+      prefs.saveDj(like(prefs.dj, e.hymn.n, v));
+      message = '';
+    },
+    likeOf: (e) => prefs.dj.like[e.hymn.n] ?? 0,
+  });
+
   function step(e: Entry, by: number) {
     const list = entries;
     const i = list.findIndex((x) => x.key === e.key);
@@ -99,6 +152,8 @@
     {prefs}
     {timings}
     {elder}
+    {dj}
+    bind:autoplay
     {byKey}
     onback={() => (open = null)}
     onprev={() => open && step(open, -1)}

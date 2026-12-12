@@ -709,6 +709,21 @@ describe('personal preferences', () => {
     await assertFails(getDoc(doc(elder(), 'userPrefs/u-ann')));
     await assertFails(setDoc(doc(member(), 'userPrefs/u-other'), prefs));
     await assertFails(setDoc(doc(member(), 'userPrefs/u-ann'), { ...prefs, roles: ['admin'] }));
+    // Auto DJ's likes and listening history.
+    await assertSucceeds(
+      setDoc(
+        doc(member(), 'userPrefs/u-ann'),
+        { like: { '12': 1 }, heard: { '12': [1, 0, 29000000] }, updatedAt: serverTimestamp(), ...meta() },
+        { merge: true },
+      ),
+    );
+    await assertFails(
+      setDoc(
+        doc(member(), 'userPrefs/u-ann'),
+        { like: 'all', updatedAt: serverTimestamp(), ...meta() },
+        { merge: true },
+      ),
+    );
   });
 });
 

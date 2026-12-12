@@ -6,6 +6,7 @@
 import { doc, onSnapshot, type Firestore, type Unsubscribe } from 'firebase/firestore';
 import type { SyncEngine } from '../sync/engine';
 import type { Book } from '../../../shared/hymns';
+import { EMPTY_PREFS, type DjPrefs } from '../../../shared/dj';
 
 const KEY = 'hmmi:hymns';
 
@@ -22,6 +23,9 @@ export class HymnPrefs {
   recent = $state<string[]>([]);
   book = $state<Book>('z');
   favourites = $state<string[]>([]);
+  /** Auto DJ's 👍/👎 and listening history, kept with the account. */
+  dj = $state<DjPrefs>(EMPTY_PREFS);
+  private djTimer: ReturnType<typeof setTimeout> | null = null;
   private stop: Unsubscribe | null = null;
 
   constructor(
@@ -43,6 +47,9 @@ export class HymnPrefs {
       (snap) => {
         const f = snap.get('favourites');
         if (Array.isArray(f)) this.favourites = f;
+        const like = snap.get('like');
+        const heard = snap.get('heard');
+        if (!this.djTimer && (like || heard)) this.dj = { like: like ?? {}, heard: heard ?? {} };
       },
       () => {},
     );
@@ -83,6 +90,22 @@ export class HymnPrefs {
       label: on ? 'Add a favourite hymn' : 'Remove a favourite hymn',
     });
     return on;
+  }
+
+  /** Updates Auto DJ's record; saved to the account a moment later (one write for a few changes). */
+  saveDj(p: DjPrefs) {
+    this.dj = p;
+    if (this.djTimer) clearTimeout(this.djTimer);
+    this.djTimer = setTimeout(() => {
+      this.djTimer = null;
+      void this.sync.submit({
+        path: `userPrefs/${this.uid}`,
+        data: { like: this.dj.like, heard: this.dj.heard },
+        merge: true,
+        stamp: ['updatedAt'],
+        label: 'Auto DJ preferences',
+      });
+    }, 2500);
   }
 
   close() {

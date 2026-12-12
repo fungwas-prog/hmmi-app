@@ -1,10 +1,12 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { tunePath, type Entry } from '../../../shared/hymns';
+  import { BOOK_TAG, tunePath, type Entry } from '../../../shared/hymns';
   import { hymnsContent } from '../../lib/content/hymns.svelte';
   import type { PlayOptions, Player as SynthPlayer, Tune, Voice } from '../../lib/music/synth';
   import type { Follow, Segment, Shape } from '../../lib/music/follow';
   import type { HymnTimings } from '../../lib/content/timings.svelte';
+  import { DJ_BOOKS, type DjControl } from './dj';
+  import type { DjBook } from '../../../shared/dj';
 
   let {
     entry,
@@ -13,6 +15,8 @@
     onfollow,
     timings = null,
     elder = false,
+    dj = null,
+    autoplay = $bindable(false),
   }: {
     entry: Entry;
     parts: { label: string; lines: string[] }[];
@@ -22,6 +26,10 @@
     timings?: HymnTimings | null;
     /** Elders can tap along to set the timing. */
     elder?: boolean;
+    /** Auto DJ: hymn after hymn. */
+    dj?: DjControl | null;
+    /** Start playing as soon as this hymn opens (Auto DJ moved on to it). */
+    autoplay?: boolean;
   } = $props();
 
   const KEY = 'hmmi:player';
@@ -124,7 +132,8 @@
       const syl = v1 ? [...v1.l, ...(v1.r ?? entry.hymn.r ?? [])].reduce((a, l) => a + follow.syllables(l), 0) : 0;
       const sh = follow.shape(tune, numbered, syl);
       const segs = follow.plan(sh, verses, intro);
-      synth.play(tune, segs, { voice, speed, transpose, verses, intro }, sh.one ? 0.4 : 0, () => stop());
+      synth.play(tune, segs, { voice, speed, transpose, verses, intro }, sh.one ? 0.4 : 0, finished);
+      upNext = dj?.on ? dj.next(entry) : null;
       playing = true;
       now = { follow, tune, sh, path, cache: new Map() };
       let last = '';
@@ -174,7 +183,7 @@
 
   /** Play or stop (also used by Present). */
   export function toggle() {
-    if (playing) stop();
+    if (playing) stopByHand();
     else void play();
   }
 
@@ -219,12 +228,46 @@
     note = 'Back to automatic timing.';
   }
 
+  // ---- Auto DJ ----
+  let upNext = $state<Entry | null>(null);
+  /** The hymn played to its end: count it, and Auto DJ moves on. */
+  function finished() {
+    const chosen = upNext;
+    stop();
+    dj?.heard(entry, 1);
+    if (dj?.on) {
+      const n = chosen ?? dj.next(entry);
+      if (n) dj.advance(n);
+      else note = 'Auto DJ: no more hymns to choose from.';
+    }
+  }
+  /** Stopped by the listener: how much was heard counts (early stops count against). */
+  function stopByHand() {
+    if (playing) dj?.heard(entry, synth?.progress() ?? 0);
+    stop();
+  }
+  function skip() {
+    const n = upNext ?? dj?.next(entry);
+    stopByHand();
+    if (n) dj?.advance(n);
+  }
+  // Auto DJ opened this hymn: start it after a short pause.
+  $effect(() => {
+    if (!autoplay || !path) return;
+    const t = setTimeout(() => {
+      autoplay = false;
+      void play();
+    }, 1500);
+    return () => clearTimeout(t);
+  });
+
   function stop() {
     tap = null;
     if (ticker) clearInterval(ticker);
     ticker = null;
     synth?.stop();
     playing = false;
+    upNext = null;
     part = '';
     onfollow(null);
   }
@@ -236,12 +279,52 @@
     <p class="none">No music for this hymn yet.</p>
   {:else}
     <div class="main">
-      <button class="btn btn-primary" onclick={() => (playing ? stop() : play())}>
+      <button class="btn btn-primary" onclick={() => (playing ? stopByHand() : play())}>
         {playing ? '■ Stop' : loading ? 'Loading…' : '▶ Play'}
       </button>
       <span class="part" aria-live="polite">{part}</span>
       <button class="btn small" onclick={() => (open = !open)} aria-expanded={open}>Settings</button>
     </div>
+    {#if dj}
+      {@const mine = dj.likeOf(entry)}
+      <div class="dj">
+        <button class="btn small" aria-pressed={dj.on} class:on={dj.on} onclick={() => dj.setOn(!dj.on)}>
+          🔀 Auto DJ
+        </button>
+        {#if dj.on}
+          <select
+            aria-label="Which hymns"
+            value={dj.book}
+            onchange={(e) => dj.setBook(e.currentTarget.value as DjBook)}
+          >
+            {#each Object.entries(DJ_BOOKS) as [k, label] (k)}<option value={k}>{label}</option>{/each}
+          </select>
+          {#if playing}<button class="btn small" onclick={skip} aria-label="Skip to the next hymn">⏭</button>{/if}
+        {/if}
+        <span class="grow"></span>
+        <button
+          class="btn small"
+          aria-pressed={mine > 0}
+          class:on={mine > 0}
+          onclick={() => dj.like(entry, 1)}
+          aria-label="I like this hymn"
+        >
+          👍
+        </button>
+        <button
+          class="btn small"
+          aria-pressed={mine < 0}
+          class:on={mine < 0}
+          onclick={() => dj.like(entry, -1)}
+          aria-label="Not for me"
+        >
+          👎
+        </button>
+      </div>
+      {#if dj.on && upNext}
+        <p class="hint" data-testid="up-next">Up next: {BOOK_TAG[upNext.book]} {upNext.num} · {upNext.title}</p>
+      {/if}
+    {/if}
     {#if elder && playing && timings}
       <div class="timing">
         {#if tap}
@@ -308,6 +391,27 @@
   }
   .small {
     padding: 0 0.75rem;
+  }
+  .dj {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+  .dj select {
+    min-height: var(--tap);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-bg);
+    padding: 0 0.5rem;
+  }
+  .dj .on {
+    border-color: var(--c-brand);
+    background: var(--c-accent);
+  }
+  .grow {
+    flex: 1;
   }
   .timing {
     display: flex;

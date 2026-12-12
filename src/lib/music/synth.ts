@@ -124,6 +124,12 @@ export class Player {
     this.ticker = setInterval(tick, TICK_MS);
   }
 
+  /** How far through the performance the music is, 0 to 1 (0 when stopped). */
+  progress(): number {
+    if (!this.ctx || !this.master || !this.end) return 0;
+    return Math.max(0, Math.min(1, ((this.ctx.currentTime - this.start) * this.rate) / this.end));
+  }
+
   /** Where the music is (lag seconds ago): the part playing and the tune time within it (null before it starts). */
   where(lag = 0): { index: number; seg: Segment; t: number } | null {
     if (!this.ctx || !this.master || !this.timeline.length) return null;
