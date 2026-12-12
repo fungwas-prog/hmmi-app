@@ -1,0 +1,45 @@
+# Builds the Play bundle (Live project) unsigned and attaches it to a draft release,
+# to be signed with the upload key off GitHub (jarsigner) and uploaded to Play Console.
+# Draft releases are visible only to people with access to the repository.
+name: Play bundle
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: android-actions/setup-android@v4
+      - run: npm ci
+      - name: Version code above the installed app (and above CI builds)
+        run: echo "VERSION_CODE=$((2100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - name: Unsigned bundle
+        run: |
+          npm run build:android:live
+          cd android
+          ./gradlew --no-daemon bundleRelease -PversionCode=$VERSION_CODE -PversionName=2.0.0-beta.${{ github.run_number }}
+          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/hmmi-2.0.0-beta.${{ github.run_number }}-unsigned.aab"
+      - name: Draft release with the bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="play-beta-${{ github.run_number }}"
+          gh release create "$tag" "$RUNNER_TEMP"/*.aab --draft --target v2 \
+            --title "Play bundle 2.0.0-beta.${{ github.run_number }} (unsigned, Live)" \
+            --notes "Unsigned. Sign with the upload key before uploading to Play Console. versionCode $VERSION_CODE."
