@@ -1,6 +1,6 @@
 name: Deploy
 
-# Preview link for every pull request -> Test (on push to v2) -> Live (by hand).
+# Preview link for every pull request -> Test (on push to v2) -> Live (after a reviewer approves).
 # Until cut-over, 2.0 lives on the v2 branch: main still serves Version 55 on GitHub Pages.
 #
 # No keys are stored in GitHub. Each job signs in to Google Cloud with GitHub's
@@ -77,8 +77,15 @@ jobs:
       - name: Deploy rules, functions and app to Test
         run: npx firebase deploy --project test --only firestore,functions,hosting --non-interactive --force
 
+  # After every Test deploy from v2 this job waits for a reviewer of the "live"
+  # environment to approve it (hand-started runs need the workflow on the default
+  # branch, which still serves Version 55 until cut-over). Not approved: nothing
+  # happens, and the request lapses after 30 days.
   live:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/v2'
+    needs: test
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/v2' &&
+      (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.test.result == 'success'))
     runs-on: ubuntu-latest
     # Add required reviewers to the "live" environment in the repository settings.
     environment: live

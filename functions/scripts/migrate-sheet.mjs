@@ -15,7 +15,7 @@
  * --admin <email> (repeatable): Version 55's Admins (set in its code, not the roster). They get
  *   Admin on top of their roster roles, and an existing account is linked to their record now.
  */
-import ExcelJS from 'exceljs';
+import { readSheet } from './read-sheet.mjs';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
@@ -32,34 +32,7 @@ if (!file) {
 
 // ---- Read the Sheet export --------------------------------------------------
 
-function cell(v) {
-  if (v === null || v === undefined) return null;
-  if (v instanceof Date) return v;
-  if (typeof v === 'object') {
-    if ('result' in v) return cell(v.result);
-    if ('richText' in v) return v.richText.map((t) => t.text).join('');
-    if ('text' in v) return v.text;
-    if ('hyperlink' in v) return v.hyperlink;
-  }
-  return v;
-}
-
-const wb = new ExcelJS.Workbook();
-await wb.xlsx.readFile(file);
-const sheet = {};
-wb.eachSheet((ws) => {
-  const header = [];
-  const rows = [];
-  ws.eachRow({ includeEmpty: false }, (row, n) => {
-    const values = row.values.slice(1).map(cell);
-    if (n === 1) return values.forEach((h, i) => (header[i] = String(h ?? '').trim()));
-    if (!values.some((v) => v !== null && v !== '')) return;
-    const o = {};
-    header.forEach((h, i) => h && (o[h] = values[i] ?? null));
-    rows.push(o);
-  });
-  sheet[ws.name] = rows;
-});
+const sheet = await readSheet(file);
 
 const today = new Date().toISOString().slice(0, 10);
 const plan = planMigration(sheet, today);

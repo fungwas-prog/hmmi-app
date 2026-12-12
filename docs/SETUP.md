@@ -133,10 +133,10 @@ GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json GCLOUD_PROJECT=hmmi-activity-bo
 
 - Every pull request gets a 7-day preview link (Test project).
 - Pushing or merging to `v2` deploys to Test.
-- Live: the Deploy workflow's Live job starts by hand (Run workflow). GitHub offers
-  that only for workflows on the default branch (`main`, which still serves
-  Version 55), so until cut-over Live is deployed from a terminal; at cut-over the
-  workflow moves to the default branch and the button works.
+- Live: after each Test deploy from `v2`, the Deploy workflow's Live job waits for
+  a reviewer of the `live` environment. Approve it in the run's page (Review
+  deployments) to release rules, functions and the web app to Live; leave it to skip.
+  It refuses during the Sabbath freeze (Friday 18:00 to Saturday 21:00, church time).
 - Roll back the web app: in the Firebase console, Hosting, Release history,
   choose the previous release and Rollback. From a terminal, one command
   re-releases an earlier version (its id is in the release history):
@@ -144,6 +144,26 @@ GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json GCLOUD_PROJECT=hmmi-activity-bo
 ```bash
 npx firebase hosting:clone hmmi-activity-book@<previous-version-id> hmmi-activity-book:live
 ```
+
+## Shadow Sabbaths (Phase 5)
+
+Live holds the church's data (copied from the Sheet on 12 December 2026, every
+total checked). On two Sabbaths, two or three ushers record attendance in 2.0
+while the usual ushers use Version 55. After each Sabbath:
+
+1. Download the Sheet again (File > Download > Microsoft Excel).
+2. Compare the day's rolls:
+
+   ```bash
+   npm --prefix functions run build
+   GCLOUD_PROJECT=hmmi-activity-book node functions/scripts/compare-roll.mjs <export.xlsx> <YYYY-MM-DD>
+   ```
+
+   It lists, service by service, anyone only in Version 55, only in 2.0, or present in
+   one and away in the other. The gate is two Sabbaths that match.
+
+Do not run `migrate-sheet.mjs` on Live during the shadow weeks: it would write
+Version 55's marks over the ones the ushers made in 2.0.
 
 ## Before 2.0 ships (from the blueprint)
 
