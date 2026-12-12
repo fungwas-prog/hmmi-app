@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 /**
  * Copies the Sheet's Home tabs into Firestore: service notes, events (SCHEDULING),
- * announcements, departments and the volunteer roster. Touches nothing else, so it
+ * announcements, departments, the volunteer roster and the Deacons' asset register. Touches nothing else, so it
  * is safe during the shadow Sabbaths (attendance is left alone). Re-running is safe.
  *
  *   npm --prefix functions run build
- *   GCLOUD_PROJECT=<project> node functions/scripts/import-home.mjs <export.xlsx> [--dry-run]
+ *   GCLOUD_PROJECT=<project> node functions/scripts/import-home.mjs <export.xlsx> [--dry-run] [--only <collection>]
+ *
+ * --only assets (for example) writes just that collection, leaving the others as people
+ * have since edited them in 2.0.
  */
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
@@ -26,7 +29,14 @@ const sets = {
   announcements: plan.announcements,
   departments: plan.departments,
   roster: plan.roster,
+  assets: plan.assets,
 };
+const only = flags.includes('--only') ? flags[flags.indexOf('--only') + 1] : null;
+if (only) for (const k of Object.keys(sets)) if (k !== only) delete sets[k];
+if (only && !Object.keys(sets).length) {
+  console.error(`--only ${only}: no such collection`);
+  process.exit(2);
+}
 console.log(
   Object.entries(sets)
     .map(([k, m]) => `${m.size} ${k}`)

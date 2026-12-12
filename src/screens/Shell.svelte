@@ -15,6 +15,7 @@
     expenses: 'Expenses',
     admin: 'Admin',
     messages: 'Messages',
+    deacons: 'Deacons',
     care: 'Care',
     people: 'People',
     hymns: 'Hymns',
@@ -29,6 +30,7 @@
     expenses: '📝',
     admin: '⚙️',
     messages: '✉️',
+    deacons: '🛠',
     care: '🙏',
     people: '👥',
     hymns: '🎵',
@@ -138,6 +140,15 @@
     {:else if current === 'care'}
       {#await import('./care/CareScreen.svelte') then { default: CareScreen }}
         <CareScreen
+          uid={user.uid}
+          roles={access.roles}
+          personId={access.personId}
+          name={user.displayName ?? user.email ?? ''}
+        />
+      {/await}
+    {:else if current === 'deacons'}
+      {#await import('./deacons/Deacons.svelte') then { default: Deacons }}
+        <Deacons
           uid={user.uid}
           roles={access.roles}
           personId={access.personId}

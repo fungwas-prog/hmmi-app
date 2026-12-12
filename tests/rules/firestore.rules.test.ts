@@ -761,6 +761,34 @@ describe('expense requests', () => {
   });
 });
 
+describe('asset register', () => {
+  it('lets Deacons keep the register; Elders and the Treasury see it; nobody deletes', async () => {
+    const deacon = db('u-deacon', { roles: ['member', 'deacon'], personId: 'p-deacon' });
+    const item = (uid: string, extra: Record<string, unknown> = {}) => ({
+      no: 'AST-AB234',
+      name: 'Plastic chairs',
+      category: 'Furniture',
+      qty: 125,
+      condition: 'Good',
+      value: 150,
+      planCost: 0,
+      planStatus: null,
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+      ...meta(),
+      ...extra,
+    });
+    await assertSucceeds(setDoc(doc(deacon, 'assets/a1'), item('u-deacon')));
+    await assertSucceeds(getDoc(doc(elder(), 'assets/a1')));
+    await assertSucceeds(getDoc(doc(treasurer(), 'assets/a1')));
+    await assertFails(getDoc(doc(usher(), 'assets/a1')));
+    await assertFails(setDoc(doc(elder(), 'assets/a2'), item('u-elder')));
+    await assertFails(setDoc(doc(deacon, 'assets/a3'), item('u-deacon', { condition: 'Stolen?' })));
+    await assertFails(setDoc(doc(deacon, 'assets/a4'), item('u-deacon', { qty: 1.5 })));
+    await assertFails(deleteDoc(doc(admin(), 'assets/a1')));
+  });
+});
+
 describe('messages after a service', () => {
   it('lets Elders record a WhatsApp sent, once per person and service', async () => {
     const id = '2026-12-12~sabbath-service_p-ann_whatsapp';

@@ -23,6 +23,7 @@ export interface HomePlan {
   announcements: Map<string, Record<string, unknown>>;
   departments: Map<string, Record<string, unknown>>;
   roster: Map<string, Record<string, unknown>>;
+  assets: Map<string, Record<string, unknown>>;
   skipped: string[];
 }
 
@@ -119,5 +120,35 @@ export function planHome(sheet: Sheet, people: Set<string>): HomePlan {
     });
   }
 
-  return { serviceNotes, events, announcements, departments, roster, skipped };
+  // The Deacons' asset register.
+  const num = (v: unknown) => (Number.isFinite(Number(str(v))) && str(v) ? Number(str(v)) : 0);
+  const assets = new Map<string, Record<string, unknown>>();
+  for (const a of rows('ASSETS')) {
+    const id = str(a.Asset_ID);
+    if (!id || !str(a.Name)) continue;
+    const plan = str(a.Plan_Status).toLowerCase();
+    assets.set(id, {
+      no: str(a.Asset_No) || id,
+      name: str(a.Name),
+      category: opt(a.Category),
+      location: opt(a.Location),
+      qty: Math.max(1, Math.round(num(a.Qty)) || 1),
+      condition: opt(a.Condition) ?? 'Good',
+      value: num(a.Value),
+      acquired: ymd(a.Acquired),
+      notes: opt(a.Notes),
+      planAction: /replace/i.test(str(a.Plan_Action))
+        ? 'Replace'
+        : /repair/i.test(str(a.Plan_Action))
+          ? 'Repair'
+          : null,
+      planCost: num(a.Plan_Cost),
+      planNeededBy: ymd(a.Plan_Needed_By),
+      planNote: opt(a.Plan_Note),
+      planStatus: plan === 'planned' ? 'planned' : plan === 'requested' ? 'requested' : plan === 'done' ? 'done' : null,
+      requestId: null,
+    });
+  }
+
+  return { serviceNotes, events, announcements, departments, roster, assets, skipped };
 }

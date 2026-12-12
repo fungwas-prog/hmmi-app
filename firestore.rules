@@ -478,6 +478,25 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // The Deacons' asset register: Deacons keep it (and Admins); Elders and the
+    // Treasury can see it. Items are disposed of, not deleted.
+    match /assets/{assetId} {
+      allow read: if isMember() && (has('deacon') || isElder() || isTreasurer());
+      allow create, update: if isMember() && (has('deacon') || isAdmin())
+        && data().keys().hasOnly(['no', 'name', 'category', 'location', 'qty', 'condition', 'value', 'acquired', 'notes',
+                                  'planAction', 'planCost', 'planNeededBy', 'planNote', 'planStatus', 'requestId',
+                                  'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && str(data().name, 120) && str(data().no, 20)
+        && data().qty is int && data().qty >= 1 && data().qty <= 100000
+        && data().condition in ['Good', 'Fair', 'Needs repair', 'Damaged', 'Missing', 'Disposed']
+        && (data().value is int || data().value is float) && data().value >= 0
+        && (data().planCost is int || data().planCost is float) && data().planCost >= 0
+        && (data().get('planStatus', null) == null || data().planStatus in ['planned', 'requested', 'done'])
+        && optStr('category', 60) && optStr('location', 200) && optStr('notes', 1000) && optStr('planNote', 500)
+        && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
+      allow delete: if false;
+    }
+
     match /config/{docId} {
       allow read: if isMember();
       // Settings from the Admin screen: the meetings list and the finance categories.
