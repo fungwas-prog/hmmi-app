@@ -56,6 +56,33 @@ the installed app with its own key. Add that key's SHA-1 (Play Console > Test an
 release > App integrity) to the Live project's Android app, then download
 `google-services.json` again into `android/app/src/release/`.
 
+### Play bundle (closed test and later releases)
+
+The Play bundle talks to the **Live** project: Google allows each signing-key
+fingerprint for this package in one Firebase project only, and the release key's
+belongs to Live. So a Play build can sign in only against Live.
+
+1. Build it unsigned: push `v2` to the `play-bundle` branch
+   (`git push origin v2:play-bundle`). The "Play bundle" workflow attaches
+   `hmmi-2.0.0-beta.N-unsigned.aab` to a draft release (visible only to people with
+   access to the repository). Version codes start at 2,100,000.
+2. Sign it with the upload key, off GitHub, so the key never leaves you:
+
+   ```bash
+   jarsigner -keystore hmmi-release.jks -sigalg SHA256withRSA -digestalg SHA-256 \
+     hmmi-2.0.0-beta.N-unsigned.aab hmmi
+   ```
+
+3. Play Console > Test and release > Testing > Closed testing: create a release,
+   upload the signed bundle, add the testers' email addresses, and roll out.
+4. After the first upload: Play Console > Test and release > App integrity >
+   App signing key certificate: add its SHA-1 to the Live project's Android app
+   (Firebase console > Project settings > Your apps), or Google sign-in fails on
+   phones that installed from Play.
+
+2.0 needs Android 8.0 or newer (Capacitor 9). The current app (version code 1)
+runs on Android 7.0 and up: phones on Android 7.x keep it and do not get 2.0.
+
 ## 4. GitHub
 
 Repository **secrets** (Settings, Secrets and variables, Actions):
@@ -106,7 +133,10 @@ GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json GCLOUD_PROJECT=hmmi-activity-bo
 
 - Every pull request gets a 7-day preview link (Test project).
 - Pushing or merging to `v2` deploys to Test.
-- Live: Actions, Deploy, Run workflow (from `v2`).
+- Live: the Deploy workflow's Live job starts by hand (Run workflow). GitHub offers
+  that only for workflows on the default branch (`main`, which still serves
+  Version 55), so until cut-over Live is deployed from a terminal; at cut-over the
+  workflow moves to the default branch and the button works.
 - Roll back the web app: in the Firebase console, Hosting, Release history,
   choose the previous release and Rollback. From a terminal, one command
   re-releases an earlier version (its id is in the release history):
