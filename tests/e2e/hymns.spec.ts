@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { grant, makeAdmin, seedPeople } from './helpers';
+import { grant, makeAdmin, readAll, seedPeople } from './helpers';
 import { bookEntries, type Hymnal } from '../../shared/hymns';
 
 const hymnal: Hymnal = {
@@ -103,4 +103,43 @@ test('the line being sung lights up while the music plays, and Present follows i
   await slide.getByRole('button', { name: '■ Stop' }).click();
   await expect(slide.locator('.ln.on')).toHaveCount(0);
   await expect(slide.getByRole('button', { name: '▶ Play' })).toBeVisible();
+});
+
+test('an Elder taps along to set where each line starts, for everyone', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => '__hmmiTestSignIn' in window);
+  await page.evaluate(() =>
+    (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('pat@example.com'),
+  );
+  // Hymns is under More for an Admin.
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: /Hymns/ }).first().click();
+  await expect(page.getByRole('combobox', { name: 'Hymn book' })).toBeVisible();
+  await openNumber(page, pew12.num);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('checkbox', { name: 'Intro' }).uncheck();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: '▶ Play' }).click();
+  await page.getByRole('button', { name: '✋ Set timing' }).click();
+
+  const v1 = pew12.verses[0]!;
+  const lines = [...v1.l, ...(v1.r ?? pew12.hymn.r ?? [])];
+  await expect(page.locator('.text .ln.on')).toHaveCount(1, { timeout: 10_000 });
+  for (const line of lines.slice(1)) {
+    await page.getByRole('button', { name: `✋ Tap: “${line}”` }).click();
+    await page.waitForTimeout(400);
+  }
+  await expect(page.getByText('Timing saved for everyone.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Auto timing' })).toBeVisible();
+  // Saved for everyone: one starting note per line, in order.
+  await expect
+    .poll(async () => {
+      const t = (await readAll('hymnTiming')).find((d) => d.id === String(pew12.hymn.n))?.data as
+        { idx?: number[] } | undefined;
+      return t?.idx?.length === lines.length && t.idx.every((x, k) => !k || x > t.idx![k - 1]!);
+    })
+    .toBe(true);
+  await page.getByRole('button', { name: 'Auto timing' }).click();
+  await expect(page.getByText('Back to automatic timing.')).toBeVisible();
+  await page.getByRole('button', { name: '■ Stop' }).click();
 });

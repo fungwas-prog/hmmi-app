@@ -5,6 +5,7 @@
   import Present from './Present.svelte';
   import Player from './Player.svelte';
   import type { Follow } from '../../lib/music/follow';
+  import type { HymnTimings } from '../../lib/content/timings.svelte';
 
   let {
     entry,
@@ -14,7 +15,11 @@
     onprev,
     onnext,
     onopen,
+    timings = null,
+    elder = false,
   }: {
+    timings?: HymnTimings | null;
+    elder?: boolean;
     entry: Entry;
     prefs: HymnPrefs;
     byKey: Map<string, Entry>;
@@ -96,7 +101,7 @@
     {/if}
   </div>
 
-  <Player bind:this={player} bind:playing {entry} {parts} onfollow={(f) => (now = f)} />
+  <Player bind:this={player} bind:playing {entry} {parts} {timings} {elder} onfollow={(f) => (now = f)} />
 
   {#if h.cr}
     <p class="note">

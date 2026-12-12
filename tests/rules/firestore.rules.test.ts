@@ -579,6 +579,23 @@ describe('personal preferences', () => {
 });
 
 describe('content and settings', () => {
+  it("lets Elders set a hymn's line timing for everyone", async () => {
+    const t = {
+      tune: 'tunes/cis/12.mid',
+      idx: [0, 7, 14, 21],
+      updatedBy: 'u-elder',
+      updatedAt: serverTimestamp(),
+      ...meta(),
+    };
+    await assertSucceeds(setDoc(doc(elder(), 'hymnTiming/12'), t));
+    await assertSucceeds(getDoc(doc(member(), 'hymnTiming/12')));
+    await assertFails(setDoc(doc(usher(), 'hymnTiming/13'), { ...t, updatedBy: 'u-usher' }));
+    await assertFails(setDoc(doc(elder(), 'hymnTiming/14'), { ...t, updatedBy: 'u-ann' }));
+    await assertFails(setDoc(doc(elder(), 'hymnTiming/x'), t));
+    await assertFails(setDoc(doc(elder(), 'hymnTiming/15'), { ...t, note: 'x' }));
+    await assertFails(deleteDoc(doc(elder(), 'hymnTiming/12')));
+  });
+
   it('shows members only published announcements', async () => {
     await seed('announcements/a1', { status: 'published', title: 'Camp meeting' });
     await seed('announcements/a2', { status: 'draft', title: 'Draft' });

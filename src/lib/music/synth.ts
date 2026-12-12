@@ -87,10 +87,10 @@ export class Player {
     );
   }
 
-  /** Where the music is now: the part playing and the tune time within it (null before it starts). */
-  where(): { index: number; seg: Segment; t: number } | null {
+  /** Where the music is (lag seconds ago): the part playing and the tune time within it (null before it starts). */
+  where(lag = 0): { index: number; seg: Segment; t: number } | null {
     if (!this.ctx || !this.timeline.length) return null;
-    const played = (this.ctx.currentTime - this.start) * this.rate;
+    const played = (this.ctx.currentTime - lag - this.start) * this.rate;
     if (played < 0) return null;
     let i = 0;
     while (i + 1 < this.timeline.length && played >= this.timeline[i + 1]!.at) i++;

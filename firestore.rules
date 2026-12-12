@@ -328,6 +328,17 @@ service cloud.firestore {
       allow write: if isElder();
     }
 
+    // Elders' hand-set line timing for a hymn's tune (✋ Set timing): which melody note
+    // each line starts on. An empty list means automatic timing again.
+    match /hymnTiming/{hymnId} {
+      allow read: if isMember();
+      allow create, update: if isElder() && hymnId.matches('^[0-9]{1,4}$')
+        && data().keys().hasOnly(['tune', 'idx', 'updatedAt', 'updatedBy', 'opId', 'device', 'tapAt'])
+        && str(data().tune, 80) && data().idx is list && data().idx.size() <= 80
+        && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
+      allow delete: if false;
+    }
+
     match /config/{docId} {
       allow read: if isMember();
       allow write: if isAdmin();

@@ -253,7 +253,12 @@ export function lineTimes(tune: Tune, from: number, to: number, lines: string[])
  * lines are found once on the first pass and the same melody notes used in the others
  * (the last verse slows down at the end, which would otherwise throw the timing off).
  */
-export function passLineTimes(tune: Tune, sh: Shape, seg: Segment, lines: string[]): number[] {
+export function passLineTimes(tune: Tune, sh: Shape, seg: Segment, lines: string[], set?: number[] | null): number[] {
+  // An Elder's tapped timing: the melody note (within a pass) each line starts on.
+  if (set && set.length === lines.length) {
+    const Mc = notesIn(tune, seg.from, seg.to);
+    if (set[set.length - 1]! < Mc.length) return set.map((i, k) => (k ? Mc[i]! : seg.from));
+  }
   const R = !sh.one && sh.passes.length > 1 ? sh.passes[0]! : null;
   if (!R || (R[0] === seg.from && R[1] === seg.to)) return lineTimes(tune, seg.from, seg.to, lines);
   const Mr = notesIn(tune, R[0], R[1]);
@@ -264,6 +269,21 @@ export function passLineTimes(tune: Tune, sh: Shape, seg: Segment, lines: string
     const i = Mr.indexOf(t);
     return i >= 0 ? Mc[i]! : seg.from + (t - R[0]);
   });
+}
+
+/**
+ * ✋ Set timing: the melody note (index within the pass) nearest a tap at tune time t,
+ * always after the notes chosen for the lines before (pass [0, ...] for line 1's).
+ */
+export function tappedNote(tune: Tune, seg: Segment, t: number, before: number[]): number {
+  const M = notesIn(tune, seg.from, seg.to);
+  let bi = 0;
+  M.forEach((x, i) => {
+    if (Math.abs(x - t) < Math.abs(M[bi]! - t)) bi = i;
+  });
+  const last = before[before.length - 1];
+  if (last !== undefined && bi <= last) bi = last + 1;
+  return Math.min(bi, Math.max(0, M.length - 1));
 }
 
 /** The line sung at tune time t within a pass, given its line start times. */

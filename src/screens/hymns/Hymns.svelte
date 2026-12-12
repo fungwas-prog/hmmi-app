@@ -10,10 +10,16 @@
   } from '../../../shared/hymns';
   import type { HymnPrefs } from '../../lib/content/prefs.svelte';
   import HymnPage from './HymnPage.svelte';
+  import type { HymnTimings } from '../../lib/content/timings.svelte';
   import { hymnsContent } from '../../lib/content/hymns.svelte';
   import { tunePath } from '../../../shared/hymns';
 
-  let { hymnal, prefs }: { hymnal: Hymnal; prefs: HymnPrefs } = $props();
+  let {
+    hymnal,
+    prefs,
+    timings = null,
+    elder = false,
+  }: { hymnal: Hymnal; prefs: HymnPrefs; timings?: HymnTimings | null; elder?: boolean } = $props();
 
   const books: Record<Book, Entry[]> = $derived({
     z: bookEntries(hymnal, 'z'),
@@ -91,6 +97,8 @@
   <HymnPage
     entry={open}
     {prefs}
+    {timings}
+    {elder}
     {byKey}
     onback={() => (open = null)}
     onprev={() => open && step(open, -1)}

@@ -4,17 +4,24 @@
   import { hymnsContent } from '../../lib/content/hymns.svelte';
   import type { PlayOptions, Player as SynthPlayer, Tune, Voice } from '../../lib/music/synth';
   import type { Follow, Segment, Shape } from '../../lib/music/follow';
+  import type { HymnTimings } from '../../lib/content/timings.svelte';
 
   let {
     entry,
     parts,
     playing = $bindable(false),
     onfollow,
+    timings = null,
+    elder = false,
   }: {
     entry: Entry;
     parts: { label: string; lines: string[] }[];
     playing?: boolean;
     onfollow: (f: Follow | null) => void;
+    /** Elders' hand-set line timing, shared with everyone. */
+    timings?: HymnTimings | null;
+    /** Elders can tap along to set the timing. */
+    elder?: boolean;
   } = $props();
 
   const KEY = 'hmmi:player';
@@ -35,8 +42,20 @@
   let open = $state(false);
   let synth: SynthPlayer | null = null;
   let ticker: ReturnType<typeof setInterval> | null = null;
+  // What is playing, for following the words and for ✋ Set timing.
+  type Cached = { times: number[]; nl: number; vi: number; ri: number };
+  let now: {
+    follow: typeof import('../../lib/music/follow');
+    tune: Tune;
+    sh: Shape;
+    path: string;
+    cache: Map<number, Cached>;
+  } | null = null;
+  let tap = $state<{ lines: string[]; k: number; idx: number[]; seg: number } | null>(null);
+  let note = $state('');
 
   const path = $derived(hymnsContent.manifest ? tunePath(entry, hymnsContent.manifest.tunes) : null);
+  const timed = $derived(!!(path && timings?.for(entry.hymn.n, path)));
   const source = $derived(
     path?.startsWith('tunes/elder')
       ? 'added by HMMI Elders'
@@ -58,6 +77,7 @@
   async function play() {
     if (!path) return;
     error = '';
+    note = '';
     const buf = await hymnsContent.tune(path);
     if (!buf) {
       error = navigator.onLine
@@ -79,13 +99,13 @@
       const segs = follow.plan(sh, verses, intro);
       synth.play(tune, segs, { voice, speed, transpose, verses, intro }, sh.one ? 0.4 : 0, () => stop());
       playing = true;
-      const times = new Map<number, { times: number[]; nl: number; vi: number; ri: number }>();
+      now = { follow, tune, sh, path, cache: new Map() };
       let last = '';
       ticker = setInterval(() => {
         const at = synth?.where();
         if (!at) return;
         part = at.seg.kind === 'intro' ? '♪ Intro' : `♪ Verse ${at.seg.v + 1} of ${verses}`;
-        const f = at.seg.kind === 'verse' ? place(follow, tune, sh, at.index, at.seg, at.t, times) : null;
+        const f = at.seg.kind === 'verse' && now ? place(at.index, at.seg, at.t) : null;
         const key = f ? `${f.stanza}:${f.line}` : '';
         if (key !== last) {
           last = key;
@@ -98,15 +118,8 @@
   }
 
   /** The stanza and line being sung at tune time t of a verse pass (Version 55's rules). */
-  function place(
-    follow: typeof import('../../lib/music/follow'),
-    tune: Tune,
-    sh: Shape,
-    index: number,
-    seg: Segment,
-    t: number,
-    cache: Map<number, { times: number[]; nl: number; vi: number; ri: number }>,
-  ): Follow | null {
+  function place(index: number, seg: Segment, t: number): Follow | null {
+    const { follow, tune, sh, path: tunePath, cache } = now!;
     let c = cache.get(index);
     if (!c) {
       const vIdx = parts.flatMap((p, i) => (p.label === 'Refrain' || p.label === 'Chorus 2' ? [] : [i]));
@@ -118,7 +131,8 @@
       const ref = ri >= 0 ? parts[ri]!.lines : (own?.r ?? entry.hymn.r ?? []);
       if (ri < 0 && ref.length) ri = parts.findIndex((p) => p.label === 'Refrain');
       const lines = [...parts[vi]!.lines, ...ref];
-      c = { times: follow.passLineTimes(tune, sh, seg, lines), nl: parts[vi]!.lines.length, vi, ri };
+      const set = timings?.for(entry.hymn.n, tunePath);
+      c = { times: follow.passLineTimes(tune, sh, seg, lines, set), nl: parts[vi]!.lines.length, vi, ri };
       cache.set(index, c);
     }
     const li = follow.lineAt(c.times, t);
@@ -137,7 +151,48 @@
     else void play();
   }
 
+  /** ✋ Set timing: while verse 1 plays, tap as each new line begins. */
+  function tapStart() {
+    const v1 = entry.verses[0];
+    if (!v1) return;
+    tap = { lines: [...v1.l, ...(v1.r ?? entry.hymn.r ?? [])], k: 1, idx: [], seg: -1 };
+    note = 'When a verse starts, tap the orange button as each new line begins.';
+  }
+
+  async function tapNext() {
+    const at = synth?.where(0.18); // allow for reaction time
+    if (!tap || !now || !at) return;
+    if (at.seg.kind !== 'verse') {
+      note = 'Wait for a verse to start.';
+      return;
+    }
+    if (tap.seg < 0) tap.seg = at.index;
+    if (tap.seg !== at.index) {
+      tap = null;
+      note = 'The verse ended before every line was tapped. Try again.';
+      return;
+    }
+    // Line 1 starts on the first note, so each tap takes a later one.
+    tap.idx.push(now.follow.tappedNote(now.tune, at.seg, at.t, [0, ...tap.idx]));
+    tap.k++;
+    note = '';
+    if (tap.k < tap.lines.length) return;
+    const idx = [0, ...tap.idx];
+    tap = null;
+    await timings?.save(entry.hymn.n, now.path, idx, entry.title);
+    now.cache.clear();
+    note = 'Timing saved for everyone.';
+  }
+
+  async function autoTiming() {
+    if (!path) return;
+    await timings?.clear(entry.hymn.n, path, entry.title);
+    now?.cache.clear();
+    note = 'Back to automatic timing.';
+  }
+
   function stop() {
+    tap = null;
     if (ticker) clearInterval(ticker);
     ticker = null;
     synth?.stop();
@@ -159,6 +214,20 @@
       <span class="part" aria-live="polite">{part}</span>
       <button class="btn small" onclick={() => (open = !open)} aria-expanded={open}>Settings</button>
     </div>
+    {#if elder && playing && timings}
+      <div class="timing">
+        {#if tap}
+          <button class="btn tap" onclick={tapNext}>✋ Tap: “{tap.lines[tap.k]}”</button>
+          <button class="btn small" onclick={() => ((tap = null), (note = ''))}>Cancel</button>
+        {:else}
+          <button class="btn small" onclick={tapStart} title="Tap along to set where each line starts">
+            ✋ Set timing
+          </button>
+          {#if timed}<button class="btn small" onclick={autoTiming}>Auto timing</button>{/if}
+        {/if}
+      </div>
+    {/if}
+    {#if note}<p class="hint" role="status">{note}</p>{/if}
     {#if open}
       <div class="settings">
         <label>
@@ -211,6 +280,20 @@
   }
   .small {
     padding: 0 0.75rem;
+  }
+  .timing {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+  .tap {
+    flex: 1;
+    background: #b45309;
+    border-color: #b45309;
+    color: #fff;
+    font-weight: 600;
+    text-align: left;
   }
   .settings {
     display: grid;

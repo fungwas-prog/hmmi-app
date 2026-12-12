@@ -1,6 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { lineAt, lineTimes, melody, passLineTimes, plan, shape, syllables } from '../../src/lib/music/follow';
+import {
+  lineAt,
+  lineTimes,
+  melody,
+  passLineTimes,
+  plan,
+  shape,
+  syllables,
+  tappedNote,
+} from '../../src/lib/music/follow';
 import { readTune, type Note, type Tune } from '../../src/lib/music/synth';
 import { bookEntries, type Hymnal } from '../../shared/hymns';
 
@@ -105,5 +114,35 @@ describe('following the words', () => {
       expect(times[k]!).toBeGreaterThan(times[k - 1]!);
       expect(times[k]!).toBeLessThan(seg.to);
     }
+  });
+
+  it("uses an Elder's tapped timing, in every verse of a full accompaniment", () => {
+    const tune = sung(syl, 3);
+    const sh = shape(
+      tune,
+      3,
+      syl.reduce((a, b) => a + b),
+    );
+    const segs = plan(sh, 3, false);
+    // Taps a little after lines 2–4 begin, as a person would.
+    const auto = passLineTimes(tune, sh, segs[0]!, words);
+    const idx: number[] = [];
+    for (const t of auto.slice(1)) idx.push(tappedNote(tune, segs[0]!, t + 0.1, [0, ...idx]));
+    const set = [0, ...idx];
+    const first = passLineTimes(tune, sh, segs[0]!, words, set);
+    first.forEach((t, k) => expect(t).toBeCloseTo(auto[k]!, 5));
+    const third = passLineTimes(tune, sh, segs[2]!, words, set).map((t) => t - segs[2]!.from);
+    third.forEach((t, k) => expect(t).toBeCloseTo(first[k]! - segs[0]!.from, 5));
+    // A timing for a different number of lines is ignored.
+    expect(passLineTimes(tune, sh, segs[0]!, words.slice(0, 3), set)).toHaveLength(3);
+  });
+
+  it('keeps tapped lines in order even when taps come too fast', () => {
+    const tune = sung(syl);
+    const seg = plan(shape(tune, 1, 0), 1, false)[0]!;
+    const a = tappedNote(tune, seg, 2, []);
+    expect(tappedNote(tune, seg, 2, [a])).toBe(a + 1);
+    // A tap right at the start still leaves line 1 its own note.
+    expect(tappedNote(tune, seg, 0, [0])).toBe(1);
   });
 });

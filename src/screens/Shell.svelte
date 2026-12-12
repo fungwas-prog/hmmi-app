@@ -77,7 +77,7 @@
       {/await}
     {:else if current === 'hymns'}
       {#await import('./hymns/HymnsScreen.svelte') then { default: HymnsScreen }}
-        <HymnsScreen uid={user.uid} />
+        <HymnsScreen uid={user.uid} elder={isElder(access.roles)} />
       {/await}
     {:else if current === 'bible'}
       {#await import('./bible/BibleScreen.svelte') then { default: BibleScreen }}
