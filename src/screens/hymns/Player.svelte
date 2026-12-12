@@ -70,6 +70,24 @@
     stop();
   });
 
+  // Load the player and this hymn's tune in the background as the hymn opens,
+  // so Play starts at once.
+  type Mods = [typeof import('../../lib/music/synth'), typeof import('../../lib/music/follow')];
+  let mods: Mods | null = null;
+  const loadMods = () =>
+    Promise.all([import('../../lib/music/synth'), import('../../lib/music/follow')]).then((m) => (mods = m));
+  let preloaded: { path: string; buf: Promise<ArrayBuffer | null> } | null = null;
+  let loading = $state(false);
+  $effect(() => {
+    const p = path;
+    if (!p) return;
+    const t = setTimeout(() => {
+      void loadMods().catch(() => {});
+      preloaded = { path: p, buf: hymnsContent.tune(p) };
+    }, 300);
+    return () => clearTimeout(t);
+  });
+
   function remember() {
     localStorage.setItem(KEY, JSON.stringify({ voice, speed, transpose, intro }));
   }
@@ -78,7 +96,19 @@
     if (!path) return;
     error = '';
     note = '';
-    const buf = await hymnsContent.tune(path);
+    // Wake the sound straight from the tap (phones only allow it then), before any waiting.
+    if (mods) {
+      synth ??= new mods[0].Player();
+      try {
+        synth.unlock();
+      } catch {
+        // Reported below when playing.
+      }
+    }
+    loading = true;
+    const buf = await (preloaded?.path === path ? preloaded.buf : hymnsContent.tune(path)).finally(
+      () => (loading = false),
+    );
     if (!buf) {
       error = navigator.onLine
         ? 'Could not download the music. Check the internet.'
@@ -86,10 +116,7 @@
       return;
     }
     try {
-      const [{ Player, readTune }, follow] = await Promise.all([
-        import('../../lib/music/synth'),
-        import('../../lib/music/follow'),
-      ]);
+      const [{ Player, readTune }, follow] = mods ?? (await loadMods());
       synth ??= new Player();
       const tune = readTune(buf);
       const numbered = entry.verses.filter((v) => v.n).length || entry.verses.length || 1;
@@ -210,7 +237,7 @@
   {:else}
     <div class="main">
       <button class="btn btn-primary" onclick={() => (playing ? stop() : play())}>
-        {playing ? '■ Stop' : '▶ Play'}
+        {playing ? '■ Stop' : loading ? 'Loading…' : '▶ Play'}
       </button>
       <span class="part" aria-live="polite">{part}</span>
       <button class="btn small" onclick={() => (open = !open)} aria-expanded={open}>Settings</button>

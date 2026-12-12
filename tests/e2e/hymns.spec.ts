@@ -143,3 +143,35 @@ test('an Elder taps along to set where each line starts, for everyone', async ({
   await expect(page.getByText('Back to automatic timing.')).toBeVisible();
   await page.getByRole('button', { name: '■ Stop' }).click();
 });
+
+test('on a slow phone the music starts with the first notes, none silent or late', async ({ page }) => {
+  // Record when each note is handed to the audio engine, against the engine's clock.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __notes: { lead: number; at: number }[] };
+    w.__notes = [];
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (when?: number) {
+      w.__notes.push({ lead: (when ?? 0) - this.context.currentTime, at: this.context.currentTime });
+      return start.call(this, when);
+    };
+  });
+  await openHymns(page);
+  await openNumber(page, pew12.num);
+  // A phone about six times slower than this computer.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('checkbox', { name: 'Intro' }).uncheck();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: '▶ Play' }).click();
+  await expect(page.locator('.text .ln.on')).toHaveCount(1, { timeout: 10_000 });
+  await page.waitForTimeout(3000);
+  const notes = await page.evaluate(() => (window as unknown as { __notes: { lead: number }[] }).__notes);
+  await page.getByRole('button', { name: '■ Stop' }).click();
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  expect(notes.length).toBeGreaterThan(10);
+  // Nothing scheduled after its moment (those notes are silent) ...
+  expect(notes.filter((n) => n.lead < -0.01)).toHaveLength(0);
+  // ... and nothing far ahead: notes go to the engine shortly before they sound.
+  expect(Math.max(...notes.map((n) => n.lead))).toBeLessThan(0.8);
+});
