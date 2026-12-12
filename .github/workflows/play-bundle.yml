@@ -1,13 +1,13 @@
 # Builds the Play bundle (Live project) unsigned and attaches it to a draft release,
 # to be signed with the upload key off GitHub (jarsigner) and uploaded to Play Console.
 # Draft releases are visible only to people with access to the repository.
-# Start it by pushing a tag on v2, e.g.: git tag play-2026-12-12 && git push origin play-2026-12-12
+# Start it by pushing v2 to the play-bundle branch: git push origin v2:play-bundle
 # (hand-started workflows only run from the default branch, which still serves Version 55).
 name: Play bundle
 
 on:
   push:
-    tags: ['play-*']
+    branches: [play-bundle]
 
 permissions:
   contents: write
@@ -40,6 +40,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/*.aab --draft --verify-tag \
+          gh release create "play-beta-${{ github.run_number }}" "$RUNNER_TEMP"/*.aab --draft --target "$GITHUB_SHA" \
             --title "Play bundle 2.0.0-beta.${{ github.run_number }} (unsigned, Live)" \
             --notes "Unsigned. Sign with the upload key before uploading to Play Console. versionCode $VERSION_CODE."
