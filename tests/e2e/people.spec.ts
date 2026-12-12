@@ -92,7 +92,7 @@ test('an Admin gives access before someone first signs in, and it applies when t
   await nav(page).getByRole('button', { name: 'People' }).click();
   await page.getByTestId('person-row').filter({ hasText: 'Daniel Mwale' }).click();
   const d = page.getByRole('dialog');
-  await d.getByText('App access').click();
+  await d.getByText('App access', { exact: true }).click();
   await expect(d.getByTestId('access-state')).toHaveText('No app access yet.');
   await d.getByLabel('Google email').fill('daniel@example.com');
   await d.getByLabel('Usher').check();
@@ -112,6 +112,6 @@ test('an Admin gives access before someone first signs in, and it applies when t
   await page.reload();
   await nav(page).getByRole('button', { name: 'People' }).click();
   await page.getByTestId('person-row').filter({ hasText: 'Daniel Mwale' }).click();
-  await page.getByRole('dialog').getByText('App access').click();
+  await page.getByRole('dialog').getByText('App access', { exact: true }).click();
   await expect(page.getByRole('dialog').getByTestId('access-state')).toHaveText('Signs in as daniel@example.com.');
 });
