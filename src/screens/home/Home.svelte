@@ -1,0 +1,379 @@
+<script lang="ts">
+  import { onDestroy } from 'svelte';
+  import { collection, doc, getDoc, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
+  import { getDb } from '../../lib/firebase';
+  import { churchDate } from '../../../shared/attendance';
+  import { current, fastingLine, latestNotes, sabbathLine, upcoming } from '../../../shared/home';
+  import { isLeader, type Role, type Tab } from '../../../shared/roles';
+
+  let {
+    personId,
+    roles,
+    roleLabels,
+    fallbackName,
+    shortcuts,
+    ongo,
+  }: {
+    personId: string;
+    roles: Role[];
+    roleLabels: string;
+    fallbackName: string;
+    shortcuts: { tab: Tab; label: string; icon: string }[];
+    ongo: (t: Tab) => void;
+  } = $props();
+
+  interface Note {
+    id: string;
+    date: string;
+    service: string;
+    sermonTitle: string | null;
+    preacher: string | null;
+    readings: string | null;
+    prayerPoints: string | null;
+    notes: string | null;
+  }
+  interface Event {
+    id: string;
+    title: string;
+    date: string;
+    endDate: string | null;
+    startTime: string | null;
+    endTime: string | null;
+    location: string | null;
+    description: string | null;
+  }
+  interface Announcement {
+    id: string;
+    title: string;
+    body: string | null;
+    department: string | null;
+    showFrom: string | null;
+    showUntil: string | null;
+    eventDate: string | null;
+    eventTime: string | null;
+    venue: string | null;
+  }
+  interface Duty {
+    id: string;
+    dept: string;
+    role: string | null;
+  }
+
+  const today = churchDate(Date.now());
+  let name = $state('');
+  let notes = $state<Note[]>([]);
+  let events = $state<Event[]>([]);
+  let announcements = $state<Announcement[]>([]);
+  let duties = $state<Duty[]>([]);
+  const stops: Unsubscribe[] = [];
+
+  const first = $derived((name || fallbackName).split(/[\s@]/)[0] || 'friend');
+  const greeting = $derived.by(() => {
+    const h = Number(
+      new Intl.DateTimeFormat('en-GB', { hour: 'numeric', timeZone: 'Africa/Lusaka' }).format(new Date()),
+    );
+    return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  });
+  const sabbath = sabbathLine(today);
+  const fasting = fastingLine(today);
+  const shownNotes = $derived(latestNotes(notes, today));
+  const nextEvents = $derived(upcoming(events, today));
+  const nowAnnouncements = $derived(current(announcements, today));
+
+  const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  const long = (d: string) =>
+    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+  const short = (d: string) =>
+    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    });
+  const lines = (t: string | null) =>
+    (t ?? '')
+      .split(/\n|(?:^|\s)•\s*/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+
+  async function start() {
+    const db = await getDb();
+    void getDoc(doc(db, 'people', personId))
+      .then((d) => (name = String(d.get('name') ?? '')))
+      .catch(() => {});
+    // Members see notes that are not for leaders only (the rules insist the query says so).
+    const notesQ = isLeader(roles)
+      ? collection(db, 'serviceNotes')
+      : query(collection(db, 'serviceNotes'), where('leadersOnly', '==', false));
+    let depts: Record<string, string> = {};
+    let rosterRows: { id: string; deptId: string; role: string | null; active: boolean }[] = [];
+    const showDuties = () =>
+      (duties = rosterRows
+        .filter((r) => r.active)
+        .map((r) => ({ id: r.id, dept: depts[r.deptId] ?? r.deptId, role: r.role }))
+        .sort((a, b) => a.dept.localeCompare(b.dept)));
+    stops.push(
+      onSnapshot(
+        notesQ,
+        (snap) =>
+          (notes = snap.docs.map((d) => ({
+            id: d.id,
+            date: String(d.get('date') ?? ''),
+            service: String(d.get('service') ?? ''),
+            sermonTitle: s(d.get('sermonTitle')),
+            preacher: s(d.get('preacher')),
+            readings: s(d.get('readings')),
+            prayerPoints: s(d.get('prayerPoints')),
+            notes: s(d.get('notes')),
+          }))),
+        () => {},
+      ),
+      onSnapshot(
+        collection(db, 'events'),
+        (snap) =>
+          (events = snap.docs.map((d) => ({
+            id: d.id,
+            title: String(d.get('title') ?? ''),
+            date: String(d.get('date') ?? ''),
+            endDate: s(d.get('endDate')),
+            startTime: s(d.get('startTime')),
+            endTime: s(d.get('endTime')),
+            location: s(d.get('location')),
+            description: s(d.get('description')),
+          }))),
+        () => {},
+      ),
+      onSnapshot(
+        query(collection(db, 'announcements'), where('status', '==', 'published')),
+        (snap) =>
+          (announcements = snap.docs.map((d) => ({
+            id: d.id,
+            title: String(d.get('title') ?? ''),
+            body: s(d.get('body')),
+            department: s(d.get('department')),
+            showFrom: s(d.get('showFrom')),
+            showUntil: s(d.get('showUntil')),
+            eventDate: s(d.get('eventDate')),
+            eventTime: s(d.get('eventTime')),
+            venue: s(d.get('venue')),
+          }))),
+        () => {},
+      ),
+      onSnapshot(
+        collection(db, 'departments'),
+        (snap) => {
+          depts = Object.fromEntries(snap.docs.map((d) => [d.id, String(d.get('name') ?? d.id)]));
+          showDuties();
+        },
+        () => {},
+      ),
+      onSnapshot(
+        query(collection(db, 'roster'), where('personId', '==', personId)),
+        (snap) => {
+          rosterRows = snap.docs.map((d) => ({
+            id: d.id,
+            deptId: String(d.get('deptId') ?? ''),
+            role: s(d.get('role')),
+            active: d.get('active') !== false,
+          }));
+          showDuties();
+        },
+        () => {},
+      ),
+    );
+  }
+  void start();
+  onDestroy(() => stops.forEach((x) => x()));
+</script>
+
+<div class="home">
+  <section class="hero" aria-labelledby="who">
+    <h2 id="who">{greeting}, {first}</h2>
+    <p class="date">{long(today)}{sabbath ? ` · ${sabbath}` : ''}</p>
+    {#if fasting}<p class="fast">🙏 {fasting}</p>{/if}
+  </section>
+
+  {#if shortcuts.length}
+    <nav class="go" aria-label="Shortcuts">
+      {#each shortcuts as t (t.tab)}
+        <button class="btn" onclick={() => ongo(t.tab)}><span aria-hidden="true">{t.icon}</span> {t.label}</button>
+      {/each}
+    </nav>
+  {/if}
+
+  <div class="cols">
+    {#each shownNotes as n (n.id)}
+      <section class="panel" aria-label="Service notes">
+        <h3>{n.service} · {short(n.date)}</h3>
+        {#if n.sermonTitle}<p class="sermon">“{n.sermonTitle}”</p>{/if}
+        {#if n.preacher}<p><b>Preacher:</b> {n.preacher}</p>{/if}
+        {#if n.readings}<p><b>Readings:</b> {n.readings}</p>{/if}
+        {#if n.prayerPoints}
+          <p><b>Prayer points</b></p>
+          <ul>
+            {#each lines(n.prayerPoints) as l, i (i)}<li>{l}</li>{/each}
+          </ul>
+        {/if}
+        {#if n.notes}
+          <details>
+            <summary>Programme and notes</summary>
+            {#each lines(n.notes) as l, i (i)}<p>{l}</p>{/each}
+          </details>
+        {/if}
+      </section>
+    {/each}
+
+    {#if nowAnnouncements.length}
+      <section class="panel" aria-labelledby="ann">
+        <h3 id="ann">Announcements</h3>
+        {#each nowAnnouncements as a (a.id)}
+          <article class="item">
+            <b>{a.title}</b>
+            {#if a.body}<p>{a.body}</p>{/if}
+            <p class="muted">
+              {[a.department, a.eventDate && short(a.eventDate), a.eventTime, a.venue].filter(Boolean).join(' · ')}
+            </p>
+          </article>
+        {/each}
+      </section>
+    {/if}
+
+    <section class="panel" aria-labelledby="up">
+      <h3 id="up">Upcoming programmes</h3>
+      {#if nextEvents.length}
+        {#each nextEvents as e (e.id)}
+          <article class="item event">
+            <div class="cal" aria-hidden="true">
+              <span>
+                {new Date(`${e.date}T12:00:00Z`).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })}
+              </span>
+              <b>{Number(e.date.slice(8))}</b>
+            </div>
+            <div>
+              <b>{e.title}</b>
+              <p class="muted">
+                {short(e.date)}{e.startTime ? ` · ${e.startTime}` : ''}{e.endDate && e.endDate !== e.date
+                  ? ` to ${short(e.endDate)}`
+                  : ''}{e.endTime ? ` ${e.endTime}` : ''}{e.location ? ` · ${e.location}` : ''}
+              </p>
+              {#if e.description}<p>{e.description}</p>{/if}
+            </div>
+          </article>
+        {/each}
+      {:else}
+        <p class="muted">Nothing planned in the next two months yet.</p>
+      {/if}
+    </section>
+
+    <section class="panel" aria-labelledby="mine">
+      <h3 id="mine">You</h3>
+      <p>Your roles in the app: <span data-testid="roles">{roleLabels}</span>.</p>
+      {#if duties.length}
+        <p><b>Where you serve</b></p>
+        <ul class="duties">
+          {#each duties as d (d.id)}<li><b>{d.role ?? 'Member'}</b> · {d.dept}</li>{/each}
+        </ul>
+      {/if}
+    </section>
+  </div>
+</div>
+
+<style>
+  .home {
+    max-width: 64rem;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  .hero {
+    padding: 1rem 1.25rem;
+    border-radius: var(--radius);
+    background: var(--c-band);
+  }
+  .hero h2 {
+    margin: 0;
+    font-size: var(--text-xl);
+  }
+  .date {
+    margin: 0.25rem 0 0;
+  }
+  .fast {
+    margin: 0.5rem 0 0;
+    font-weight: 600;
+  }
+  .go {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .cols {
+    display: grid;
+    gap: 0.75rem;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @media (min-width: 900px) {
+    .cols {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+    }
+  }
+  .panel {
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    padding: 0.75rem 1rem;
+  }
+  .panel h3 {
+    margin: 0 0 0.5rem;
+    font-size: var(--text-lg);
+  }
+  .panel p {
+    margin: 0.25rem 0;
+  }
+  .sermon {
+    font-size: var(--text-lg);
+    font-style: italic;
+  }
+  .item + .item {
+    border-top: 1px solid var(--c-border);
+    padding-top: 0.5rem;
+    margin-top: 0.5rem;
+  }
+  .event {
+    display: flex;
+    gap: 0.75rem;
+  }
+  .cal {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 3.2rem;
+    height: 3.2rem;
+    border-radius: var(--radius);
+    background: var(--c-accent);
+    line-height: 1.1;
+  }
+  .cal span {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    color: var(--c-brand);
+  }
+  .cal b {
+    font-size: 1.2rem;
+  }
+  .duties {
+    margin: 0.25rem 0 0;
+    padding-left: 1.2rem;
+  }
+  .muted {
+    color: var(--c-muted);
+    font-size: var(--text-sm);
+  }
+</style>

@@ -79,13 +79,18 @@
 
   <main id="main" tabindex="-1">
     {#if current === 'home'}
-      <section class="card" aria-labelledby="who">
-        <h2 id="who">Welcome, {user.displayName ?? user.email}</h2>
-        <p>
-          Signed in as {user.email}. Your roles:
-          <span data-testid="roles">{access.roles.map((r) => ROLE_LABELS[r]).join(', ')}</span>.
-        </p>
-      </section>
+      {#await import('./home/Home.svelte') then { default: Home }}
+        <Home
+          personId={access.personId}
+          roles={access.roles}
+          roleLabels={access.roles.map((r) => ROLE_LABELS[r]).join(', ')}
+          fallbackName={user.displayName ?? user.email ?? ''}
+          shortcuts={screensFor(access.roles)
+            .filter((t) => t !== 'home')
+            .map((t) => ({ tab: t, label: TAB_LABELS[t], icon: TAB_ICONS[t] }))}
+          ongo={go}
+        />
+      {/await}
     {:else if current === 'checkin'}
       {#await import('./checkin/CheckInScreen.svelte') then { default: CheckInScreen }}
         <CheckInScreen uid={user.uid} />

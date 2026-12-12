@@ -405,6 +405,26 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Home: service notes (leaders-only notes for leaders), events, departments and the
+    // volunteer roster. Everyone signed in reads them; Elders keep notes and events,
+    // Admins the departments and roster.
+    match /serviceNotes/{noteId} {
+      allow read: if isMember() && (resource.data.leadersOnly != true || isLeader());
+      allow write: if isElder();
+    }
+    match /events/{eventId} {
+      allow read: if isMember();
+      allow write: if isElder();
+    }
+    match /departments/{deptId} {
+      allow read: if isMember();
+      allow write: if isAdmin();
+    }
+    match /roster/{rosterId} {
+      allow read: if isMember();
+      allow write: if isAdmin();
+    }
+
     match /config/{docId} {
       allow read: if isMember();
       // Settings from the Admin screen: the meetings list and the finance categories.

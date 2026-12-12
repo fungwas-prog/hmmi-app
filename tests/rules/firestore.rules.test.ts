@@ -739,6 +739,20 @@ describe('content and settings', () => {
     await assertFails(setDoc(doc(usher(), 'announcements/a3'), { status: 'published' }));
   });
 
+  it('shows service notes to members, leaders-only notes to leaders; Elders keep them', async () => {
+    await seed('serviceNotes/2026-12-12~sabbath-service', { sermonTitle: 'Grace', leadersOnly: false });
+    await seed('serviceNotes/2026-12-12~board', { sermonTitle: 'Budget', leadersOnly: true });
+    await assertSucceeds(getDoc(doc(member(), 'serviceNotes/2026-12-12~sabbath-service')));
+    await assertFails(getDoc(doc(member(), 'serviceNotes/2026-12-12~board')));
+    await assertSucceeds(getDoc(doc(usher(), 'serviceNotes/2026-12-12~board')));
+    await assertFails(setDoc(doc(usher(), 'serviceNotes/2026-12-19~sabbath-service'), { sermonTitle: 'x' }));
+    await assertSucceeds(setDoc(doc(elder(), 'serviceNotes/2026-12-19~sabbath-service'), { sermonTitle: 'x' }));
+    await assertSucceeds(getDoc(doc(member(), 'events/ev1')));
+    await assertFails(setDoc(doc(usher(), 'events/ev1'), { title: 'x' }));
+    await assertSucceeds(getDoc(doc(member(), 'roster/ROS-1')));
+    await assertFails(setDoc(doc(elder(), 'roster/ROS-1'), { personId: 'p-ann' }));
+  });
+
   it('lets only Admins change settings', async () => {
     await assertSucceeds(getDoc(doc(member(), 'config/app')));
     await assertFails(setDoc(doc(elder(), 'config/app'), { sabbathFreeze: false }));
