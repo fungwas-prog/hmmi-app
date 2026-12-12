@@ -13,6 +13,7 @@ import {
   type AwayReason,
   type Meeting,
 } from '../../../shared/attendance';
+import { rollUsable } from './roll';
 
 export interface Person {
   id: string;
@@ -53,6 +54,7 @@ export class CheckInData {
   start(today: string) {
     this.stops.push(
       onSnapshot(collection(this.db, 'people'), { includeMetadataChanges: true }, (snap) => {
+        if (!rollUsable(snap)) return;
         this.people = snap.docs
           .filter((d) => !d.get('mergedInto') && onRoll(d.get('status')))
           .map((d): Person => ({

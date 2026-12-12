@@ -21,6 +21,7 @@ import { onRoll } from '../../../shared/people';
 import type { SyncEngine } from '../sync/engine';
 import { toRequest } from './expenses.svelte';
 import type { ExpenseRequest } from '../../../shared/expenses';
+import { rollUsable } from './roll';
 
 export interface Giver {
   id: string;
@@ -77,7 +78,8 @@ export class FinanceData {
     private readonly sync: SyncEngine,
   ) {
     this.stops.push(
-      onSnapshot(collection(db, 'people'), (snap) => {
+      onSnapshot(collection(db, 'people'), { includeMetadataChanges: true }, (snap) => {
+        if (!rollUsable(snap)) return;
         this.people = snap.docs
           .filter((d) => !d.get('mergedInto') && onRoll(d.get('status')))
           .map((d) => ({

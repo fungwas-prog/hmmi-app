@@ -17,6 +17,7 @@ import {
 } from 'firebase/firestore';
 import type { FamilyRole, Status } from '../../../shared/people';
 import { emptyDetails, type PersonDetails } from '../../screens/checkin/actions';
+import { rollUsable } from './roll';
 
 export interface RollEntry {
   id: string;
@@ -67,7 +68,8 @@ export class PeopleData {
 
   start() {
     this.stops.push(
-      onSnapshot(collection(this.db, 'people'), (snap) => {
+      onSnapshot(collection(this.db, 'people'), { includeMetadataChanges: true }, (snap) => {
+        if (!rollUsable(snap)) return;
         this.people = snap.docs
           .filter((d) => !d.get('mergedInto'))
           .map((d) => rollFrom(d.id, d.data()))

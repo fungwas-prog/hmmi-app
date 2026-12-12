@@ -22,6 +22,29 @@ async function openCheckIn(page: Page) {
 
 const row = (page: Page, name: string) => page.getByTestId('row').filter({ hasText: name });
 
+test('on a slow phone, Check-In after Home never shows a partial roll', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  await page.goto('/');
+  await page.waitForFunction(() => '__hmmiTestSignIn' in window);
+  await page.evaluate(() =>
+    (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('uma@example.com'),
+  );
+  // Home reads the usher's own record first, so the phone's copy holds one person.
+  await page.getByRole('heading', { level: 2 }).waitFor();
+  await page.waitForTimeout(1500);
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Check-In' }).click();
+  const seen: number[] = [];
+  for (let i = 0; i < 40; i++) {
+    seen.push(await page.getByTestId('row').count());
+    await page.waitForTimeout(50);
+  }
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  // Nothing, then everyone: never a handful.
+  expect(seen.filter((n) => n > 0 && n < 140)).toEqual([]);
+  expect(seen.at(-1)).toBeGreaterThan(140);
+});
+
 test('an usher checks people in, marks someone away and adds a visitor', async ({ page }) => {
   await openCheckIn(page);
   await expect(page.getByRole('heading', { name: 'To check in (145)' })).toBeVisible();
