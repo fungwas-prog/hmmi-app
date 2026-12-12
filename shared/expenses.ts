@@ -5,7 +5,7 @@
  * 2.0 adds: you cannot review your own request, and the Treasurer who recommended
  * cannot also be the Elder who approves.
  */
-import { isElder, isTreasurer, type Role } from './roles';
+import { isElder, isTreasurer, type Role } from './roles.js';
 
 export type RequestStatus = 'submitted' | 'reviewed' | 'approved' | 'paid' | 'rejected';
 
