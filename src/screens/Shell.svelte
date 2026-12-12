@@ -20,6 +20,19 @@
     bible: 'Bible',
     more: 'More',
   };
+  const TAB_ICONS: Record<Tab, string> = {
+    home: '🏠',
+    checkin: '✔️',
+    register: '📋',
+    finance: '💰',
+    expenses: '📝',
+    admin: '⚙️',
+    care: '🙏',
+    people: '👥',
+    hymns: '🎵',
+    bible: '📖',
+    more: '☰',
+  };
   const ROLE_LABELS: Record<string, string> = {
     member: 'Member',
     usher: 'Usher',
@@ -157,7 +170,8 @@
         aria-current={current === tab ? 'page' : undefined}
         onclick={() => go(tab)}
       >
-        {TAB_LABELS[tab]}
+        <span class="icon" aria-hidden="true">{TAB_ICONS[tab]}</span>
+        <span class="label">{TAB_LABELS[tab]}</span>
       </button>
     {/each}
   </nav>
@@ -225,6 +239,8 @@
   nav {
     position: sticky;
     bottom: 0;
+    /* Above content that sticks inside a screen (the Register's names column). */
+    z-index: 30;
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
@@ -233,18 +249,84 @@
     background: var(--c-bg);
   }
   nav button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
     min-height: 56px;
     min-width: 0;
-    padding: 0 2px;
-    white-space: nowrap;
+    padding: 4px 2px;
     border: 0;
     background: none;
     font-size: var(--text-sm);
     color: var(--c-muted);
   }
+  .icon {
+    font-size: 1.15rem;
+    line-height: 1;
+  }
+  .label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   nav button.active {
     color: var(--c-brand);
     font-weight: 700;
     box-shadow: inset 0 3px 0 var(--c-brand);
+  }
+  /* Small phones: six tabs in 360 px. */
+  @media (max-width: 420px) {
+    nav button {
+      font-size: 0.75rem;
+    }
+  }
+  /* Laptops and large tablets in landscape: the tabs become a side menu. */
+  @media (min-width: 1024px) {
+    .shell {
+      grid-template-columns: 13rem minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      grid-template-areas: 'header header' 'nav main';
+    }
+    header {
+      grid-area: header;
+    }
+    main {
+      grid-area: main;
+      padding: 1.25rem 1.5rem;
+    }
+    nav {
+      grid-area: nav;
+      position: sticky;
+      top: 0;
+      bottom: auto;
+      align-self: start;
+      grid-auto-flow: row;
+      grid-auto-columns: auto;
+      height: calc(100dvh - 3.5rem);
+      padding: 0.75rem 0.5rem;
+      border-top: 0;
+      border-right: 1px solid var(--c-border);
+      align-content: start;
+      gap: 2px;
+    }
+    nav button {
+      flex-direction: row;
+      justify-content: flex-start;
+      gap: 0.75rem;
+      min-height: 48px;
+      padding: 0 0.75rem;
+      border-radius: var(--radius);
+      font-size: var(--text);
+    }
+    nav button:hover {
+      background: var(--c-accent);
+    }
+    nav button.active {
+      background: var(--c-accent);
+      box-shadow: inset 3px 0 0 var(--c-brand);
+    }
   }
 </style>

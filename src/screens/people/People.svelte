@@ -317,4 +317,27 @@
     background: var(--c-text);
     color: var(--c-bg);
   }
+  /* Wide screens: people in columns. */
+  @media (min-width: 1100px) {
+    .people {
+      max-width: 76rem;
+    }
+    .list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 1.5rem;
+      padding: 0 0.25rem;
+    }
+    .list li:nth-child(2) {
+      border-top: 0;
+    }
+  }
+  @media (min-width: 1500px) {
+    .list {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .list li:nth-child(3) {
+      border-top: 0;
+    }
+  }
 </style>

@@ -34,7 +34,7 @@ test('a new account waits for linking, then gets its tabs without signing in aga
   // The app sees the role change and refreshes its token by itself.
   await expect(page.getByTestId('roles')).toHaveText('Member, Usher', { timeout: 15_000 });
   const nav = page.getByRole('navigation', { name: 'Main' });
-  await expect(nav.getByRole('button')).toHaveText(['Home', 'Check-In', 'Register', 'People', 'Hymns', 'More']);
+  await expect(nav.locator('.label')).toHaveText(['Home', 'Check-In', 'Register', 'People', 'Hymns', 'More']);
 });
 
 /** Counts documents in Firestore's local cache on the phone. */

@@ -482,4 +482,32 @@
     color: var(--c-bg);
     border-color: currentColor;
   }
+  /* Small phones: tighter buttons, so names keep their room. */
+  @media (max-width: 420px) {
+    .row {
+      padding: 0.5rem 0.5rem;
+      gap: 0.4rem;
+    }
+    .row :global(.btn) {
+      padding: 0 0.7rem;
+    }
+    .sub {
+      font-size: 0.85rem;
+    }
+  }
+  /* Wide screens: the list in two columns, so more names show at once. */
+  @media (min-width: 1100px) {
+    .checkin {
+      max-width: 76rem;
+    }
+    .list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 1.5rem;
+      padding: 0 0.25rem;
+    }
+    .row:nth-child(2) {
+      border-top: 0;
+    }
+  }
 </style>
