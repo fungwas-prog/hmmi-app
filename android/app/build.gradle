@@ -51,7 +51,9 @@ android {
         }
         release {
             if (keystorePath) signingConfig signingConfigs.release
-            minifyEnabled true
+            // Off, as in Capacitor's template: shrinking can strip classes plugins load by name,
+            // which only shows as a crash on a phone. The web content is most of the size anyway.
+            minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }

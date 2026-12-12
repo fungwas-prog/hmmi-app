@@ -105,6 +105,20 @@ jobs:
           name: hmmi-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           retention-days: 14
+      # Without the signing secrets, build the Play bundle unsigned (Live project); it is
+      # signed with the upload key off GitHub (jarsigner), so the key never leaves the owner.
+      - name: Unsigned Play bundle (Live project)
+        if: env.HAS_KEYSTORE != 'true' && github.event_name != 'pull_request'
+        working-directory: android
+        run: |
+          npm run build:android:live --prefix ..
+          ./gradlew --no-daemon bundleRelease -PversionCode=$VERSION_CODE -PversionName=2.0.0-ci.${{ github.run_number }}
+      - uses: actions/upload-artifact@v7
+        if: env.HAS_KEYSTORE != 'true' && github.event_name != 'pull_request'
+        with:
+          name: hmmi-play-unsigned
+          path: android/app/build/outputs/bundle/release/*.aab
+          retention-days: 30
       - name: Signed release APK and bundle
         if: env.HAS_KEYSTORE == 'true' && github.event_name != 'pull_request'
         working-directory: android
