@@ -29,6 +29,9 @@
 
   const entries = $derived(data.between(ws, we));
   const sum = $derived(summarize(entries));
+  const paid = $derived(data.paidBetween(ws, we));
+  const spent = $derived(Math.round(paid.reduce((t, r) => t + r.amount, 0) * 100) / 100);
+  const net = $derived(Math.round((sum.income - spent) * 100) / 100);
   const giving = $derived(
     showYear
       ? givingByGiver(data.between(`${year}-01-01`, `${year}-12-31`), {
@@ -159,8 +162,10 @@
   <div class="kpis">
     <div class="kpi"><span>Total income</span><b data-testid="income">{kwacha(sum.income)}</b></div>
     <div class="kpi"><span>Tithes</span><b>{kwacha(sum.tithes)}</b></div>
-    <div class="kpi"><span>Receipts</span><b>{kwacha(sum.receipts)}</b></div>
-    <div class="kpi"><span>Collections</span><b>{kwacha(sum.collections)}</b></div>
+    <div class="kpi"><span>Expenses paid</span><b data-testid="spent">{kwacha(spent)}</b></div>
+    <div class="kpi">
+      <span>Net</span><b data-testid="net" class:neg={net < 0} class:pos={net > 0}>{kwacha(net)}</b>
+    </div>
   </div>
 
   <section class="panel">
@@ -193,6 +198,22 @@
       <p class="muted">Nothing recorded for this week yet.</p>
     {/if}
   </section>
+
+  {#if paid.length}
+    <section class="panel">
+      <h3>Expenses paid this week ({paid.length})</h3>
+      <ul class="entries">
+        {#each paid as r (r.id)}
+          <li>
+            <div class="main"><span class="who">{r.purpose}</span><span class="amt">{kwacha(r.amount)}</span></div>
+            <div class="sub">
+              {short(r.paidDate ?? r.date)} · {r.id} · {r.department ?? 'No department'}{r.fund ? ` · ${r.fund}` : ''} · {r.paidMethod}
+            </div>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 
   <section class="panel">
     <h3>Entries this week ({entries.length})</h3>
@@ -321,6 +342,12 @@
   }
   .kpi b {
     font-size: var(--text-lg);
+  }
+  .kpi b.neg {
+    color: var(--c-bad);
+  }
+  .kpi b.pos {
+    color: var(--c-ok);
   }
   .scroll {
     overflow-x: auto;

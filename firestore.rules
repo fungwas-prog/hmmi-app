@@ -36,6 +36,8 @@ service cloud.firestore {
     function isUsher() { return isMember() && (has('usher') || has('deacon') || isElder()); }
     function isCare() { return isMember() && (has('care') || isElder()); }
     function isTreasurer() { return isMember() && (has('treasurer') || has('admin')); }
+    // Anyone with a church role beyond member (Version 55: may ask for church money).
+    function isLeader() { return isMember() && roles().hasAny(['usher', 'deacon', 'care', 'treasurer', 'elder', 'admin']); }
 
     // ---- Field helpers ------------------------------------------------------
 
@@ -331,6 +333,46 @@ service cloud.firestore {
       return optStr('countedBy', 80) && optStr('verifiedBy', 80)
         && data().get('personId', null) == null && data().get('giverName', null) == null
         && data().get('familyId', null) == null && data().get('asFamily', false) == false;
+    }
+
+    // Expense requests (REQ-2026-XXXXX): a leader asks; the Treasurer recommends or
+    // rejects; an Elder (not the Treasurer who recommended) approves or rejects; the
+    // Treasurer marks it paid. Nobody reviews their own request. A rejection says why.
+    // Approving and paying need a sign-in within the last 10 minutes. Never deleted.
+    match /expenseRequests/{requestId} {
+      allow read: if isTreasurer() || isElder() || (isLeader() && resource.data.requestedBy == uid());
+
+      allow create: if isLeader()
+        && requestId.matches('^REQ-[0-9]{4}-[A-Z0-9]{5}$')
+        && data().keys().hasOnly(['purpose', 'amount', 'neededBy', 'department', 'fund', 'requesterName', 'date',
+                                  'status', 'requestedBy', 'createdAt', 'opId', 'device', 'tapAt'])
+        && str(data().purpose, 200)
+        && (data().amount is int || data().amount is float) && data().amount > 0 && data().amount < 100000000
+        && (data().get('neededBy', null) == null || isDate(data().neededBy))
+        && optStr('department', 80) && optStr('fund', 60) && str(data().requesterName, 120)
+        && isDate(data().date) && requestId.split('-')[1] == data().date.split('-')[0]
+        && data().status == 'submitted'
+        && byMe('requestedBy') && stampedNow('createdAt') && opMeta();
+
+      allow update: if resource.data.requestedBy != uid() && (
+        (resource.data.status == 'submitted' && isTreasurer()
+          && data().status in ['reviewed', 'rejected']
+          && changed().hasOnly(['status', 'treasurerBy', 'treasurerName', 'treasurerNote', 'treasurerAt'])
+          && byMe('treasurerBy') && stampedNow('treasurerAt') && str(data().treasurerName, 120)
+          && (data().status == 'reviewed' ? optStr('treasurerNote', 300) : str(data().get('treasurerNote', ''), 300)))
+        || (resource.data.status == 'reviewed' && isElder() && recentSignIn()
+          && resource.data.treasurerBy != uid()
+          && data().status in ['approved', 'rejected']
+          && changed().hasOnly(['status', 'elderBy', 'elderName', 'elderNote', 'elderAt'])
+          && byMe('elderBy') && stampedNow('elderAt') && str(data().elderName, 120)
+          && (data().status == 'approved' ? optStr('elderNote', 300) : str(data().get('elderNote', ''), 300)))
+        || (resource.data.status == 'approved' && isTreasurer() && recentSignIn()
+          && data().status == 'paid'
+          && changed().hasOnly(['status', 'paidBy', 'paidName', 'paidDate', 'paidMethod', 'paidRef', 'paidAt'])
+          && byMe('paidBy') && stampedNow('paidAt') && str(data().paidName, 120)
+          && isDate(data().paidDate) && str(data().paidMethod, 30) && optStr('paidRef', 60)));
+
+      allow delete: if false;
     }
 
     // ---- Personal preferences ----------------------------------------------

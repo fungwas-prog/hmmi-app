@@ -68,24 +68,23 @@ export function sessionExpired(roles: readonly Role[], authTimeSec: number, nowM
 }
 
 /** The bottom tabs: five fixed tabs chosen by role, then More. */
-export type Tab = 'home' | 'checkin' | 'register' | 'finance' | 'care' | 'people' | 'hymns' | 'bible' | 'more';
+export type Tab =
+  'home' | 'checkin' | 'register' | 'finance' | 'expenses' | 'care' | 'people' | 'hymns' | 'bible' | 'more';
+
+/** Anyone with a church role beyond member can ask for church money (Version 55's rule). */
+export const isLeader = (roles: readonly Role[]) => roles.some((r) => r !== 'member');
 
 /** Every screen this person can use, in order of importance. */
 export function screensFor(roles: readonly Role[]): Tab[] {
   const wanted: Tab[] = ['home'];
   if (isUsher(roles)) wanted.push('checkin', 'register', 'people');
-  if (isTreasurer(roles)) wanted.push('finance');
+  if (isTreasurer(roles)) wanted.push('finance', 'expenses');
   if (isCare(roles)) wanted.push('care');
   wanted.push('hymns', 'bible');
+  if (isLeader(roles)) wanted.push('expenses');
   return [...new Set(wanted)];
 }
 
 export function tabsFor(roles: readonly Role[]): Tab[] {
-  const wanted: Tab[] = ['home'];
-  if (isUsher(roles)) wanted.push('checkin', 'register', 'people');
-  if (isTreasurer(roles)) wanted.push('finance');
-  if (isCare(roles)) wanted.push('care');
-  wanted.push('hymns', 'bible');
-  const five = [...new Set(wanted)].slice(0, 5);
-  return [...five, 'more'];
+  return [...screensFor(roles).slice(0, 5), 'more'];
 }

@@ -19,6 +19,8 @@ import { DEFAULT_MEETINGS, type Meeting } from '../../../shared/attendance';
 import { DEFAULT_FUNDS, entryNumber, type Entry, type Fund } from '../../../shared/finance';
 import { onRoll } from '../../../shared/people';
 import type { SyncEngine } from '../sync/engine';
+import { toRequest } from './expenses.svelte';
+import type { ExpenseRequest } from '../../../shared/expenses';
 
 export interface Giver {
   id: string;
@@ -63,6 +65,8 @@ export class FinanceData {
   meetings = $state<Meeting[]>(DEFAULT_MEETINGS);
   /** Entries by year ('2026' → entries), for the years being looked at. */
   byYear = $state<Map<string, Entry[]>>(new Map());
+  /** Paid expense requests by year of payment. */
+  paidByYear = $state<Map<string, ExpenseRequest[]>>(new Map());
   ready = $state(false);
 
   private stops: Unsubscribe[] = [];
@@ -130,7 +134,33 @@ export class FinanceData {
           () => {},
         ),
       );
+      this.stops.push(
+        onSnapshot(
+          query(
+            collection(this.db, 'expenseRequests'),
+            where('paidDate', '>=', `${y}-01-01`),
+            where('paidDate', '<=', `${y}-12-31`),
+          ),
+          (snap) => {
+            const next = new Map(this.paidByYear);
+            next.set(
+              y,
+              snap.docs.map((d) => toRequest(d.id, d.data())).filter((r) => r.status === 'paid'),
+            );
+            this.paidByYear = next;
+          },
+          () => {},
+        ),
+      );
     }
+  }
+
+  /** Expenses paid from..to (inclusive), newest first. */
+  paidBetween(from: string, to: string): ExpenseRequest[] {
+    const out: ExpenseRequest[] = [];
+    for (const list of this.paidByYear.values())
+      for (const r of list) if (r.paidDate && r.paidDate >= from && r.paidDate <= to) out.push(r);
+    return out.sort((a, b) => (b.paidDate ?? '').localeCompare(a.paidDate ?? ''));
   }
 
   /** Entries dated from..to (inclusive), newest first. */

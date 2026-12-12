@@ -625,6 +625,82 @@ describe('finance', () => {
   });
 });
 
+describe('expense requests', () => {
+  const deacon = () => db('u-deacon', { roles: ['member', 'deacon'], personId: 'p-deacon' });
+  const both = () => db('u-both', { roles: ['member', 'elder', 'treasurer'], personId: 'p-both' });
+  const ask = (uid: string, id: string, extra: Record<string, unknown> = {}) => ({
+    purpose: 'Chairs for the hall',
+    amount: 900,
+    neededBy: '2026-12-20',
+    department: 'Deacons',
+    fund: 'Equipment',
+    requesterName: 'Dan Deacon',
+    date: `${id.split('-')[1]}-12-12`,
+    status: 'submitted',
+    requestedBy: uid,
+    createdAt: serverTimestamp(),
+    ...meta(),
+    ...extra,
+  });
+  const step = (who: 'treasurer' | 'elder' | 'paid', uid: string, extra: Record<string, unknown>) => ({
+    [`${who}By`]: uid,
+    [`${who}Name`]: 'Someone',
+    [`${who}At`]: serverTimestamp(),
+    ...extra,
+  });
+
+  it('lets a leader ask, but not a plain member; numbers and fields are checked', async () => {
+    await assertSucceeds(setDoc(doc(deacon(), 'expenseRequests/REQ-2026-AB234'), ask('u-deacon', 'REQ-2026-AB234')));
+    await assertFails(setDoc(doc(member(), 'expenseRequests/REQ-2026-AB235'), ask('u-ann', 'REQ-2026-AB235')));
+    await assertFails(
+      setDoc(
+        doc(deacon(), 'expenseRequests/REQ-2026-AB236'),
+        ask('u-deacon', 'REQ-2026-AB236', { status: 'approved' }),
+      ),
+    );
+    await assertFails(
+      setDoc(doc(deacon(), 'expenseRequests/REQ-2026-AB237'), ask('u-deacon', 'REQ-2026-AB237', { amount: 0 })),
+    );
+    await assertFails(setDoc(doc(deacon(), 'expenseRequests/X-1'), ask('u-deacon', 'REQ-2026-AB238')));
+    // The asker sees their own; another leader does not; Treasurer and Elders see all.
+    await assertSucceeds(getDoc(doc(deacon(), 'expenseRequests/REQ-2026-AB234')));
+    await assertFails(getDoc(doc(usher(), 'expenseRequests/REQ-2026-AB234')));
+    await assertSucceeds(getDoc(doc(treasurer(), 'expenseRequests/REQ-2026-AB234')));
+    await assertSucceeds(getDoc(doc(elder(), 'expenseRequests/REQ-2026-AB234')));
+  });
+
+  it('goes Treasurer, then an Elder who did not recommend it, then paid; rejections say why', async () => {
+    const id = 'expenseRequests/REQ-2026-FLOW2';
+    await seed(id, { ...ask('u-deacon', 'REQ-2026-FLOW2'), createdAt: Timestamp.now() });
+    // Not straight to the Elder, and not by the asker.
+    await assertFails(updateDoc(doc(elder(), id), { status: 'approved', ...step('elder', 'u-elder', {}) }));
+    await assertFails(updateDoc(doc(treasurer(), id), { status: 'rejected', ...step('treasurer', 'u-tr1', {}) }));
+    await assertSucceeds(updateDoc(doc(both(), id), { status: 'reviewed', ...step('treasurer', 'u-both', {}) }));
+    // The one who recommended cannot also approve; an Elder long signed in cannot either.
+    await assertFails(updateDoc(doc(both(), id), { status: 'approved', ...step('elder', 'u-both', {}) }));
+    const oldElder = db('u-elder', { roles: ['member', 'elder'], personId: 'p-elder', signedInAgo: 3600 });
+    await assertFails(updateDoc(doc(oldElder, id), { status: 'approved', ...step('elder', 'u-elder', {}) }));
+    await assertSucceeds(updateDoc(doc(elder(), id), { status: 'approved', ...step('elder', 'u-elder', {}) }));
+    // Paid by a Treasurer, with the date and method.
+    await assertFails(
+      updateDoc(doc(treasurer(), id), { status: 'paid', ...step('paid', 'u-tr1', { paidMethod: 'Cash' }) }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(treasurer(), id), {
+        status: 'paid',
+        ...step('paid', 'u-tr1', { paidDate: '2026-12-13', paidMethod: 'Cash' }),
+      }),
+    );
+    await assertFails(deleteDoc(doc(admin(), id)));
+  });
+
+  it('refuses to let the asker act on their own request', async () => {
+    const id = 'expenseRequests/REQ-2026-OWN22';
+    await seed(id, { ...ask('u-tr1', 'REQ-2026-OWN22'), createdAt: Timestamp.now() });
+    await assertFails(updateDoc(doc(treasurer(), id), { status: 'reviewed', ...step('treasurer', 'u-tr1', {}) }));
+  });
+});
+
 describe('personal preferences', () => {
   it('keeps hymn favourites private to the account', async () => {
     const prefs = { favourites: ['z:12', 'sdah:100'], updatedAt: serverTimestamp(), ...meta() };

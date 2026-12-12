@@ -12,6 +12,7 @@
     checkin: 'Check-In',
     register: 'Register',
     finance: 'Finance',
+    expenses: 'Expenses',
     care: 'Care',
     people: 'People',
     hymns: 'Hymns',
@@ -94,6 +95,15 @@
     {:else if current === 'finance'}
       {#await import('./finance/FinanceScreen.svelte') then { default: FinanceScreen }}
         <FinanceScreen uid={user.uid} />
+      {/await}
+    {:else if current === 'expenses'}
+      {#await import('./expenses/ExpensesScreen.svelte') then { default: ExpensesScreen }}
+        <ExpensesScreen
+          uid={user.uid}
+          roles={access.roles}
+          personId={access.personId}
+          name={user.displayName ?? user.email ?? ''}
+        />
       {/await}
     {:else if current === 'more'}
       {#if extra.length}

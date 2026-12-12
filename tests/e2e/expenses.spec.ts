@@ -1,0 +1,94 @@
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { grant, makeAdmin, readAll, seedPeople } from './helpers';
+
+test.beforeAll(async () => {
+  await seedPeople({ 'p-admin': 'Pat Admin', 'p-tina': 'Tina Treasurer', 'p-dan': 'Dan Deacon' });
+  await makeAdmin('pat@example.com', 'p-admin');
+  await grant('pat@example.com', 'tina@example.com', 'p-tina', ['treasurer']);
+  await grant('pat@example.com', 'dan@example.com', 'p-dan', ['deacon']);
+});
+
+async function as(browser: Browser, baseURL: string | undefined, email: string): Promise<Page> {
+  const page = await (await browser.newContext({ baseURL })).newPage();
+  await page.goto('/');
+  await page.waitForFunction(() => '__hmmiTestSignIn' in window);
+  await page.evaluate(
+    (e) => (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn(e),
+    email,
+  );
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  return page;
+}
+
+async function openExpenses(page: Page) {
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  if (await nav.getByRole('button', { name: 'Expenses' }).count())
+    await nav.getByRole('button', { name: 'Expenses' }).click();
+  else {
+    await nav.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('button', { name: 'Expenses' }).click();
+  }
+  await expect(page.getByRole('button', { name: '+ New request' })).toBeVisible();
+}
+
+test('a deacon asks; the Treasurer recommends; an Elder approves; the Treasurer pays; Finance shows it', async ({
+  browser,
+}, info) => {
+  const base = info.project.use.baseURL;
+
+  // A deacon asks for money (Expenses is under More for a deacon).
+  const dan = await as(browser, base, 'dan@example.com');
+  await openExpenses(dan);
+  await dan.getByRole('button', { name: '+ New request' }).click();
+  const dlg = dan.getByRole('dialog', { name: 'New expense request' });
+  await dlg.getByLabel('Purpose').fill('Paint for the hall');
+  await dlg.getByLabel('Amount (K)').fill('450');
+  await dlg.getByLabel('Department').fill('Deacons');
+  await dlg.getByLabel('Amount (K)').press('Enter');
+  await expect(dan.getByRole('status')).toContainText(/Submitted REQ-\d{4}-\w{5}/);
+  const req = dan.getByTestId('request').filter({ hasText: 'Paint for the hall' });
+  await expect(req).toContainText('Awaiting Treasurer');
+  await expect(req).toContainText('by Dan Deacon');
+  await req.getByRole('button', { name: /Paint for the hall/ }).click();
+  await expect(req).toContainText('You cannot review your own request.');
+  await expect.poll(async () => (await readAll('expenseRequests')).length).toBe(1);
+
+  // The Treasurer recommends it.
+  const tina = await as(browser, base, 'tina@example.com');
+  await openExpenses(tina);
+  const t = tina.getByTestId('request').filter({ hasText: 'Paint for the hall' });
+  await t.getByRole('button', { name: /Paint for the hall/ }).click();
+  await t.getByRole('button', { name: 'Recommend' }).click();
+  await expect(t).toContainText('Awaiting Elder');
+  await expect(t).toContainText('✓ Recommended by Tina Treasurer');
+
+  // An Elder (here the Admin) approves.
+  const pat = await as(browser, base, 'pat@example.com');
+  await openExpenses(pat);
+  const p = pat.getByTestId('request').filter({ hasText: 'Paint for the hall' });
+  await p.getByRole('button', { name: /Paint for the hall/ }).click();
+  await p.getByRole('button', { name: 'Reject' }).click();
+  await expect(p.getByRole('alert')).toHaveText('Say why it is rejected');
+  await p.getByRole('button', { name: 'Approve' }).click();
+  await expect(p).toContainText('Approved · to pay');
+
+  // The Treasurer pays it, and the week's Finance page counts it.
+  await t.getByRole('button', { name: /Paint for the hall/ }).click();
+  await t.getByLabel('Reference').fill('MM-777');
+  await t.getByRole('button', { name: 'Mark as paid' }).click();
+  // Paid requests leave the Open list, as in Version 55.
+  await tina.getByRole('tab', { name: 'Paid (1)' }).click();
+  await expect(t).toContainText('💵 Paid by Tina Treasurer');
+  await tina.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Finance' }).click();
+  await expect(tina.getByTestId('spent')).toHaveText('K 450.00');
+  await expect(tina.getByTestId('net')).toHaveText('K -450.00');
+  await expect(tina.getByText('Expenses paid this week (1)')).toBeVisible();
+
+  const [stored] = await readAll('expenseRequests');
+  expect(stored!.data).toMatchObject({
+    status: 'paid',
+    paidMethod: 'Cash',
+    paidRef: 'MM-777',
+    requesterName: 'Dan Deacon',
+  });
+});
