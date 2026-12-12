@@ -743,6 +743,10 @@ describe('content and settings', () => {
     await assertSucceeds(getDoc(doc(member(), 'config/app')));
     await assertFails(setDoc(doc(elder(), 'config/app'), { sabbathFreeze: false }));
     await assertSucceeds(setDoc(doc(admin(), 'config/app'), { sabbathFreeze: false }));
+    // The meetings and finance lists cannot be emptied.
+    await assertSucceeds(setDoc(doc(admin(), 'config/meetings'), { meetings: [{ name: 'Sabbath Service' }] }));
+    await assertFails(setDoc(doc(admin(), 'config/meetings'), { meetings: [] }));
+    await assertFails(setDoc(doc(admin(), 'config/finance'), { funds: 'Tithes' }));
   });
 
   it('denies collections that have no rules yet', async () => {

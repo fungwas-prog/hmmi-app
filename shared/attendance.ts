@@ -26,6 +26,8 @@ export interface Meeting {
   days: number[];
   /** Extra wording for the day, e.g. "1st" for the first Saturday of the month. */
   label?: string;
+  /** No longer held: kept for past records, left out of Check-In. */
+  hidden?: boolean;
 }
 
 /** The meetings Version 55 ships with. An Admin can change them in config/meetings. */

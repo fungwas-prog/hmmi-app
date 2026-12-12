@@ -13,6 +13,7 @@
     register: 'Register',
     finance: 'Finance',
     expenses: 'Expenses',
+    admin: 'Admin',
     care: 'Care',
     people: 'People',
     hymns: 'Hymns',
@@ -104,6 +105,10 @@
           personId={access.personId}
           name={user.displayName ?? user.email ?? ''}
         />
+      {/await}
+    {:else if current === 'admin'}
+      {#await import('./admin/AdminScreen.svelte') then { default: AdminScreen }}
+        <AdminScreen uid={user.uid} admin={access.roles.includes('admin')} />
       {/await}
     {:else if current === 'more'}
       {#if extra.length}

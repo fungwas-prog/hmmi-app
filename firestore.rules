@@ -407,7 +407,10 @@ service cloud.firestore {
 
     match /config/{docId} {
       allow read: if isMember();
-      allow write: if isAdmin();
+      // Settings from the Admin screen: the meetings list and the finance categories.
+      allow write: if isAdmin()
+        && (docId != 'meetings' || (data().meetings is list && data().meetings.size() > 0 && data().meetings.size() <= 40))
+        && (docId != 'finance' || (data().funds is list && data().funds.size() > 0 && data().funds.size() <= 80));
     }
   }
 }

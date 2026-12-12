@@ -1,0 +1,404 @@
+<script lang="ts">
+  import { onDestroy } from 'svelte';
+  import { collection, doc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
+  import { getDb } from '../../lib/firebase';
+  import { syncFor } from '../../lib/sync/index.svelte';
+  import type { SyncEngine } from '../../lib/sync/engine';
+  import { DEFAULT_MEETINGS, slugify, type Meeting } from '../../../shared/attendance';
+  import { DEFAULT_FUNDS, type Fund } from '../../../shared/finance';
+
+  let { uid, admin }: { uid: string; admin: boolean } = $props();
+
+  interface Account {
+    key: string;
+    email: string;
+    name: string;
+    roles: string[];
+    signedIn: boolean;
+  }
+
+  const ROLE: Record<string, string> = {
+    member: 'Member',
+    usher: 'Usher',
+    deacon: 'Deacon',
+    care: 'Care team',
+    treasurer: 'Treasurer',
+    elder: 'Elder',
+    admin: 'Admin',
+  };
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+  let names = $state<Record<string, string>>({});
+  let users = $state<{ id: string; email: string; personId: string | null; roles: string[] }[]>([]);
+  let pending = $state<{ email: string; personId: string; roles: string[] }[]>([]);
+  let meetings = $state<Meeting[]>([]);
+  let funds = $state<Fund[]>([]);
+  let savedMeetings = $state('');
+  let savedFunds = $state('');
+  let loadedMeetings = false;
+  let loadedFunds = false;
+  let toast = $state('');
+  let error = $state('');
+  let sync: SyncEngine | null = null;
+  const stops: Unsubscribe[] = [];
+
+  const accounts = $derived<Account[]>(
+    [
+      ...users
+        .filter((u) => u.roles.length)
+        .map((u) => ({
+          key: u.id,
+          email: u.email,
+          name: (u.personId && names[u.personId]) || '—',
+          roles: u.roles,
+          signedIn: true,
+        })),
+      ...pending
+        .filter((p) => !users.some((u) => u.email === p.email && u.roles.length))
+        .map((p) => ({
+          key: p.email,
+          email: p.email,
+          name: names[p.personId] ?? '—',
+          roles: p.roles,
+          signedIn: false,
+        })),
+    ].sort((a, b) => a.name.localeCompare(b.name)),
+  );
+  const meetingsChanged = $derived(JSON.stringify(meetings) !== savedMeetings);
+  const fundsChanged = $derived(JSON.stringify(funds) !== savedFunds);
+
+  async function start() {
+    const db = await getDb();
+    sync = await syncFor(uid);
+    stops.push(
+      onSnapshot(collection(db, 'people'), (s) => {
+        names = Object.fromEntries(s.docs.map((d) => [d.id, String(d.get('name') ?? d.id)]));
+      }),
+      onSnapshot(
+        collection(db, 'users'),
+        (s) =>
+          (users = s.docs.map((d) => ({
+            id: d.id,
+            email: String(d.get('email') ?? ''),
+            personId: d.get('personId') ?? null,
+            roles: (d.get('roles') as string[] | undefined) ?? [],
+          }))),
+        () => {},
+      ),
+      onSnapshot(
+        collection(db, 'pendingAccess'),
+        (s) =>
+          (pending = s.docs.map((d) => ({
+            email: d.id,
+            personId: String(d.get('personId') ?? ''),
+            roles: (d.get('roles') as string[] | undefined) ?? [],
+          }))),
+        () => {},
+      ),
+      onSnapshot(
+        doc(db, 'config', 'meetings'),
+        (s) => {
+          const list = (s.get('meetings') as Meeting[] | undefined) ?? DEFAULT_MEETINGS;
+          // Keep unsaved edits while someone else's change arrives.
+          if (!loadedMeetings || !meetingsChanged) meetings = structuredClone(list);
+          loadedMeetings = true;
+          savedMeetings = JSON.stringify(list);
+        },
+        () => {},
+      ),
+      onSnapshot(
+        doc(db, 'config', 'finance'),
+        (s) => {
+          const list = (s.get('funds') as Fund[] | undefined) ?? DEFAULT_FUNDS;
+          if (!loadedFunds || !fundsChanged) funds = structuredClone(list);
+          loadedFunds = true;
+          savedFunds = JSON.stringify(list);
+        },
+        () => {},
+      ),
+    );
+  }
+  void start();
+  onDestroy(() => stops.forEach((s) => s()));
+
+  function say(t: string) {
+    toast = t;
+    setTimeout(() => (toast = ''), 3000);
+  }
+
+  function toggleDay(m: Meeting, d: number) {
+    m.days = m.days.includes(d) ? m.days.filter((x) => x !== d) : [...m.days, d].sort();
+  }
+
+  function addMeeting() {
+    meetings.push({ name: '', slug: '', days: [] });
+  }
+
+  function addFund() {
+    funds.push({ name: '', type: 'Income', description: null, active: true });
+  }
+
+  async function saveMeetings() {
+    error = '';
+    const saved = JSON.parse(savedMeetings || '[]') as Meeting[];
+    const out: Meeting[] = [];
+    for (const m of $state.snapshot(meetings)) {
+      const name = m.name.trim();
+      if (!name) return void (error = 'Every meeting needs a name.');
+      // A meeting keeps its id once saved: past attendance points at it.
+      const slug = m.slug || slugify(name);
+      if (out.some((x) => x.slug === slug)) return void (error = `There are two meetings called “${name}”.`);
+      out.push({
+        name,
+        slug,
+        days: m.days,
+        ...(m.label?.trim() ? { label: m.label.trim() } : {}),
+        ...(m.hidden ? { hidden: true } : {}),
+      });
+    }
+    for (const old of saved) if (!out.some((m) => m.slug === old.slug)) out.push({ ...old, hidden: true }); // never lose one
+    try {
+      await sync!.submit({ path: 'config/meetings', data: { meetings: out }, label: 'Meetings list', merge: true });
+    } catch (e) {
+      return void (error = `Could not save: ${(e as Error).message}`);
+    }
+    meetings = structuredClone(out);
+    say('Meetings saved');
+  }
+
+  async function saveFunds() {
+    error = '';
+    const out: Fund[] = [];
+    for (const f of $state.snapshot(funds)) {
+      const name = f.name.trim();
+      if (!name) return void (error = 'Every category needs a name.');
+      if (out.some((x) => x.name.toLowerCase() === name.toLowerCase()))
+        return void (error = `There are two categories called “${name}”.`);
+      out.push({ name, type: f.type, description: f.description?.trim() || null, active: f.active });
+    }
+    try {
+      await sync!.submit({ path: 'config/finance', data: { funds: out }, label: 'Finance categories', merge: true });
+    } catch (e) {
+      return void (error = `Could not save: ${(e as Error).message}`);
+    }
+    funds = structuredClone(out);
+    say('Categories saved');
+  }
+
+  const isNewMeeting = (m: Meeting) => !m.slug;
+  const isNewFund = (f: Fund) => !(JSON.parse(savedFunds || '[]') as Fund[]).some((x) => x.name === f.name && f.name);
+</script>
+
+<section class="admin" aria-labelledby="admin-title">
+  <h2 id="admin-title" class="visually-hidden">Admin</h2>
+
+  <section class="panel" aria-labelledby="acc-title">
+    <h3 id="acc-title">Who has access ({accounts.length})</h3>
+    <p class="muted">To change someone's roles, open their page in People, then App access.</p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Name</th><th>Roles</th><th>Account</th></tr></thead>
+        <tbody>
+          {#each accounts as a (a.key)}
+            <tr>
+              <td>
+                {a.name}
+                <div class="muted small">{a.email}</div>
+              </td>
+              <td>{a.roles.map((r) => ROLE[r] ?? r).join(', ')}</td>
+              <td>{a.signedIn ? 'Signed in' : 'Waiting for first sign-in'}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {#if admin}
+    <section class="panel" aria-labelledby="mt-title">
+      <h3 id="mt-title">Meetings</h3>
+      <p class="muted">
+        What ushers can check people in to. A meeting held on no particular day (a department meeting) shows every day.
+        Hide a meeting that is no longer held; its past records stay.
+      </p>
+      {#each meetings as m, i (i)}
+        <div class="row" class:hidden={m.hidden} data-testid="meeting">
+          {#if isNewMeeting(m)}
+            <input
+              bind:value={m.name}
+              placeholder="Name, e.g. Youth Meeting"
+              aria-label="Meeting name"
+              maxlength="60"
+            />
+          {:else}
+            <b>{m.name}</b>
+          {/if}
+          <div class="days" role="group" aria-label="Days for {m.name || 'the new meeting'}">
+            {#each DAYS as d, n (d)}
+              <button
+                type="button"
+                class:on={m.days.includes(n)}
+                aria-pressed={m.days.includes(n)}
+                onclick={() => toggleDay(m, n)}
+              >
+                {d}
+              </button>
+            {/each}
+          </div>
+          <input
+            bind:value={m.label}
+            placeholder="e.g. 1st"
+            aria-label="Which week (optional)"
+            maxlength="20"
+            class="label"
+          />
+          <label class="check"><input type="checkbox" bind:checked={m.hidden} /> Hidden</label>
+        </div>
+      {/each}
+      <div class="buttons">
+        <button class="btn" onclick={addMeeting}>+ Add meeting</button>
+        <button class="btn btn-primary" disabled={!meetingsChanged} onclick={saveMeetings}>Save meetings</button>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="fund-title">
+      <h3 id="fund-title">Finance categories</h3>
+      <p class="muted">Income categories appear on receipts and collections; expense categories on expense requests.</p>
+      {#each funds as f, i (i)}
+        <div class="row" class:hidden={!f.active} data-testid="fund">
+          {#if isNewFund(f)}
+            <input bind:value={f.name} placeholder="Name" aria-label="Category name" maxlength="60" />
+          {:else}
+            <b>{f.name}</b>
+          {/if}
+          <select bind:value={f.type} aria-label="Type of {f.name || 'the new category'}">
+            <option>Income</option>
+            <option>Expense</option>
+          </select>
+          <label class="check"><input type="checkbox" bind:checked={f.active} /> In use</label>
+        </div>
+      {/each}
+      <div class="buttons">
+        <button class="btn" onclick={addFund}>+ Add category</button>
+        <button class="btn btn-primary" disabled={!fundsChanged} onclick={saveFunds}>Save categories</button>
+      </div>
+    </section>
+  {/if}
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+</section>
+
+{#if toast}<div class="toast" role="status">{toast}</div>{/if}
+
+<style>
+  .admin {
+    max-width: 50rem;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  .panel {
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    padding: 0.75rem 1rem;
+  }
+  .panel h3 {
+    margin: 0 0 0.25rem;
+    font-size: var(--text-lg);
+  }
+  .scroll {
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  th,
+  td {
+    text-align: left;
+    padding: 0.4rem 0.5rem;
+    border-bottom: 1px solid var(--c-border);
+    vertical-align: top;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--c-border);
+  }
+  .row b {
+    min-width: 10rem;
+  }
+  .row.hidden b {
+    color: var(--c-muted);
+    text-decoration: line-through;
+  }
+  .row input:not([type='checkbox']),
+  .row select {
+    min-height: var(--tap);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    padding: 0 0.5rem;
+    background: var(--c-bg);
+  }
+  .row .label {
+    width: 6rem;
+  }
+  .days {
+    display: flex;
+    gap: 0.25rem;
+  }
+  .days button {
+    min-height: var(--tap);
+    min-width: 2.6rem;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+    cursor: pointer;
+  }
+  .days button.on {
+    background: var(--c-brand);
+    color: var(--c-brand-ink);
+    border-color: transparent;
+  }
+  .check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .check input {
+    width: 22px;
+    height: 22px;
+  }
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+  .muted {
+    color: var(--c-muted);
+    font-size: var(--text-sm);
+  }
+  .small {
+    font-size: 0.85rem;
+  }
+  .error {
+    color: var(--c-bad);
+  }
+  .toast {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    z-index: 20;
+    padding: 0.6rem 1rem;
+    border-radius: var(--radius);
+    background: var(--c-text);
+    color: var(--c-bg);
+  }
+</style>

@@ -69,7 +69,7 @@ export function sessionExpired(roles: readonly Role[], authTimeSec: number, nowM
 
 /** The bottom tabs: five fixed tabs chosen by role, then More. */
 export type Tab =
-  'home' | 'checkin' | 'register' | 'finance' | 'expenses' | 'care' | 'people' | 'hymns' | 'bible' | 'more';
+  'home' | 'checkin' | 'register' | 'finance' | 'expenses' | 'care' | 'people' | 'hymns' | 'bible' | 'admin' | 'more';
 
 /** Anyone with a church role beyond member can ask for church money (Version 55's rule). */
 export const isLeader = (roles: readonly Role[]) => roles.some((r) => r !== 'member');
@@ -82,6 +82,7 @@ export function screensFor(roles: readonly Role[]): Tab[] {
   if (isCare(roles)) wanted.push('care');
   wanted.push('hymns', 'bible');
   if (isLeader(roles)) wanted.push('expenses');
+  if (isElder(roles)) wanted.push('admin');
   return [...new Set(wanted)];
 }
 

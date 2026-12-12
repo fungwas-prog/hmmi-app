@@ -71,7 +71,8 @@ export class CheckInData {
         doc(this.db, 'config', 'meetings'),
         (snap) => {
           const list = snap.get('meetings') as Meeting[] | undefined;
-          if (Array.isArray(list) && list.length > 0) this.meetings = list;
+          const shown = Array.isArray(list) ? list.filter((m) => !m.hidden) : [];
+          if (shown.length > 0) this.meetings = shown;
         },
         () => {},
       ),
