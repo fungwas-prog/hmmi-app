@@ -17,6 +17,7 @@
     messages: 'Messages',
     deacons: 'Deacons',
     roles: 'Roles',
+    library: 'Library',
     care: 'Care',
     people: 'People',
     hymns: 'Hymns',
@@ -33,6 +34,7 @@
     messages: '✉️',
     deacons: '🛠',
     roles: '🎖',
+    library: '📚',
     care: '🙏',
     people: '👥',
     hymns: '🎵',
@@ -156,6 +158,10 @@
           personId={access.personId}
           name={user.displayName ?? user.email ?? ''}
         />
+      {/await}
+    {:else if current === 'library'}
+      {#await import('./library/Library.svelte') then { default: Library }}
+        <Library roles={access.roles} onbible={openBible} />
       {/await}
     {:else if current === 'roles'}
       {#await import('./roles/Roles.svelte') then { default: Roles }}

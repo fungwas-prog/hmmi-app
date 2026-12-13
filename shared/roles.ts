@@ -81,6 +81,7 @@ export type Tab =
   | 'messages'
   | 'deacons'
   | 'roles'
+  | 'library'
   | 'admin'
   | 'more';
 
@@ -95,7 +96,7 @@ export function screensFor(roles: readonly Role[]): Tab[] {
   if (isCare(roles)) wanted.push('care');
   wanted.push('hymns', 'bible');
   // Everyone can ask for prayer, help or a visit (Care), as in Version 55.
-  wanted.push('care');
+  wanted.push('care', 'library');
   if (isLeader(roles)) wanted.push('expenses');
   if (has(roles, 'deacon') || isElder(roles) || isTreasurer(roles)) wanted.push('deacons');
   if (isElder(roles)) wanted.push('messages', 'roles', 'admin');

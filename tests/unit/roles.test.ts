@@ -76,6 +76,6 @@ describe('tabsFor', () => {
   });
 
   it('shows a member the content tabs and Care', () => {
-    expect(tabsFor(['member'])).toEqual(['home', 'hymns', 'bible', 'care', 'more']);
+    expect(tabsFor(['member'])).toEqual(['home', 'hymns', 'bible', 'care', 'library', 'more']);
   });
 });

@@ -1,0 +1,200 @@
+<script lang="ts">
+  import { onDestroy } from 'svelte';
+  import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
+  import { getDb } from '../../lib/firebase';
+  import { churchDate } from '../../../shared/attendance';
+  import { readingRefs, type Ref } from '../../../shared/bible';
+  import { searchNotes, type SermonNote } from '../../../shared/library';
+  import { isLeader, type Role } from '../../../shared/roles';
+
+  let { roles, onbible }: { roles: Role[]; onbible: (r: Ref) => void } = $props();
+
+  const today = churchDate(Date.now());
+  let notes = $state<SermonNote[]>([]);
+  let ready = $state(false);
+  let q = $state('');
+  let open = $state('');
+  let shown = $state(30);
+  let stop: Unsubscribe | null = null;
+
+  const found = $derived(searchNotes(notes, q, today));
+  const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  const long = (d: string) =>
+    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+  const lines = (t: string | null) =>
+    (t ?? '')
+      .split(/\n|(?:^|\s)•\s*/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+
+  async function start() {
+    const db = await getDb();
+    // Members read notes not kept for leaders (the rules insist the query says so).
+    const qy = isLeader(roles)
+      ? collection(db, 'serviceNotes')
+      : query(collection(db, 'serviceNotes'), where('leadersOnly', '==', false));
+    stop = onSnapshot(
+      qy,
+      (snap) => {
+        notes = snap.docs.map((d) => ({
+          id: d.id,
+          date: String(d.get('date') ?? ''),
+          service: String(d.get('service') ?? ''),
+          sermonTitle: s(d.get('sermonTitle')),
+          preacher: s(d.get('preacher')),
+          readings: s(d.get('readings')),
+          prayerPoints: s(d.get('prayerPoints')),
+          notes: s(d.get('notes')),
+          leadersOnly: d.get('leadersOnly') === true,
+        }));
+        ready = true;
+      },
+      () => (ready = true),
+    );
+  }
+  void start();
+  onDestroy(() => stop?.());
+</script>
+
+<section class="library" aria-labelledby="lib-title">
+  <h2 id="lib-title">📝 Sermon notes</h2>
+  <input
+    type="search"
+    bind:value={q}
+    oninput={() => (shown = 30)}
+    placeholder="Search a sermon, preacher, reading or date…"
+    aria-label="Search sermon notes"
+  />
+  {#if !ready}
+    <p class="muted" aria-busy="true">Opening the notes…</p>
+  {:else if !found.length}
+    <p class="muted">{q ? `Nothing found for “${q}”.` : 'No sermon notes yet.'}</p>
+  {:else}
+    <p class="muted">{found.length} service{found.length === 1 ? '' : 's'}</p>
+  {/if}
+  {#each found.slice(0, shown) as n (n.id)}
+    <article class="note" data-testid="sermon-note">
+      <button class="head" onclick={() => (open = open === n.id ? '' : n.id)} aria-expanded={open === n.id}>
+        <span class="date">{long(n.date)} · {n.service}</span>
+        <span class="title">{n.sermonTitle ? `“${n.sermonTitle}”` : 'Notes'}</span>
+        {#if n.preacher}<span class="muted">{n.preacher}</span>{/if}
+        {#if n.leadersOnly}<span class="tag">Leaders only</span>{/if}
+      </button>
+      {#if open === n.id}
+        <div class="body">
+          {#if n.readings}
+            <p class="readings">
+              <b>Readings:</b>
+              {#each readingRefs(n.readings) as r, i (i)}
+                {#if r.ref}
+                  <button class="link" onclick={() => onbible(r.ref!)} aria-label="Open {r.label} in the Bible">
+                    📖 {r.label}
+                  </button>
+                {:else}<span>{r.label}</span>{/if}
+              {/each}
+            </p>
+          {/if}
+          {#if n.prayerPoints}
+            <p><b>Prayer points</b></p>
+            <ul>
+              {#each lines(n.prayerPoints) as l, i (i)}<li>{l}</li>{/each}
+            </ul>
+          {/if}
+          {#if n.notes}
+            <p><b>Programme and notes</b></p>
+            {#each lines(n.notes) as l, i (i)}<p>{l}</p>{/each}
+          {/if}
+        </div>
+      {/if}
+    </article>
+  {/each}
+  {#if found.length > shown}
+    <button class="btn" onclick={() => (shown += 30)}>Show more</button>
+  {/if}
+</section>
+
+<style>
+  .library {
+    max-width: 48rem;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.6rem;
+  }
+  h2 {
+    margin: 0;
+    font-size: var(--text-xl);
+  }
+  input[type='search'] {
+    min-height: var(--tap);
+    padding: 0 0.75rem;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+  }
+  .note {
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+  }
+  .head {
+    display: grid;
+    gap: 0.15rem;
+    width: 100%;
+    padding: 0.7rem 1rem;
+    border: 0;
+    background: none;
+    text-align: left;
+    cursor: pointer;
+  }
+  .date {
+    color: var(--c-brand);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .title {
+    font-size: var(--text-lg);
+    font-style: italic;
+  }
+  .tag {
+    justify-self: start;
+    font-size: var(--text-sm);
+    padding: 0.05rem 0.5rem;
+    border-radius: 999px;
+    background: var(--c-accent);
+  }
+  .body {
+    border-top: 1px solid var(--c-border);
+    padding: 0.5rem 1rem 0.75rem;
+  }
+  .body p {
+    margin: 0.3rem 0;
+  }
+  .readings {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+  }
+  .link {
+    min-height: 36px;
+    padding: 0 0.25rem;
+    border: 0;
+    background: none;
+    color: var(--c-brand);
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .muted {
+    color: var(--c-muted);
+    font-size: var(--text-sm);
+    margin: 0;
+  }
+</style>
