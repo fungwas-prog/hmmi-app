@@ -16,6 +16,7 @@
     admin: 'Admin',
     messages: 'Messages',
     deacons: 'Deacons',
+    roles: 'Roles',
     care: 'Care',
     people: 'People',
     hymns: 'Hymns',
@@ -31,6 +32,7 @@
     admin: '⚙️',
     messages: '✉️',
     deacons: '🛠',
+    roles: '🎖',
     care: '🙏',
     people: '👥',
     hymns: '🎵',
@@ -154,6 +156,10 @@
           personId={access.personId}
           name={user.displayName ?? user.email ?? ''}
         />
+      {/await}
+    {:else if current === 'roles'}
+      {#await import('./roles/Roles.svelte') then { default: Roles }}
+        <Roles uid={user.uid} />
       {/await}
     {:else if current === 'messages'}
       {#await import('./messages/Messages.svelte') then { default: Messages }}

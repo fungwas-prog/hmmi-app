@@ -761,6 +761,29 @@ describe('expense requests', () => {
   });
 });
 
+describe('volunteer roster', () => {
+  it('lets Elders keep who serves where; members only read it', async () => {
+    const entry = (uid: string, extra: Record<string, unknown> = {}) => ({
+      personId: 'p-ann',
+      deptId: 'DPT-3',
+      role: 'Treasurer',
+      active: true,
+      start: '2026-12-12',
+      end: null,
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+      ...meta(),
+      ...extra,
+    });
+    await assertSucceeds(setDoc(doc(elder(), 'roster/r1'), entry('u-elder')));
+    await assertSucceeds(getDoc(doc(member(), 'roster/r1')));
+    await assertFails(setDoc(doc(usher(), 'roster/r2'), entry('u-usher')));
+    await assertFails(setDoc(doc(elder(), 'roster/r3'), entry('u-elder', { start: 'soon' })));
+    await assertFails(deleteDoc(doc(usher(), 'roster/r1')));
+    await assertSucceeds(deleteDoc(doc(elder(), 'roster/r1')));
+  });
+});
+
 describe('asset register', () => {
   it('lets Deacons keep the register; Elders and the Treasury see it; nobody deletes', async () => {
     const deacon = db('u-deacon', { roles: ['member', 'deacon'], personId: 'p-deacon' });

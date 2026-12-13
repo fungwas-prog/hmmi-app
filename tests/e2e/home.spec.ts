@@ -65,7 +65,8 @@ test('Home shows the week: service notes, announcements, programmes and where yo
     .getByRole('navigation', { name: 'Shortcuts' })
     .getByRole('button', { name: /Check-In/ })
     .click();
-  await expect(page.getByRole('button', { name: '+ Member / Visitor' })).toBeVisible();
+  // The shortcut opens Check-In (on days without a service it says so).
+  await expect(page.getByRole('region', { name: 'Check-In' })).toBeVisible();
 });
 
 test('members do not see leaders-only notes', async ({ page }) => {

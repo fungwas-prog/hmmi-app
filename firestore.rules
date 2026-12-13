@@ -473,9 +473,19 @@ service cloud.firestore {
       allow read: if isMember();
       allow write: if isAdmin();
     }
+    // The volunteer roster (who serves in which department, from when to when): Elders
+    // keep it. A role entered by mistake can be removed; a finished one is ended instead.
     match /roster/{rosterId} {
       allow read: if isMember();
-      allow write: if isAdmin();
+      allow create, update: if isElder()
+        && data().keys().hasOnly(['personId', 'deptId', 'role', 'active', 'start', 'end', 'notes',
+                                  'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && str(data().personId, 64) && str(data().deptId, 64) && optStr('role', 40) && data().active is bool
+        && (data().get('start', null) == null || isDate(data().start))
+        && (data().get('end', null) == null || isDate(data().end))
+        && optStr('notes', 300)
+        && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
+      allow delete: if isElder();
     }
 
     // The Deacons' asset register: Deacons keep it (and Admins); Elders and the

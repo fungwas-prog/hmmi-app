@@ -80,6 +80,7 @@ export type Tab =
   | 'bible'
   | 'messages'
   | 'deacons'
+  | 'roles'
   | 'admin'
   | 'more';
 
@@ -97,7 +98,7 @@ export function screensFor(roles: readonly Role[]): Tab[] {
   wanted.push('care');
   if (isLeader(roles)) wanted.push('expenses');
   if (has(roles, 'deacon') || isElder(roles) || isTreasurer(roles)) wanted.push('deacons');
-  if (isElder(roles)) wanted.push('messages', 'admin');
+  if (isElder(roles)) wanted.push('messages', 'roles', 'admin');
   return [...new Set(wanted)];
 }
 
