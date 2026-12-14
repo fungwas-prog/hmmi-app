@@ -4,6 +4,12 @@ These steps need the church's Google and GitHub accounts, so they are done by
 hand. Until they are done, CI still runs every test and builds a debug APK; the
 deploy steps skip themselves with a notice.
 
+## Addresses (from 14 December 2026)
+
+- **The church's app (Live):** https://hmmi-activity-book.web.app
+- **Test copy, for trying things out:** https://hmmi-activity-book-trial.web.app (Test project; shows a notice that nothing there reaches the church's records).
+- **Old addresses, now sending people to the live app:** https://hmmi-activity-book-test.web.app (the `redirect` hosting target, `redirect-site/`) and Version 55's GitHub Pages address (the `main` branch). Both also clear the old app from phones that had it installed. Version 55's code is in the `v55-archive` branch.
+
 ## 1. Firebase projects
 
 Create two projects in the [Firebase console](https://console.firebase.google.com):

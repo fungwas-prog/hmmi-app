@@ -52,7 +52,7 @@ jobs:
       - run: npm ci && npm run content && npx vite build --mode hmmi-test
       - name: Preview link (7 days)
         run: |
-          npx firebase hosting:channel:deploy pr-${{ github.event.number }} --project test --expires 7d --json > channel.json
+          npx firebase hosting:channel:deploy pr-${{ github.event.number }} --project test --only app --expires 7d --json > channel.json
           url=$(node -e "const r=require('./channel.json').result;console.log(Object.values(r)[0].url)")
           echo "Preview: $url"
           echo "### Preview link: $url" >> "$GITHUB_STEP_SUMMARY"
@@ -108,4 +108,4 @@ jobs:
       - run: npm ci && npm ci --prefix functions
       - run: npm run content && npx vite build --mode hmmi-live
       - name: Deploy rules, functions and app to Live
-        run: npx firebase deploy --project live --only firestore,functions,hosting --non-interactive --force
+        run: npx firebase deploy --project live --only firestore,functions,hosting:app --non-interactive --force

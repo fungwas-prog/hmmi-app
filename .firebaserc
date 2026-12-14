@@ -3,5 +3,31 @@
     "default": "demo-hmmi",
     "test": "hmmi-activity-book-test",
     "live": "hmmi-activity-book"
+  },
+  "targets": {
+    "hmmi-activity-book-test": {
+      "hosting": {
+        "app": [
+          "hmmi-activity-book-trial"
+        ],
+        "redirect": [
+          "hmmi-activity-book-test"
+        ]
+      }
+    },
+    "hmmi-activity-book": {
+      "hosting": {
+        "app": [
+          "hmmi-activity-book"
+        ]
+      }
+    },
+    "demo-hmmi": {
+      "hosting": {
+        "app": [
+          "demo-hmmi"
+        ]
+      }
+    }
   }
 }

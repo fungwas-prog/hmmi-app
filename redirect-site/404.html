@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HMMI Activity Book has moved</title>
+    <meta http-equiv="refresh" content="0; url=https://hmmi-activity-book.web.app/" />
+    <link rel="canonical" href="https://hmmi-activity-book.web.app/" />
+    <script>
+      // The church's records are on the live app. Clear this test copy from the phone, then go there.
+      if ('serviceWorker' in navigator)
+        navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister()));
+      if (window.caches) caches.keys().then((ks) => ks.forEach((k) => caches.delete(k)));
+      location.replace('https://hmmi-activity-book.web.app/');
+    </script>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        text-align: center;
+        padding: 3rem 1.5rem;
+        color: #1f2937;
+        background: #f5f7fb;
+      }
+      a {
+        display: inline-block;
+        margin-top: 1rem;
+        padding: 0.8rem 1.4rem;
+        border-radius: 10px;
+        background: #1a56a8;
+        color: #fff;
+        font-weight: 700;
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>HMMI Activity Book</h1>
+    <p>The church's app is at hmmi-activity-book.web.app.</p>
+    <a href="https://hmmi-activity-book.web.app/">Open HMMI Activity Book</a>
+  </body>
+</html>
