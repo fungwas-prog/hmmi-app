@@ -163,7 +163,7 @@
       {/await}
     {:else if current === 'library'}
       {#await import('./library/Library.svelte') then { default: Library }}
-        <Library roles={access.roles} onbible={openBible} />
+        <Library uid={user.uid} roles={access.roles} onbible={openBible} />
       {/await}
     {:else if current === 'roles'}
       {#await import('./roles/Roles.svelte') then { default: Roles }}

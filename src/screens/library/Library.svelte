@@ -7,7 +7,10 @@
   import { searchNotes, type SermonNote } from '../../../shared/library';
   import { isLeader, type Role } from '../../../shared/roles';
 
-  let { roles, onbible }: { roles: Role[]; onbible: (r: Ref) => void } = $props();
+  import Media from './Media.svelte';
+
+  let { uid, roles, onbible }: { uid: string; roles: Role[]; onbible: (r: Ref) => void } = $props();
+  let view = $state<'notes' | 'recording' | 'document'>('notes');
 
   const today = churchDate(Date.now());
   let notes = $state<SermonNote[]>([]);
@@ -63,59 +66,84 @@
 </script>
 
 <section class="library" aria-labelledby="lib-title">
-  <h2 id="lib-title">📝 Sermon notes</h2>
-  <input
-    type="search"
-    bind:value={q}
-    oninput={() => (shown = 30)}
-    placeholder="Search a sermon, preacher, reading or date…"
-    aria-label="Search sermon notes"
-  />
-  {#if !ready}
-    <p class="muted" aria-busy="true">Opening the notes…</p>
-  {:else if !found.length}
-    <p class="muted">{q ? `Nothing found for “${q}”.` : 'No sermon notes yet.'}</p>
+  <h2 id="lib-title" class="visually-hidden">Library</h2>
+  <div class="views" role="tablist" aria-label="Library">
+    <button role="tab" aria-selected={view === 'notes'} class:on={view === 'notes'} onclick={() => (view = 'notes')}>
+      📝 Notes
+    </button>
+    <button
+      role="tab"
+      aria-selected={view === 'recording'}
+      class:on={view === 'recording'}
+      onclick={() => (view = 'recording')}
+    >
+      📻 Recordings
+    </button>
+    <button
+      role="tab"
+      aria-selected={view === 'document'}
+      class:on={view === 'document'}
+      onclick={() => (view = 'document')}
+    >
+      📄 Documents
+    </button>
+  </div>
+  {#if view !== 'notes'}
+    {#key view}<Media kind={view} {uid} {roles} />{/key}
   {:else}
-    <p class="muted">{found.length} service{found.length === 1 ? '' : 's'}</p>
-  {/if}
-  {#each found.slice(0, shown) as n (n.id)}
-    <article class="note" data-testid="sermon-note">
-      <button class="head" onclick={() => (open = open === n.id ? '' : n.id)} aria-expanded={open === n.id}>
-        <span class="date">{long(n.date)} · {n.service}</span>
-        <span class="title">{n.sermonTitle ? `“${n.sermonTitle}”` : 'Notes'}</span>
-        {#if n.preacher}<span class="muted">{n.preacher}</span>{/if}
-        {#if n.leadersOnly}<span class="tag">Leaders only</span>{/if}
-      </button>
-      {#if open === n.id}
-        <div class="body">
-          {#if n.readings}
-            <p class="readings">
-              <b>Readings:</b>
-              {#each readingRefs(n.readings) as r, i (i)}
-                {#if r.ref}
-                  <button class="link" onclick={() => onbible(r.ref!)} aria-label="Open {r.label} in the Bible">
-                    📖 {r.label}
-                  </button>
-                {:else}<span>{r.label}</span>{/if}
-              {/each}
-            </p>
-          {/if}
-          {#if n.prayerPoints}
-            <p><b>Prayer points</b></p>
-            <ul>
-              {#each lines(n.prayerPoints) as l, i (i)}<li>{l}</li>{/each}
-            </ul>
-          {/if}
-          {#if n.notes}
-            <p><b>Programme and notes</b></p>
-            {#each lines(n.notes) as l, i (i)}<p>{l}</p>{/each}
-          {/if}
-        </div>
-      {/if}
-    </article>
-  {/each}
-  {#if found.length > shown}
-    <button class="btn" onclick={() => (shown += 30)}>Show more</button>
+    <input
+      type="search"
+      bind:value={q}
+      oninput={() => (shown = 30)}
+      placeholder="Search a sermon, preacher, reading or date…"
+      aria-label="Search sermon notes"
+    />
+    {#if !ready}
+      <p class="muted" aria-busy="true">Opening the notes…</p>
+    {:else if !found.length}
+      <p class="muted">{q ? `Nothing found for “${q}”.` : 'No sermon notes yet.'}</p>
+    {:else}
+      <p class="muted">{found.length} service{found.length === 1 ? '' : 's'}</p>
+    {/if}
+    {#each found.slice(0, shown) as n (n.id)}
+      <article class="note" data-testid="sermon-note">
+        <button class="head" onclick={() => (open = open === n.id ? '' : n.id)} aria-expanded={open === n.id}>
+          <span class="date">{long(n.date)} · {n.service}</span>
+          <span class="title">{n.sermonTitle ? `“${n.sermonTitle}”` : 'Notes'}</span>
+          {#if n.preacher}<span class="muted">{n.preacher}</span>{/if}
+          {#if n.leadersOnly}<span class="tag">Leaders only</span>{/if}
+        </button>
+        {#if open === n.id}
+          <div class="body">
+            {#if n.readings}
+              <p class="readings">
+                <b>Readings:</b>
+                {#each readingRefs(n.readings) as r, i (i)}
+                  {#if r.ref}
+                    <button class="link" onclick={() => onbible(r.ref!)} aria-label="Open {r.label} in the Bible">
+                      📖 {r.label}
+                    </button>
+                  {:else}<span>{r.label}</span>{/if}
+                {/each}
+              </p>
+            {/if}
+            {#if n.prayerPoints}
+              <p><b>Prayer points</b></p>
+              <ul>
+                {#each lines(n.prayerPoints) as l, i (i)}<li>{l}</li>{/each}
+              </ul>
+            {/if}
+            {#if n.notes}
+              <p><b>Programme and notes</b></p>
+              {#each lines(n.notes) as l, i (i)}<p>{l}</p>{/each}
+            {/if}
+          </div>
+        {/if}
+      </article>
+    {/each}
+    {#if found.length > shown}
+      <button class="btn" onclick={() => (shown += 30)}>Show more</button>
+    {/if}
   {/if}
 </section>
 
@@ -127,9 +155,23 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 0.6rem;
   }
-  h2 {
-    margin: 0;
-    font-size: var(--text-xl);
+  .views {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .views button {
+    min-height: var(--tap);
+    border: 0;
+    background: var(--c-surface);
+    color: var(--c-muted);
+    font-weight: 600;
+  }
+  .views button.on {
+    background: var(--c-brand);
+    color: var(--c-brand-ink);
   }
   input[type='search'] {
     min-height: var(--tap);

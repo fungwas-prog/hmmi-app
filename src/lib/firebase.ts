@@ -35,3 +35,4 @@ data.catch(() => {});
 
 export const getDb = () => data.then((m) => m.db);
 export const getFns = () => data.then((m) => m.functions);
+export const getFiles = () => import('./firebase-storage').then((m) => m.storage);

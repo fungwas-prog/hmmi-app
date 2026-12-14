@@ -1,8 +1,28 @@
 rules_version = '2';
-// Cloud Storage (hymn tunes, sermons, photos, receipts) arrives in Phase 2.
-// Until then nothing can be read or written from the app.
+// Library files: sermon and radio recordings, and documents. Everyone signed in to the
+// church (with a role and a person) can open them; Elders and Admins upload. Each file
+// lives at library/<item id>/<file name>, described by libraryItems/<item id> in Firestore
+// (which also keeps leaders-only items from members' lists).
 service firebase.storage {
   match /b/{bucket}/o {
+    function roles() { return request.auth != null ? request.auth.token.get('roles', []) : []; }
+    function isMember() { return roles().size() > 0 && request.auth.token.get('personId', '') != ''; }
+    function isElder() { return isMember() && roles().hasAny(['elder', 'admin']); }
+
+    match /library/{itemId}/{fileName} {
+      allow read: if isMember();
+      allow create, update: if isElder()
+        && (
+          (request.resource.contentType.matches('audio/.*') && request.resource.size < 300 * 1024 * 1024)
+          || ((request.resource.contentType == 'application/pdf'
+               || request.resource.contentType.matches('image/.*')
+               || request.resource.contentType == 'application/msword'
+               || request.resource.contentType.matches('application/vnd\\.openxmlformats-officedocument\\..*'))
+              && request.resource.size < 30 * 1024 * 1024)
+        );
+      allow delete: if isElder();
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }

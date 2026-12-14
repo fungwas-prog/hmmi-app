@@ -761,6 +761,33 @@ describe('expense requests', () => {
   });
 });
 
+describe('library items', () => {
+  it('lists recordings and documents for members (leaders-only for leaders); Elders add them', async () => {
+    const item = (uid: string, extra: Record<string, unknown> = {}) => ({
+      kind: 'recording',
+      title: 'Always be happy',
+      date: '2026-12-12',
+      service: 'Sabbath Service',
+      path: 'library/i1/sermon.mp3',
+      size: 1000,
+      contentType: 'audio/mpeg',
+      leadersOnly: false,
+      uploadedBy: uid,
+      uploadedAt: serverTimestamp(),
+      ...meta(),
+      ...extra,
+    });
+    await assertSucceeds(setDoc(doc(elder(), 'libraryItems/i1'), item('u-elder')));
+    await assertSucceeds(getDoc(doc(member(), 'libraryItems/i1')));
+    await assertFails(setDoc(doc(usher(), 'libraryItems/i2'), item('u-usher', { path: 'library/i2/x.mp3' })));
+    await assertFails(setDoc(doc(elder(), 'libraryItems/i3'), item('u-elder', { path: 'library/other/x.mp3' })));
+    await seed('libraryItems/i4', { ...item('u-elder', { path: 'library/i4/m.pdf' }), leadersOnly: true });
+    await assertFails(getDoc(doc(member(), 'libraryItems/i4')));
+    await assertSucceeds(getDoc(doc(usher(), 'libraryItems/i4')));
+    await assertSucceeds(deleteDoc(doc(elder(), 'libraryItems/i1')));
+  });
+});
+
 describe('birthdays', () => {
   it('shows day and month to everyone; ushers or the person themself keep them', async () => {
     const b = (uid: string, extra: Record<string, unknown> = {}) => ({

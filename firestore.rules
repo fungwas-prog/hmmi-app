@@ -518,6 +518,21 @@ service cloud.firestore {
       allow delete: if isUsher() || (isMember() && personId == myPerson());
     }
 
+    // Library recordings and documents (files in Cloud Storage under library/<id>/).
+    // Everyone signed in reads them, leaders-only ones for leaders; Elders add, edit, remove.
+    match /libraryItems/{itemId} {
+      allow read: if isMember() && (resource.data.leadersOnly != true || isLeader());
+      allow create, update: if isElder()
+        && data().keys().hasOnly(['kind', 'title', 'date', 'service', 'speaker', 'description', 'path', 'size',
+                                  'contentType', 'leadersOnly', 'uploadedBy', 'uploadedAt', 'opId', 'device', 'tapAt'])
+        && data().kind in ['recording', 'document'] && str(data().title, 200) && isDate(data().date)
+        && optStr('service', 60) && optStr('speaker', 120) && optStr('description', 1000)
+        && str(data().path, 300) && data().path.matches('^library/' + itemId + '/.+')
+        && data().size is int && str(data().contentType, 120) && data().leadersOnly is bool
+        && byMe('uploadedBy') && stampedNow('uploadedAt') && opMeta();
+      allow delete: if isElder();
+    }
+
     match /config/{docId} {
       allow read: if isMember();
       // Settings from the Admin screen: the meetings list and the finance categories.
