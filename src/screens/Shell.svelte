@@ -177,7 +177,7 @@
           roleLabels={roles.map((r) => ROLE_LABELS[r]).join(', ')}
           fallbackName={user.displayName ?? user.email ?? ''}
           shortcuts={screensFor(roles)
-            .filter((t) => t !== 'home')
+            .filter((t) => t !== 'home' && !tabs.includes(t))
             .map((t) => ({ tab: t, label: TAB_LABELS[t], icon: TAB_ICONS[t] }))}
           ongo={go}
           onbible={openBible}
@@ -244,7 +244,12 @@
         <section class="card" aria-labelledby="more-screens">
           <h2 id="more-screens">Also in the app</h2>
           <div class="extra">
-            {#each extra as t (t)}<button class="btn" onclick={() => go(t)}>{TAB_LABELS[t]}</button>{/each}
+            {#each extra as t (t)}
+              <button class="tile" onclick={() => go(t)}>
+                <span class="icon" aria-hidden="true">{TAB_ICONS[t]}</span>
+                {TAB_LABELS[t]}
+              </button>
+            {/each}
           </div>
         </section>
       {/if}
@@ -344,9 +349,36 @@
     font-weight: 700;
   }
   .extra {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+    gap: 0.6rem;
+  }
+  .tile {
+    display: grid;
+    justify-items: center;
+    gap: 0.3rem;
+    padding: 0.8rem 0.4rem 0.7rem;
+    border: 1px solid var(--c-border);
+    border-radius: 14px;
+    background: var(--c-bg);
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      transform 0.1s,
+      box-shadow 0.1s;
+  }
+  .tile:hover,
+  .tile:focus-visible {
+    box-shadow: 0 2px 10px rgb(0 0 0 / 0.08);
+  }
+  .tile:active {
+    transform: scale(0.97);
+  }
+  .tile .icon {
+    font-size: 1.9rem;
+    line-height: 1;
   }
   .warn {
     color: var(--c-bad);

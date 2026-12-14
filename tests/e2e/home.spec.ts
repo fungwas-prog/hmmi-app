@@ -64,12 +64,11 @@ test('Home shows the week: service notes, announcements, programmes and where yo
   await expect(page.getByText('Prayer & Fasting')).toBeVisible();
   await expect(page.getByText('Old event')).toHaveCount(0);
   await expect(page.getByText('Chair · Ushers')).toBeVisible();
-  await page
-    .getByRole('navigation', { name: 'Shortcuts' })
-    .getByRole('button', { name: /Check-In/ })
-    .click();
-  // The shortcut opens Check-In (on days without a service it says so).
-  await expect(page.getByRole('region', { name: 'Check-In' })).toBeVisible();
+  // Shortcuts are the screens not already in the tab bar (no duplicates); they open the screen.
+  const shortcuts = page.getByRole('navigation', { name: 'Shortcuts' });
+  await expect(shortcuts.getByRole('button', { name: 'Check-In' })).toHaveCount(0);
+  await shortcuts.getByRole('button', { name: 'Library' }).click();
+  await expect(page.getByRole('tab', { name: /Notes/ })).toBeVisible();
 });
 
 test('members do not see leaders-only notes', async ({ page }) => {

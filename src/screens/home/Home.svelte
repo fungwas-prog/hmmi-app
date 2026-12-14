@@ -338,7 +338,10 @@
   {#if shortcuts.length}
     <nav class="go" aria-label="Shortcuts">
       {#each shortcuts as t (t.tab)}
-        <button class="btn" onclick={() => ongo(t.tab)}><span aria-hidden="true">{t.icon}</span> {t.label}</button>
+        <button class="tile" onclick={() => ongo(t.tab)}>
+          <span class="icon" aria-hidden="true">{t.icon}</span>
+          {t.label}
+        </button>
       {/each}
     </nav>
   {/if}
@@ -548,9 +551,29 @@
     font-weight: 600;
   }
   .go {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+    gap: 0.6rem;
+  }
+  .tile {
+    display: grid;
+    justify-items: center;
+    gap: 0.3rem;
+    padding: 0.8rem 0.4rem 0.7rem;
+    border: 1px solid var(--c-border);
+    border-radius: 14px;
+    background: var(--c-surface);
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .tile:active {
+    transform: scale(0.97);
+  }
+  .tile .icon {
+    font-size: 1.9rem;
+    line-height: 1;
   }
   .cols {
     display: grid;
