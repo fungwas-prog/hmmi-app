@@ -13,7 +13,10 @@
   import Visits from './Visits.svelte';
 
   let { data, visits = null }: { data: CareData; visits?: VisitsData | null } = $props();
-  let view = $state<'requests' | 'visits'>('requests');
+  // Home's visit reminders open the Visits view.
+  const asked = sessionStorage.getItem('hmmi:care-view');
+  sessionStorage.removeItem('hmmi:care-view');
+  let view = $state<'requests' | 'visits'>(asked === 'visits' ? 'visits' : 'requests');
 
   let filter = $state<CareFilter>('open');
   let kindFilter = $state<CareKind | ''>('');

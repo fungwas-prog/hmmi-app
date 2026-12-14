@@ -308,7 +308,7 @@
     </nav>
   {/if}
 
-  {#if isLeader(roles)}<WaitingCard {uid} {roles} {ongo} />{/if}
+  {#if isLeader(roles)}<WaitingCard {uid} {roles} {ongo} name={name || fallbackName} />{/if}
 
   {#if elder}
     <div class="elder" role="group" aria-label="For Elders">

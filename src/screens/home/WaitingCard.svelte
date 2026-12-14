@@ -6,17 +6,20 @@
   import { churchDate } from '../../../shared/attendance';
   import { toRequest as toExpense } from '../../lib/data/expenses.svelte';
   import { toRequest as toCare } from '../../lib/data/care.svelte';
-  import { careLines, expenseLines, newsLines } from '../../../shared/waiting';
+  import { careLines, expenseLines, newsLines, visitLines, type PlannedVisit } from '../../../shared/waiting';
+  import { addDays } from '../../../shared/attendance';
   import { kindsHandled, type CareRequest } from '../../../shared/care';
   import type { ExpenseRequest, RequestStatus } from '../../../shared/expenses';
   import { isCare, isElder, isLeader, isTreasurer, type Role, type Tab } from '../../../shared/roles';
 
-  let { uid, roles, ongo }: { uid: string; roles: Role[]; ongo: (t: Tab) => void } = $props();
+  let { uid, roles, ongo, name = '' }: { uid: string; roles: Role[]; ongo: (t: Tab) => void; name?: string } = $props();
 
   const KEY = untrack(() => `hmmi:seen-requests:${uid}`);
   let all = $state<ExpenseRequest[]>([]);
   let mine = $state<ExpenseRequest[]>([]);
   let care = $state<CareRequest[]>([]);
+  let visits = $state<PlannedVisit[]>([]);
+  const today = churchDate(Date.now());
   let seen = $state<Record<string, RequestStatus>>(
     (() => {
       try {
@@ -28,7 +31,11 @@
   );
   const stops: Unsubscribe[] = [];
 
-  const lines = $derived([...expenseLines(all, uid, roles), ...careLines(care, uid, roles)]);
+  const lines = $derived([
+    ...visitLines(visits, today, addDays(today, 1), name),
+    ...expenseLines(all, uid, roles),
+    ...careLines(care, uid, roles),
+  ]);
   const news = $derived(newsLines(mine, seen));
 
   function save(next: Record<string, RequestStatus>) {
@@ -78,6 +85,25 @@
         : kindsHandled(roles).length
           ? query(col, where('private', '==', false), where('kind', '==', 'help'))
           : null;
+    // Planned visits and follow-ups, for the visitation team and Elders.
+    if (isCare(roles))
+      stops.push(
+        onSnapshot(
+          query(collection(db, 'careVisits'), where('date', '>=', addDays(today, -60))),
+          (snap) =>
+            (visits = snap.docs.map((d) => ({
+              id: d.id,
+              name: String(d.get('name') ?? ''),
+              how: String(d.get('how') ?? 'home'),
+              date: String(d.get('date') ?? ''),
+              time: (d.get('time') as string | null) ?? null,
+              who: String(d.get('who') ?? ''),
+              status: String(d.get('status') ?? 'planned'),
+              followUp: (d.get('followUp') as string | null) ?? null,
+            }))),
+          () => {},
+        ),
+      );
     if (q)
       stops.push(
         onSnapshot(
@@ -97,7 +123,13 @@
     <ul>
       {#each lines as l (l.key)}
         <li>
-          <button class="line" onclick={() => ongo(l.tab)}>
+          <button
+            class="line"
+            onclick={() => {
+              if (l.key.startsWith('visit-')) sessionStorage.setItem('hmmi:care-view', 'visits');
+              ongo(l.tab);
+            }}
+          >
             <span aria-hidden="true">{l.icon}</span>
             <span>{l.text}</span>
             <span class="go" aria-hidden="true">›</span>

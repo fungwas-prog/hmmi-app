@@ -92,6 +92,14 @@ test('the visitation team sees who to visit, plans a visit, and records how it w
   await expect(visit).toContainText('Cara and Bo');
   await expect(cara.getByTestId('to-visit').filter({ hasText: 'Mo Member' })).toHaveCount(0);
 
+  // Home reminds Cara of today's visit, and takes her to it.
+  await cara.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Home' }).click();
+  const remind = cara
+    .getByTestId('waiting')
+    .getByRole('button', { name: /Mo Member — today at 15:00 · Cara and Bo \(you\)/ });
+  await remind.click();
+  await expect(cara.getByRole('tab', { name: '🏠 Visits & calls' })).toHaveAttribute('aria-selected', 'true');
+
   await visit.getByRole('button', { name: '✔ Done — record feedback' }).click();
   const fb = cara.getByRole('dialog', { name: /How did it go\?/ });
   await fb.getByLabel('How it went').fill('Prayed with the family');

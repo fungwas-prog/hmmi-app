@@ -74,3 +74,62 @@ export function newsLines(mine: readonly ExpenseRequest[], seen: Readonly<Record
       }`,
     }));
 }
+
+export interface PlannedVisit {
+  id: string;
+  name: string;
+  how: string;
+  date: string;
+  time: string | null;
+  who: string;
+  status: string;
+  followUp: string | null;
+}
+
+const HOW_ICON: Record<string, string> = { home: '🏠', phone: '📞', whatsapp: '🟢', hospital: '🏥', church: '⛪' };
+
+/**
+ * Reminders for the visitation team: visits today and tomorrow (marked when the person
+ * is one of those going), planned visits now past but not recorded, and follow-ups due.
+ */
+export function visitLines(
+  visits: readonly PlannedVisit[],
+  today: string,
+  tomorrow: string,
+  myName: string,
+): WaitingLine[] {
+  const first = myName.trim().split(/\s+/)[0]?.toLowerCase() ?? '';
+  const mine = (v: PlannedVisit) =>
+    first.length > 1 &&
+    v.who
+      .toLowerCase()
+      .split(/[\s,&/]+/)
+      .includes(first);
+  const planned = visits.filter((v) => v.status === 'planned');
+  const soon = planned
+    .filter((v) => v.date === today || v.date === tomorrow)
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? ''));
+  const out: WaitingLine[] = soon.slice(0, 6).map((v) => ({
+    key: `visit-${v.id}`,
+    tab: 'care',
+    icon: HOW_ICON[v.how] ?? '🏠',
+    text: `${v.name} — ${v.date === today ? 'today' : 'tomorrow'}${v.time ? ` at ${v.time}` : ''} · ${v.who}${mine(v) ? ' (you)' : ''}`,
+  }));
+  const late = planned.filter((v) => v.date < today).length;
+  if (late)
+    out.push({
+      key: 'visit-late',
+      tab: 'care',
+      icon: '⏰',
+      text: `${plural(late, 'past visit', 'past visits')} to record how it went`,
+    });
+  const follow = visits.filter((v) => v.status === 'done' && v.followUp && v.followUp <= tomorrow).length;
+  if (follow)
+    out.push({
+      key: 'visit-follow',
+      tab: 'care',
+      icon: '🔁',
+      text: `${plural(follow, 'follow-up', 'follow-ups')} due`,
+    });
+  return out;
+}

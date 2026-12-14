@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { careLines, expenseLines, newsLines } from '../../shared/waiting';
+import { careLines, expenseLines, newsLines, visitLines, type PlannedVisit } from '../../shared/waiting';
 import type { ExpenseRequest } from '../../shared/expenses';
 import type { CareRequest } from '../../shared/care';
 
@@ -72,5 +72,41 @@ describe('waiting for you', () => {
       'Paint: rejected — “No funds”',
     ]);
     expect(newsLines(mine, {})).toEqual([]);
+  });
+});
+
+describe('visit reminders', () => {
+  it('reminds the team of visits today and tomorrow, past ones to record, and follow-ups', () => {
+    const v = (id: string, date: string, extra: Partial<PlannedVisit> = {}): PlannedVisit => ({
+      id,
+      name: 'Ann Banda',
+      how: 'home',
+      date,
+      time: null,
+      who: 'Mirriam, Joseph',
+      status: 'planned',
+      followUp: null,
+      ...extra,
+    });
+    const lines = visitLines(
+      [
+        v('a', '2026-12-15', { time: '15:00', name: 'Joe Mwale', how: 'phone' }),
+        v('b', '2026-12-14', { time: '17:00' }),
+        v('c', '2026-12-20'),
+        v('d', '2026-12-10'),
+        v('e', '2026-12-01', { status: 'done', followUp: '2026-12-14' }),
+        v('f', '2026-12-14', { status: 'cancelled' }),
+      ],
+      '2026-12-14',
+      '2026-12-15',
+      'Mirriam Mukumbi',
+    ).map((l) => `${l.icon} ${l.text}`);
+    expect(lines).toEqual([
+      '🏠 Ann Banda — today at 17:00 · Mirriam, Joseph (you)',
+      '📞 Joe Mwale — tomorrow at 15:00 · Mirriam, Joseph (you)',
+      '⏰ 1 past visit to record how it went',
+      '🔁 1 follow-up due',
+    ]);
+    expect(visitLines([v('a', '2026-12-14')], '2026-12-14', '2026-12-15', 'Ann')[0]!.text).not.toContain('(you)');
   });
 });
