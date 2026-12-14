@@ -164,3 +164,27 @@ const blank: PersonDetails = {
   wantsBaptism: false,
   portrait: '',
 };
+
+/** Sets family-tree links on one person (father, mother, spouses), with history. */
+export async function setLinks(
+  sync: SyncEngine,
+  person: RollEntry,
+  change: { fatherId?: string | null; motherId?: string | null; spouseIds?: string[] },
+) {
+  const data: Record<string, unknown> = {};
+  for (const [k, to] of Object.entries(change)) {
+    const from = person[k as 'fatherId' | 'motherId' | 'spouseIds'];
+    if (JSON.stringify(from ?? null) === JSON.stringify(to ?? null)) continue;
+    data[k] = to;
+    await record(sync, person.id, person.name, k, from, to);
+  }
+  if (!Object.keys(data).length) return;
+  await sync.submit({
+    path: `people/${person.id}`,
+    data,
+    merge: true,
+    byFields: ['updatedBy'],
+    stamp: ['updatedAt'],
+    label: `Family tree: ${person.name}`,
+  });
+}

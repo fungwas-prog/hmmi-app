@@ -7,6 +7,7 @@
   import DetailsFields from '../../lib/forms/DetailsFields.svelte';
   import { savePerson } from './actions';
   import AccessSection from './AccessSection.svelte';
+  import FamilyTree from './FamilyTree.svelte';
 
   let {
     data,
@@ -35,6 +36,7 @@
   let busy = $state(false);
   let history = $state<HistoryEntry[] | null>(null);
   let historyError = $state(false);
+  let tree = $state(false);
 
   // svelte-ignore state_referenced_locally
   void data.details(person.id).then((d) => {
@@ -172,6 +174,8 @@
       <AccessSection personId={person.id} familyId={roll.familyId} email={details.email} {admin} />
     {/if}
 
+    <button type="button" class="btn" onclick={() => (tree = true)}>🌳 Family tree</button>
+
     {#if elder}
       <details class="more" ontoggle={(e) => (e.currentTarget as HTMLDetailsElement).open && !history && showHistory()}>
         <summary>History</summary>
@@ -201,6 +205,10 @@
     </div>
   </form>
 </Modal>
+
+{#if tree}
+  <FamilyTree {data} {sync} personId={person.id} canEdit onclose={() => (tree = false)} />
+{/if}
 
 <style>
   .portrait {

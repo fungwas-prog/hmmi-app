@@ -28,6 +28,10 @@ export interface RollEntry {
   familyRole: FamilyRole | null;
   phone: string | null;
   gender: 'Male' | 'Female' | null;
+  /** The family tree: father, mother and spouses (ids on the roll). */
+  fatherId: string | null;
+  motherId: string | null;
+  spouseIds: string[];
 }
 
 export interface Family {
@@ -53,6 +57,9 @@ export function rollFrom(id: string, d: Record<string, unknown>): RollEntry {
     familyRole: (d.familyRole as FamilyRole) ?? null,
     phone: (d.phone as string) ?? null,
     gender: (d.gender as 'Male' | 'Female') ?? null,
+    fatherId: (d.fatherId as string) ?? null,
+    motherId: (d.motherId as string) ?? null,
+    spouseIds: Array.isArray(d.spouseIds) ? (d.spouseIds as string[]) : [],
   };
 }
 

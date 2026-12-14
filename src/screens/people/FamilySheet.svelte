@@ -3,7 +3,9 @@
   import type { PeopleData, RollEntry } from '../../lib/data/people.svelte';
   import { FAMILY_ROLES, FAMILY_ROLE_LABEL, byFamilyRole, type FamilyRole } from '../../../shared/people';
   import Modal from '../../lib/Modal.svelte';
-  import { renameFamily, setFamily } from './actions';
+  import { renameFamily, setFamily, setLinks } from './actions';
+  import { householdLinks } from '../../../shared/tree';
+  import FamilyTree from './FamilyTree.svelte';
 
   let {
     data,
@@ -34,6 +36,19 @@
   async function remove(p: RollEntry) {
     await setFamily(sync, p, null, null);
   }
+  let tree = $state<string | null>(null);
+  let filled = $state('');
+  const proposed = $derived(householdLinks(members));
+  async function fillIn() {
+    // The proposals shrink as each link is saved: work from a copy.
+    const todo = [...proposed];
+    const people = [...members];
+    for (const c of todo) {
+      const p = people.find((m) => m.id === c.id);
+      if (p) await setLinks(sync, p, c);
+    }
+    filled = `Linked: ${todo.length} ${todo.length === 1 ? 'person' : 'people'}. Open a tree to see it.`;
+  }
   async function rename() {
     if (name.trim() && name.trim() !== family?.name) await renameFamily(sync, familyId, name);
   }
@@ -62,11 +77,21 @@
                 {#each FAMILY_ROLES as r (r)}<option value={r}>{FAMILY_ROLE_LABEL[r]}</option>{/each}
               </select>
             </label>
+            <button class="btn" onclick={() => (tree = m.id)} aria-label="Family tree of {m.name}">🌳</button>
             <button class="btn" onclick={() => remove(m)} aria-label="Remove {m.name} from this family">Remove</button>
           </li>
         {/each}
       </ul>
     </fieldset>
+
+    {#if proposed.length}
+      <p class="hint">
+        The roles here (head, spouse, children) can fill in the family tree: who is married to whom, and whose children
+        they are.
+        <button class="btn" onclick={fillIn}>🌳 Fill in the family tree from these roles</button>
+      </p>
+    {/if}
+    {#if filled}<p role="status">{filled}</p>{/if}
 
     <fieldset>
       <legend>Add someone</legend>
@@ -96,6 +121,10 @@
     </div>
   </div>
 </Modal>
+
+{#if tree}
+  <FamilyTree {data} {sync} personId={tree} canEdit onclose={() => (tree = null)} />
+{/if}
 
 <style>
   .members {

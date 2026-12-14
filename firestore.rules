@@ -85,6 +85,7 @@ service cloud.firestore {
     // which the Treasury cannot read.
     function rollFields() {
       return ['name', 'familyId', 'familyRole', 'status', 'photoUrl', 'phone', 'gender', 'kind', 'mergedInto',
+              'fatherId', 'motherId', 'spouseIds',
               'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'opId', 'device', 'tapAt'];
     }
     function validRoll() {
@@ -94,8 +95,14 @@ service cloud.firestore {
         && optStr('familyId', 64) && optStr('photoUrl', 500) && optStr('phone', 32) && optStr('mergedInto', 64)
         && (!('gender' in data()) || data().gender in ['Male', 'Female', null])
         && (!('familyRole' in data()) || data().familyRole in ['head', 'spouse', 'child', 'dependant', 'relative', 'other', null])
-        && (!('status' in data()) || data().status in ['active', 'inactive', 'transferred', 'deceased']);
+        && (!('status' in data()) || data().status in ['active', 'inactive', 'transferred', 'deceased', 'relative'])
+        // The family tree: father, mother and spouses are people on the roll (never oneself).
+        && optStr('fatherId', 64) && optStr('motherId', 64)
+        && data().get('fatherId', null) != personIdOf() && data().get('motherId', null) != personIdOf()
+        && (!('spouseIds' in data()) || (data().spouseIds is list && data().spouseIds.size() <= 4
+                                         && !(personIdOf() in data().spouseIds)));
     }
+    function personIdOf() { return request.resource.id; }
 
     match /people/{personId} {
       allow read: if isUsher() || isTreasurer() || isCare()

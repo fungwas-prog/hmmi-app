@@ -3,14 +3,16 @@
 
   let { title, onclose, children }: { title: string; onclose: () => void; children: Snippet } = $props();
   let dialog: HTMLDialogElement;
+  // Each dialog names itself (dialogs can be stacked: a picker over a sheet).
+  const id = $props.id();
 
   onMount(() => {
     dialog.showModal();
   });
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="modal-title" {onclose} oncancel={onclose}>
-  <h2 id="modal-title">{title}</h2>
+<dialog bind:this={dialog} aria-labelledby="{id}-title" {onclose} oncancel={onclose}>
+  <h2 id="{id}-title">{title}</h2>
   {@render children()}
 </dialog>
 

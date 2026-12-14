@@ -1114,3 +1114,21 @@ describe('push tokens', () => {
     await assertSucceeds(deleteDoc(doc(member(), 'pushTokens/tok1')));
   });
 });
+
+describe('family tree links', () => {
+  it('lets ushers record fathers, mothers and spouses, never oneself', async () => {
+    await seed('people/ft-1', { name: 'Peter Banda', kind: 'member', familyId: null });
+    const edit = (extra: Record<string, unknown>) =>
+      updateDoc(doc(usher(), 'people/ft-1'), {
+        ...extra,
+        updatedBy: 'u-usher',
+        updatedAt: serverTimestamp(),
+        ...meta(),
+      });
+    await assertSucceeds(edit({ fatherId: 'ft-0', spouseIds: ['ft-2'] }));
+    await assertFails(edit({ fatherId: 'ft-1' }));
+    await assertFails(edit({ spouseIds: ['ft-1'] }));
+    await assertFails(edit({ spouseIds: 'ft-2' }));
+    await assertSucceeds(edit({ status: 'relative' }));
+  });
+});
