@@ -7,6 +7,7 @@
   import Modal from '../../lib/Modal.svelte';
   import PeoplePicker from '../../lib/PeoplePicker.svelte';
   import ProgrammeSheet from '../../lib/ProgrammeSheet.svelte';
+  import TeamSheet from './TeamSheet.svelte';
   import { churchDate } from '../../../shared/attendance';
   import { kwacha, parseAmount } from '../../../shared/finance';
   import { requestNumber, STATUS_LABEL, type RequestStatus } from '../../../shared/expenses';
@@ -19,6 +20,8 @@
     reminderText,
     remindersFor,
     whoLine,
+    rightsFor,
+    seesPart,
     type BudgetLine,
     type LineStatus,
     type PlanDoc,
@@ -34,10 +37,26 @@
     roles,
     name,
     onback,
-  }: { plan: PlanDoc; uid: string; roles: Role[]; name: string; onback: () => void } = $props();
+    personId,
+  }: { plan: PlanDoc; uid: string; roles: Role[]; name: string; onback: () => void; personId: string } = $props();
 
   const today = churchDate(Date.now());
   const elder = $derived(isElder(roles));
+  // What this person may change, and which parts they see (the rules enforce the same).
+  const my = $derived(rightsFor(plan, personId, elder));
+  const canDetails = $derived(my.has('details'));
+  const canProg = $derived(my.has('programme'));
+  const canTasks = $derived(my.has('tasks'));
+  const canBudget = $derived(my.has('budget'));
+  const canTeam = $derived(my.has('team'));
+  // svelte-ignore state_referenced_locally
+  const see = {
+    programme: seesPart(plan, 'programme', personId, isElder(roles)),
+    tasks: seesPart(plan, 'tasks', personId, isElder(roles)),
+    budget: seesPart(plan, 'budget', personId, isElder(roles)),
+  };
+  const mine = (w: { whoIds: string[] }) => w.whoIds.includes(personId);
+  let teamOpen = $state(false);
   let programme = $state<ProgrammeItem[]>([]);
   let tasks = $state<PlanTask[]>([]);
   let budget = $state<BudgetLine[]>([]);
@@ -59,7 +78,12 @@
   const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
   const list = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
   const nameOf = (id: string) => people.get(id)?.name;
-  const who = (w: { whoIds: string[]; whoOthers: string[] }) => whoLine(w, nameOf);
+  // The names as saved with each item (filled before the list it belongs to changes, so it needs no reactivity).
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const stored = new Map<string, string | null>();
+  // The names as saved with the item (everyone can read them); worked out afresh while editing.
+  const who = (w: { whoIds: string[]; whoOthers: string[]; id?: string }) =>
+    (w.id && stored.get(w.id)) || whoLine(w, nameOf);
   const sorted = $derived([...programme].sort((a, b) => a.order - b.order));
   const todo = $derived(
     [...tasks].sort((a, b) => Number(a.done) - Number(b.done) || (a.due ?? '9').localeCompare(b.due ?? '9')),
@@ -100,51 +124,66 @@
           )),
         () => {},
       ),
-      onSnapshot(collection(db, `${base}/programme`), (snap) => {
-        programme = snap.docs.map((d) => ({
-          id: d.id,
-          order: Number(d.get('order') ?? 0),
-          time: s(d.get('time')),
-          item: String(d.get('item') ?? ''),
-          whoIds: list(d.get('whoIds')),
-          whoOthers: list(d.get('whoOthers')).concat(
-            !d.get('whoOthers') && s(d.get('who')) ? [String(d.get('who'))] : [],
-          ),
-          notes: s(d.get('notes')),
-        }));
-      }),
-      onSnapshot(collection(db, `${base}/tasks`), (snap) => {
-        tasks = snap.docs.map((d) => ({
-          id: d.id,
-          title: String(d.get('title') ?? ''),
-          whoIds: list(d.get('whoIds')),
-          whoOthers: list(d.get('whoOthers')).concat(
-            !d.get('whoOthers') && s(d.get('who')) ? [String(d.get('who'))] : [],
-          ),
-          due: s(d.get('due')),
-          done: d.get('done') === true,
-        }));
-      }),
-      onSnapshot(collection(db, `${base}/budget`), (snap) => {
-        budget = snap.docs.map((d) => ({
-          id: d.id,
-          item: String(d.get('item') ?? ''),
-          amount: Number(d.get('amount') ?? 0),
-          whoIds: list(d.get('whoIds')),
-          whoOthers: list(d.get('whoOthers')),
-          status: (d.get('status') as LineStatus) ?? 'proposed',
-          decidedBy: s(d.get('decidedBy')),
-          spent: typeof d.get('spent') === 'number' ? (d.get('spent') as number) : null,
-          requestId: s(d.get('requestId')),
-        }));
-        for (const b of budget)
-          if (b.requestId && !reqStatus[b.requestId])
-            void getDoc(doc(db, 'expenseRequests', b.requestId))
-              .then((r) => {
-                if (r.exists()) reqStatus = { ...reqStatus, [b.requestId!]: r.get('status') as RequestStatus };
-              })
-              .catch(() => {});
-      }),
+      ...(!see.programme
+        ? []
+        : [
+            onSnapshot(collection(db, `${base}/programme`), (snap) => {
+              for (const d of snap.docs) stored.set(d.id, (d.get('who') as string | null) ?? null);
+              programme = snap.docs.map((d) => ({
+                id: d.id,
+                order: Number(d.get('order') ?? 0),
+                time: s(d.get('time')),
+                item: String(d.get('item') ?? ''),
+                whoIds: list(d.get('whoIds')),
+                whoOthers: list(d.get('whoOthers')).concat(
+                  !d.get('whoOthers') && s(d.get('who')) ? [String(d.get('who'))] : [],
+                ),
+                notes: s(d.get('notes')),
+              }));
+            }),
+          ]),
+      ...(!see.tasks
+        ? []
+        : [
+            onSnapshot(collection(db, `${base}/tasks`), (snap) => {
+              for (const d of snap.docs) stored.set(d.id, (d.get('who') as string | null) ?? null);
+              tasks = snap.docs.map((d) => ({
+                id: d.id,
+                title: String(d.get('title') ?? ''),
+                whoIds: list(d.get('whoIds')),
+                whoOthers: list(d.get('whoOthers')).concat(
+                  !d.get('whoOthers') && s(d.get('who')) ? [String(d.get('who'))] : [],
+                ),
+                due: s(d.get('due')),
+                done: d.get('done') === true,
+              }));
+            }),
+          ]),
+      ...(!see.budget
+        ? []
+        : [
+            onSnapshot(collection(db, `${base}/budget`), (snap) => {
+              for (const d of snap.docs) stored.set(d.id, (d.get('who') as string | null) ?? null);
+              budget = snap.docs.map((d) => ({
+                id: d.id,
+                item: String(d.get('item') ?? ''),
+                amount: Number(d.get('amount') ?? 0),
+                whoIds: list(d.get('whoIds')),
+                whoOthers: list(d.get('whoOthers')),
+                status: (d.get('status') as LineStatus) ?? 'proposed',
+                decidedBy: s(d.get('decidedBy')),
+                spent: typeof d.get('spent') === 'number' ? (d.get('spent') as number) : null,
+                requestId: s(d.get('requestId')),
+              }));
+              for (const b of budget)
+                if (b.requestId && !reqStatus[b.requestId])
+                  void getDoc(doc(db, 'expenseRequests', b.requestId))
+                    .then((r) => {
+                      if (r.exists()) reqStatus = { ...reqStatus, [b.requestId!]: r.get('status') as RequestStatus };
+                    })
+                    .catch(() => {});
+            }),
+          ]),
     );
   });
   onDestroy(() => stops.forEach((x) => x()));
@@ -161,11 +200,12 @@
     sure = '';
     await deleteDoc(doc(await getDb(), `plans/${plan.id}/${path}`)).catch(() => say('Not allowed'));
   }
-  const whoData = (w: { whoIds: string[]; whoOthers: string[] }) => ({
-    whoIds: w.whoIds,
-    whoOthers: w.whoOthers,
-    who: who(w).slice(0, 300) || null,
-  });
+  const whoData = (w: { whoIds: string[]; whoOthers: string[]; id?: string }) => {
+    // Fresh names from the roll; those who cannot read the roll keep the saved ones.
+    const fresh = whoLine(w, nameOf);
+    const line = fresh.includes('…') && w.id ? (stored.get(w.id) ?? fresh) : fresh;
+    return { whoIds: w.whoIds, whoOthers: w.whoOthers, who: line.slice(0, 300) || null };
+  };
 
   // ---- Programme ----
   function newItem() {
@@ -214,7 +254,8 @@
     ...whoData(t),
   });
   async function toggle(t: PlanTask) {
-    await put(`tasks/${t.id}`, taskData(t, !t.done), `Task: ${t.title}`);
+    // Keep the names as stored, so only the tick changes.
+    await put(`tasks/${t.id}`, { ...taskData(t, !t.done), who: stored.get(t.id) ?? null }, `Task: ${t.title}`);
   }
   async function saveTask(e: SubmitEvent) {
     e.preventDefault();
@@ -263,7 +304,11 @@
     const l = spending!;
     const spent = parseAmount(l.text);
     if (spent === null) return;
-    await put(`budget/${l.id}`, lineData(l, { status: 'bought', spent }), `Bought: ${l.item}`);
+    await put(
+      `budget/${l.id}`,
+      { ...lineData(l, { status: 'bought', spent }), who: stored.get(l.id) ?? null },
+      `Bought: ${l.item}`,
+    );
     spending = null;
   }
   async function askTreasury(l: BudgetLine) {
@@ -386,8 +431,9 @@
   <div class="bar">
     <button class="btn" onclick={onback}>‹ All plans</button>
     <span class="grow"></span>
-    <button class="btn" onclick={() => (reminding = true)}>🔔 Send reminders</button>
-    <button class="btn" onclick={() => (sheet = true)}>📜 Programme sheet</button>
+    <button class="btn" onclick={() => (teamOpen = true)}>👥 Team ({Object.keys(plan.members).length})</button>
+    {#if canTeam}<button class="btn" onclick={() => (reminding = true)}>🔔 Send reminders</button>{/if}
+    {#if see.programme}<button class="btn" onclick={() => (sheet = true)}>📜 Programme sheet</button>{/if}
   </div>
 
   <header class="head">
@@ -398,146 +444,171 @@
         : ''}{plan.location ? ` · ${plan.location}` : ''}
     </p>
     <p class="muted">
-      <b>{countdown(plan.date, today)}</b> · {done} of {tasks.length} tasks done{late.size
-        ? ` · ${late.size} late`
-        : ''} · approved {kwacha(approvedTotal)}
+      <b>{countdown(plan.date, today)}</b>{see.tasks
+        ? ` · ${done} of ${tasks.length} tasks done${late.size ? ` · ${late.size} late` : ''}`
+        : ''}{see.budget ? ` · approved ${kwacha(approvedTotal)}` : ''}
     </p>
-    {#if plan.team}<p class="muted">Team: {plan.team}</p>{/if}
+    {#if plan.members[personId]}<p class="mine">You are on the team: {plan.members[personId]!.role}</p>{/if}
     {#if plan.description}<p class="desc">{plan.description}</p>{/if}
-    <div class="acts">
-      <button class="btn small" onclick={() => (editPlan = { ...plan })}>✏️ Details</button>
-    </div>
+    {#if canDetails}
+      <div class="acts">
+        <button class="btn small" onclick={() => (editPlan = { ...plan })}>✏️ Details</button>
+      </div>
+    {/if}
   </header>
 
-  <section class="card" aria-labelledby="prog-title">
-    <h3 id="prog-title">Programme</h3>
-    {#if !sorted.length}<p class="muted">No items yet.</p>{/if}
-    <ol class="prog">
-      {#each sorted as p, i (p.id)}
-        <li data-testid="programme-item">
-          <span class="time">{p.time ?? ''}</span>
-          <span class="what">
-            <b>{p.item}</b>{#if who(p)}<span class="muted">{` · ${who(p)}`}</span>{/if}{#if p.notes}<br /><span
-                class="muted"
-              >
-                {p.notes}
-              </span>{/if}
-          </span>
-          <span class="tools">
-            <button onclick={() => move(p, -1)} disabled={i === 0} aria-label="Move {p.item} up">▲</button>
-            <button onclick={() => move(p, 1)} disabled={i === sorted.length - 1} aria-label="Move {p.item} down">
-              ▼
-            </button>
-            <button onclick={() => (editProg = { ...p })} aria-label="Edit {p.item}">✏️</button>
-            <button class="x" onclick={() => remove(`programme/${p.id}`, p.id)} aria-label="Remove {p.item}">✕</button>
-          </span>
-        </li>
-      {/each}
-    </ol>
-    <button class="btn small" onclick={newItem}>+ Programme item</button>
-  </section>
+  {#snippet locked(title: string)}
+    <section class="card locked">
+      <h3>{title}</h3>
+      <p class="muted">🔒 For the team.</p>
+    </section>
+  {/snippet}
 
-  <section class="card" aria-labelledby="task-title">
-    <h3 id="task-title">Tasks ({done}/{tasks.length})</h3>
-    <ul class="tasks">
-      {#each todo as t (t.id)}
-        <li class:late={late.has(t.id)} class:done={t.done} data-testid="task">
-          <label>
-            <input type="checkbox" checked={t.done} onchange={() => toggle(t)} />
-            <span>
-              {t.title}
-              <span class="muted">
-                {[who(t), t.due ? `by ${short(t.due)}` : null].filter(Boolean).join(' · ')}{late.has(t.id)
-                  ? ' · late'
-                  : ''}
-              </span>
+  {#if !see.programme}{@render locked('Programme')}{:else}
+    <section class="card" aria-labelledby="prog-title">
+      <h3 id="prog-title">Programme</h3>
+      {#if !sorted.length}<p class="muted">No items yet.</p>{/if}
+      <ol class="prog">
+        {#each sorted as p, i (p.id)}
+          <li data-testid="programme-item">
+            <span class="time">{p.time ?? ''}</span>
+            <span class="what">
+              <b>{p.item}</b>{#if who(p)}<span class="muted">{` · ${who(p)}`}</span>{/if}{#if p.notes}<br /><span
+                  class="muted"
+                >
+                  {p.notes}
+                </span>{/if}
             </span>
-          </label>
-          <span class="tools">
-            <button onclick={() => (editTask = { ...t })} aria-label="Edit {t.title}">✏️</button>
-            <button class="x" onclick={() => remove(`tasks/${t.id}`, t.id)} aria-label="Remove {t.title}">✕</button>
-          </span>
-        </li>
-      {/each}
-    </ul>
-    <button
-      class="btn small"
-      onclick={() => (editTask = { id: '', title: '', whoIds: [], whoOthers: [], due: '', done: false })}
-    >
-      + Task
-    </button>
-  </section>
+            {#if canProg}<span class="tools">
+                <button onclick={() => move(p, -1)} disabled={i === 0} aria-label="Move {p.item} up">▲</button>
+                <button onclick={() => move(p, 1)} disabled={i === sorted.length - 1} aria-label="Move {p.item} down">
+                  ▼
+                </button>
+                <button onclick={() => (editProg = { ...p })} aria-label="Edit {p.item}">✏️</button>
+                <button class="x" onclick={() => remove(`programme/${p.id}`, p.id)} aria-label="Remove {p.item}">
+                  ✕
+                </button>
+              </span>{/if}
+          </li>
+        {/each}
+      </ol>
+      {#if canProg}<button class="btn small" onclick={newItem}>+ Programme item</button>{/if}
+    </section>
+  {/if}
 
-  <section class="card" aria-labelledby="bud-title">
-    <h3 id="bud-title">Budget · {kwacha(budgetTotal(budget))}</h3>
-    <p class="muted">
-      Approved {kwacha(approvedTotal)}{spentTotal ? ` · spent ${kwacha(spentTotal)}` : ''}{waiting.length
-        ? ` · ${waiting.length} waiting for the Elders`
-        : ''}
-    </p>
-    {#if elder && waiting.length > 1}
-      <button class="btn small" onclick={approveAll}>✓ Approve all {waiting.length}</button>
-    {/if}
-    <ul class="lines">
-      {#each budget as l (l.id)}
-        <li data-testid="budget-line" class="st-{l.status}">
-          <div class="row1">
-            <span class="what">{l.item} <b>{kwacha(l.amount)}</b></span>
-            <span class="badge">{LINE_STATUS[l.status]}{l.decidedBy ? ` · ${l.decidedBy}` : ''}</span>
-          </div>
-          <div class="muted">
-            {who(l) ? `Buying: ${who(l)}` : 'Nobody given to buy it yet'}{l.spent !== null
-              ? ` · spent ${kwacha(l.spent)}`
-              : ''}{l.requestId
-              ? ` · ${l.requestId}${reqStatus[l.requestId] ? ` (${STATUS_LABEL[reqStatus[l.requestId]!]})` : ''}`
-              : ''}
-          </div>
-          <div class="tools wrap">
-            {#if elder && (l.status === 'proposed' || l.status === 'rejected') && l.amount > 0}
-              <button class="btn small ok" onclick={() => decide(l, 'approved')}>✓ Approve</button>
-            {/if}
-            {#if elder && l.status === 'proposed'}
-              <button class="btn small" onclick={() => decide(l, 'rejected')}>Not approved</button>
-            {/if}
-            {#if l.status === 'approved'}
-              {#if !l.requestId}
-                <button class="btn small" onclick={() => askTreasury(l)}>
-                  {sure === `req-${l.id}` ? 'Tap again' : '💵 Ask Treasury'}
+  {#if !see.tasks}{@render locked('Tasks')}{:else}
+    <section class="card" aria-labelledby="task-title">
+      <h3 id="task-title">Tasks ({done}/{tasks.length})</h3>
+      <ul class="tasks">
+        {#each todo as t (t.id)}
+          <li class:late={late.has(t.id)} class:done={t.done} data-testid="task">
+            <label>
+              <input type="checkbox" checked={t.done} onchange={() => toggle(t)} disabled={!canTasks && !mine(t)} />
+              <span>
+                {t.title}
+                <span class="muted">
+                  {[who(t), t.due ? `by ${short(t.due)}` : null].filter(Boolean).join(' · ')}{late.has(t.id)
+                    ? ' · late'
+                    : ''}
+                </span>
+              </span>
+            </label>
+            {#if canTasks}<span class="tools">
+                <button onclick={() => (editTask = { ...t })} aria-label="Edit {t.title}">✏️</button>
+                <button class="x" onclick={() => remove(`tasks/${t.id}`, t.id)} aria-label="Remove {t.title}">✕</button>
+              </span>{/if}
+          </li>
+        {/each}
+      </ul>
+      {#if canTasks}<button
+          class="btn small"
+          onclick={() => (editTask = { id: '', title: '', whoIds: [], whoOthers: [], due: '', done: false })}
+        >
+          + Task
+        </button>{/if}
+    </section>
+  {/if}
+
+  {#if !see.budget}{@render locked('Budget')}{:else}
+    <section class="card" aria-labelledby="bud-title">
+      <h3 id="bud-title">Budget · {kwacha(budgetTotal(budget))}</h3>
+      <p class="muted">
+        Approved {kwacha(approvedTotal)}{spentTotal ? ` · spent ${kwacha(spentTotal)}` : ''}{waiting.length
+          ? ` · ${waiting.length} waiting for the Elders`
+          : ''}
+      </p>
+      {#if elder && waiting.length > 1}
+        <button class="btn small" onclick={approveAll}>✓ Approve all {waiting.length}</button>
+      {/if}
+      <ul class="lines">
+        {#each budget as l (l.id)}
+          <li data-testid="budget-line" class="st-{l.status}">
+            <div class="row1">
+              <span class="what">{l.item} <b>{kwacha(l.amount)}</b></span>
+              <span class="badge">{LINE_STATUS[l.status]}{l.decidedBy ? ` · ${l.decidedBy}` : ''}</span>
+            </div>
+            <div class="muted">
+              {who(l) ? `Buying: ${who(l)}` : 'Nobody given to buy it yet'}{l.spent !== null
+                ? ` · spent ${kwacha(l.spent)}`
+                : ''}{l.requestId
+                ? ` · ${l.requestId}${reqStatus[l.requestId] ? ` (${STATUS_LABEL[reqStatus[l.requestId]!]})` : ''}`
+                : ''}
+            </div>
+            <div class="tools wrap">
+              {#if elder && (l.status === 'proposed' || l.status === 'rejected') && l.amount > 0}
+                <button class="btn small ok" onclick={() => decide(l, 'approved')}>✓ Approve</button>
+              {/if}
+              {#if elder && l.status === 'proposed'}
+                <button class="btn small" onclick={() => decide(l, 'rejected')}>Not approved</button>
+              {/if}
+              {#if l.status === 'approved' && (canBudget || mine(l))}
+                {#if !l.requestId && canBudget}
+                  <button class="btn small" onclick={() => askTreasury(l)}>
+                    {sure === `req-${l.id}` ? 'Tap again' : '💵 Ask Treasury'}
+                  </button>
+                {/if}
+                <button class="btn small" onclick={() => (spending = { ...l, text: String(l.amount) })}>
+                  🧾 Bought
                 </button>
               {/if}
-              <button class="btn small" onclick={() => (spending = { ...l, text: String(l.amount) })}>🧾 Bought</button>
-            {/if}
-            <button
-              onclick={() => (editLine = { ...l, text: l.amount ? String(l.amount) : '' })}
-              aria-label="Edit {l.item}"
-            >
-              ✏️
-            </button>
-            <button class="x" onclick={() => remove(`budget/${l.id}`, l.id)} aria-label="Remove {l.item}">✕</button>
-          </div>
-        </li>
-      {/each}
-    </ul>
-    <button
-      class="btn small"
-      onclick={() =>
-        (editLine = {
-          id: '',
-          item: '',
-          amount: 0,
-          status: 'proposed',
-          decidedBy: null,
-          spent: null,
-          requestId: null,
-          whoIds: [],
-          whoOthers: [],
-          text: '',
-        })}
-    >
-      + Budget line
-    </button>
-  </section>
+              {#if canBudget}
+                <button
+                  onclick={() => (editLine = { ...l, text: l.amount ? String(l.amount) : '' })}
+                  aria-label="Edit {l.item}"
+                >
+                  ✏️
+                </button>
+                <button class="x" onclick={() => remove(`budget/${l.id}`, l.id)} aria-label="Remove {l.item}">✕</button>
+              {/if}
+            </div>
+          </li>
+        {/each}
+      </ul>
+      {#if canBudget}<button
+          class="btn small"
+          onclick={() =>
+            (editLine = {
+              id: '',
+              item: '',
+              amount: 0,
+              status: 'proposed',
+              decidedBy: null,
+              spent: null,
+              requestId: null,
+              whoIds: [],
+              whoOthers: [],
+              text: '',
+            })}
+        >
+          + Budget line
+        </button>{/if}
+    </section>
+  {/if}
 </section>
+
+{#if teamOpen}
+  <TeamSheet {plan} {uid} {canTeam} onclose={() => (teamOpen = false)} />
+{/if}
 
 {#if editProg}
   <Modal title={editProg.id ? 'Programme item' : 'New programme item'} onclose={() => (editProg = null)}>
@@ -721,6 +792,16 @@
   }
   .head p {
     margin: 0.2rem 0;
+  }
+  .mine {
+    color: var(--c-ok);
+    font-weight: 700;
+  }
+  .locked {
+    opacity: 0.75;
+    justify-self: stretch;
+    width: 100%;
+    box-sizing: border-box;
   }
   .desc {
     white-space: pre-wrap;

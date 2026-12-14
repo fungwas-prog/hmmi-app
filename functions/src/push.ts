@@ -7,7 +7,7 @@
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
-import { claimsFrom, isLeader } from '../../shared/roles.js';
+import { claimsFrom, isElder } from '../../shared/roles.js';
 import { reminderText, remindersFor } from '../../shared/planner.js';
 import { pushPlan, type PushKind } from '../../shared/push.js';
 
@@ -85,12 +85,16 @@ export const notify = onCall({ region: 'africa-south1', maxInstances: 5 }, async
 export const remindPlan = onCall({ region: 'africa-south1', maxInstances: 3 }, async (req) => {
   if (!req.auth) throw new HttpsError('unauthenticated', 'Please sign in.');
   const claims = claimsFrom(req.auth.token as Record<string, unknown>);
-  if (!claims || !isLeader(claims.roles)) throw new HttpsError('permission-denied', 'For leaders.');
+  if (!claims) throw new HttpsError('permission-denied', 'No access.');
   const planId = String(req.data?.planId ?? '');
   if (!/^[\w-]{1,40}$/.test(planId)) throw new HttpsError('invalid-argument', 'No plan.');
   const db = getFirestore();
   const plan = await db.doc(`plans/${planId}`).get();
   if (!plan.exists) throw new HttpsError('not-found', 'No such plan.');
+  // Elders, or the plan's lead (or whoever keeps its team).
+  const rights = ((plan.get('members') ?? {})[claims.personId]?.rights ?? []) as string[];
+  if (!isElder(claims.roles) && !rights.includes('lead') && !rights.includes('team'))
+    throw new HttpsError('permission-denied', 'For the Project lead and the Elders.');
 
   const hour = new Date().toISOString().slice(0, 13);
   const marker = db.doc(`pushLog/plan_${planId}_${hour}`);

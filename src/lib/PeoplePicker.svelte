@@ -98,6 +98,11 @@
   .picker {
     display: grid;
     gap: 0.3rem;
+    min-width: 0;
+  }
+  .picker input {
+    width: 100%;
+    box-sizing: border-box;
   }
   .lbl {
     font-size: var(--text-sm);

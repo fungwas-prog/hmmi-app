@@ -29,9 +29,29 @@ describe('the Planner', () => {
     ).toEqual(['a']);
   });
 
-  it('is for leaders', () => {
-    expect(screensFor(['member'])).not.toContain('planner');
-    expect(screensFor(['member', 'usher'])).toContain('planner');
+  it('is for everyone (each sees the plans open to them)', () => {
+    expect(screensFor(['member'])).toContain('planner');
+  });
+
+  it('gives each role on the team its rights, and shows each part to whom it should', async () => {
+    const { rightsFor, seesPart } = await import('../../shared/planner');
+    const plan = {
+      open: true,
+      show: { programme: 'everyone' as const, tasks: 'team' as const, budget: 'team' as const },
+      members: {
+        lead: { name: 'L', role: 'Project lead', rights: ['lead' as const] },
+        mod: { name: 'M', role: 'Moderator', rights: ['programme' as const] },
+        sparky: { name: 'E', role: 'Electrician', rights: [] },
+      },
+    };
+    expect([...rightsFor(plan, 'lead', false)]).toContain('budget');
+    expect([...rightsFor(plan, 'mod', false)]).toEqual(['programme']);
+    expect(rightsFor(plan, 'sparky', false).size).toBe(0);
+    expect(rightsFor(plan, 'nobody', true).has('team')).toBe(true);
+    expect(seesPart(plan, 'programme', 'nobody', false)).toBe(true);
+    expect(seesPart(plan, 'budget', 'nobody', false)).toBe(false);
+    expect(seesPart(plan, 'budget', 'sparky', false)).toBe(true);
+    expect(seesPart({ ...plan, open: false }, 'programme', 'nobody', false)).toBe(false);
   });
 });
 

@@ -621,35 +621,77 @@ service cloud.firestore {
       allow delete: if isElder();
     }
 
+    // A plan's team: members[personId] = { name, role, rights }, rights from
+    // 'lead' (everything), 'details', 'programme', 'tasks', 'budget', 'team'.
+    // Elders can do everything. A plan is for its team, or open to the whole church,
+    // with each part (programme, tasks, budget) shown to everyone or kept to the team.
+    function rightsIn(p) { return p.get('members', {}).get(myPerson(), {}).get('rights', []); }
+    function can(p, r) {
+      let mine = rightsIn(p);
+      return isElder() || (isMember() && (r in mine || 'lead' in mine));
+    }
+    function onTeam(p) { return isMember() && myPerson() in p.get('memberIds', []); }
+    function sees(p, part) {
+      return isElder() || onTeam(p)
+        || (isMember() && p.get('open', false) == true && p.get('show', {}).get(part, 'team') == 'everyone');
+    }
+
     match /plans/{planId} {
-      allow read: if isLeader();
-      allow create, update: if isLeader()
-        && data().keys().hasOnly(['title', 'date', 'startTime', 'endTime', 'location', 'description', 'team',
-                                  'status', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
-        && str(data().title, 120) && isDate(data().date) && optStr('startTime', 5) && optStr('endTime', 5)
-        && optStr('location', 200) && optStr('description', 2000) && optStr('team', 300)
-        && data().status in ['planning', 'ready', 'done', 'cancelled']
-        && (request.method == 'create' ? isElder() : true)
-        && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
+      function plan() { return get(/databases/$(database)/documents/plans/$(planId)).data; }
+      function validPlan() {
+        return data().keys().hasOnly(['title', 'date', 'startTime', 'endTime', 'location', 'description', 'team',
+                                      'status', 'open', 'show', 'members', 'memberIds',
+                                      'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+          && str(data().title, 120) && isDate(data().date) && optStr('startTime', 5) && optStr('endTime', 5)
+          && optStr('location', 200) && optStr('description', 2000) && optStr('team', 300)
+          && data().status in ['planning', 'ready', 'done', 'cancelled']
+          && data().get('open', false) is bool && data().get('show', {}) is map
+          && data().get('members', {}) is map && data().get('members', {}).size() <= 60
+          && data().get('memberIds', []).toSet() == data().get('members', {}).keys().toSet()
+          && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
+      }
+      function detailsOnly() {
+        return changed().hasOnly(['title', 'date', 'startTime', 'endTime', 'location', 'description', 'team', 'status',
+                                  'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt']);
+      }
+      function teamOnly() {
+        return changed().hasOnly(['members', 'memberIds', 'open', 'show', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt']);
+      }
+      allow read: if isElder() || onTeam(resource.data) || (isMember() && resource.data.get('open', false) == true);
+      allow create: if isElder() && validPlan();
+      // Rights worked out once (the rules have a budget of steps per request).
+      function updateAllowed() {
+        let r = rightsIn(resource.data);
+        let details = 'lead' in r || 'details' in r;
+        let team = 'lead' in r || 'team' in r;
+        return (details && team) || (details && detailsOnly()) || (team && teamOnly());
+      }
+      allow update: if (isElder() || (isMember() && updateAllowed())) && validPlan();
       allow delete: if isElder();
 
       match /programme/{itemId} {
-        allow read: if isLeader();
-        allow create, update: if isLeader()
+        allow read: if sees(plan(), 'programme');
+        allow create, update: if can(plan(), 'programme')
           && data().keys().hasOnly(['order', 'time', 'item', 'who', 'whoIds', 'whoOthers', 'notes', 'opId', 'device', 'tapAt'])
           && data().order is int && optStr('time', 5) && str(data().item, 200) && optStr('notes', 500)
           && validWho() && opMeta();
-        allow delete: if isLeader();
+        allow delete: if can(plan(), 'programme');
       }
+      // Tasks: those with the tasks right keep them; anyone on the team ticks off their own.
       match /tasks/{taskId} {
-        allow read: if isLeader();
-        allow create, update: if isLeader()
-          && data().keys().hasOnly(['title', 'who', 'whoIds', 'whoOthers', 'due', 'done', 'doneBy', 'doneAt',
-                                    'opId', 'device', 'tapAt'])
-          && str(data().title, 200) && validWho()
-          && (data().get('due', null) == null || isDate(data().due)) && data().done is bool
-          && opMeta();
-        allow delete: if isLeader();
+        function task() {
+          return data().keys().hasOnly(['title', 'who', 'whoIds', 'whoOthers', 'due', 'done', 'doneBy', 'doneAt',
+                                        'opId', 'device', 'tapAt'])
+            && str(data().title, 200) && validWho()
+            && (data().get('due', null) == null || isDate(data().due)) && data().done is bool
+            && opMeta();
+        }
+        allow read: if sees(plan(), 'tasks');
+        allow create: if can(plan(), 'tasks') && task();
+        allow update: if task() && (can(plan(), 'tasks')
+          || (onTeam(plan()) && myPerson() in resource.data.get('whoIds', [])
+              && changed().hasOnly(['done', 'doneBy', 'doneAt', 'opId', 'device', 'tapAt'])));
+        allow delete: if can(plan(), 'tasks');
       }
       // A budget line: an estimate and who buys it. Elders approve or turn it down; the
       // buyer then records what it cost. Changing an approved estimate sends it back for approval.
@@ -665,15 +707,19 @@ service cloud.firestore {
             && validWho() && opMeta();
         }
         function was() { return resource.data.get('status', 'proposed'); }
-        allow read: if isLeader();
-        allow create: if isLeader() && line() && (data().get('status', 'proposed') == 'proposed' || isElder());
-        allow update: if isLeader() && line() && (
+        allow read: if sees(plan(), 'budget');
+        allow create: if can(plan(), 'budget') && line() && (data().get('status', 'proposed') == 'proposed' || isElder());
+        allow update: if line() && (
           isElder()
-          || (data().get('status', 'proposed') == was() && (was() != 'approved' || data().amount == resource.data.amount)
-              && was() != 'bought')
-          || (was() == 'approved' && data().status == 'bought' && data().amount == resource.data.amount)
-          || (was() in ['approved', 'rejected'] && data().status == 'proposed'));
-        allow delete: if isLeader() && (was() == 'proposed' || isElder());
+          || (can(plan(), 'budget') && (
+                (data().get('status', 'proposed') == was() && (was() != 'approved' || data().amount == resource.data.amount)
+                 && was() != 'bought')
+                || (was() == 'approved' && data().status == 'bought' && data().amount == resource.data.amount)
+                || (was() in ['approved', 'rejected'] && data().status == 'proposed')))
+          // The buyer records the purchase.
+          || (onTeam(plan()) && myPerson() in resource.data.get('whoIds', []) && was() == 'approved'
+              && data().status == 'bought' && changed().hasOnly(['status', 'spent', 'opId', 'device', 'tapAt'])));
+        allow delete: if (can(plan(), 'budget') && was() == 'proposed') || isElder();
       }
     }
 

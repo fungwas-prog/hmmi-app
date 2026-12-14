@@ -225,7 +225,7 @@
       {/await}
     {:else if current === 'planner'}
       {#await import('./planner/Planner.svelte') then { default: Planner }}
-        <Planner uid={user.uid} {roles} name={churchName} />
+        <Planner uid={user.uid} {roles} name={churchName} personId={access.personId} />
       {/await}
     {:else if current === 'roles'}
       {#await import('./roles/Roles.svelte') then { default: Roles }}

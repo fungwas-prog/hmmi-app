@@ -1134,7 +1134,9 @@ describe('family tree links', () => {
 });
 
 describe('planner', () => {
-  it('lets Elders start plans and leaders work on them; members do not see them', async () => {
+  it('gives each person on a plan’s team the rights of their role, and shows each part to whom it should', async () => {
+    const mod = () => db('u-mod', { roles: ['member'], personId: 'p-mod' });
+    const sparky = () => db('u-sparky', { roles: ['member'], personId: 'p-sparky' });
     const plan = (uid: string, extra: Record<string, unknown> = {}) => ({
       title: 'Crossover Night Service',
       date: '2026-12-31',
@@ -1144,6 +1146,14 @@ describe('planner', () => {
       description: null,
       team: null,
       status: 'planning',
+      open: false,
+      show: { programme: 'everyone', tasks: 'team', budget: 'team' },
+      members: {
+        'p-usher': { name: 'Uma', role: 'Project lead', rights: ['lead'] },
+        'p-mod': { name: 'Mo', role: 'Moderator', rights: ['programme'] },
+        'p-sparky': { name: 'Sam', role: 'Electrician', rights: [] },
+      },
+      memberIds: ['p-usher', 'p-mod', 'p-sparky'],
       createdBy: uid,
       createdAt: serverTimestamp(),
       updatedBy: uid,
@@ -1153,27 +1163,40 @@ describe('planner', () => {
     });
     await assertFails(setDoc(doc(usher(), 'plans/x1'), plan('u-usher')));
     await assertSucceeds(setDoc(doc(elder(), 'plans/p1'), plan('u-elder')));
-    await assertSucceeds(getDoc(doc(usher(), 'plans/p1')));
+    // The team sees it; others only once it is open to the church.
+    await assertSucceeds(getDoc(doc(sparky(), 'plans/p1')));
     await assertFails(getDoc(doc(member(), 'plans/p1')));
+    await assertFails(getDoc(doc(care(), 'plans/p1')));
+
+    const item = {
+      order: 10,
+      time: '20:00',
+      item: 'Opening prayer',
+      who: null,
+      whoIds: [],
+      whoOthers: [],
+      notes: null,
+      ...meta(),
+    };
+    await assertSucceeds(setDoc(doc(mod(), 'plans/p1/programme/i1'), item));
+    await assertFails(setDoc(doc(sparky(), 'plans/p1/programme/i2'), item));
+    const task = {
+      title: 'Generator',
+      whoIds: ['p-sparky'],
+      whoOthers: [],
+      who: 'Sam',
+      due: '2026-12-26',
+      done: false,
+      ...meta(),
+    };
+    await assertFails(setDoc(doc(mod(), 'plans/p1/tasks/t1'), task));
+    await assertSucceeds(setDoc(doc(usher(), 'plans/p1/tasks/t1'), task));
+    // The electrician ticks off their own task, and changes nothing else.
     await assertSucceeds(
-      setDoc(doc(usher(), 'plans/p1/tasks/t1'), {
-        title: 'Generator',
-        who: 'Joe',
-        due: '2026-12-26',
-        done: false,
-        ...meta(),
-      }),
+      setDoc(doc(sparky(), 'plans/p1/tasks/t1'), { ...task, done: true, doneBy: 'Sam', doneAt: '2026-12-20' }),
     );
-    await assertSucceeds(
-      setDoc(doc(usher(), 'plans/p1/programme/i1'), {
-        order: 10,
-        time: '20:00',
-        item: 'Opening prayer',
-        who: null,
-        notes: null,
-        ...meta(),
-      }),
-    );
+    await assertFails(setDoc(doc(sparky(), 'plans/p1/tasks/t1'), { ...task, title: 'Something else', done: true }));
+
     const line = (extra: Record<string, unknown> = {}) => ({
       item: 'Fuel',
       amount: 600,
@@ -1181,19 +1204,42 @@ describe('planner', () => {
       decidedBy: null,
       spent: null,
       requestId: null,
-      whoIds: ['p-usher'],
+      who: 'Sam',
+      whoIds: ['p-sparky'],
       whoOthers: [],
       ...meta(),
       ...extra,
     });
     await assertSucceeds(setDoc(doc(usher(), 'plans/p1/budget/b1'), line()));
     await assertFails(setDoc(doc(usher(), 'plans/p1/budget/b2'), line({ amount: -5 })));
+    await assertFails(setDoc(doc(mod(), 'plans/p1/budget/b3'), line()));
     // Only Elders approve; the buyer then records what it cost.
     await assertFails(setDoc(doc(usher(), 'plans/p1/budget/b1'), line({ status: 'approved' })));
     await assertSucceeds(setDoc(doc(elder(), 'plans/p1/budget/b1'), line({ status: 'approved', decidedBy: 'Eli' })));
     await assertFails(setDoc(doc(usher(), 'plans/p1/budget/b1'), line({ status: 'approved', amount: 900 })));
-    await assertSucceeds(setDoc(doc(usher(), 'plans/p1/budget/b1'), line({ status: 'bought', spent: 580 })));
+    await assertSucceeds(
+      setDoc(doc(sparky(), 'plans/p1/budget/b1'), line({ status: 'bought', spent: 580, decidedBy: 'Eli' })),
+    );
     await assertFails(deleteDoc(doc(usher(), 'plans/p1/budget/b1')));
+
+    // Opened to the church: the programme for everyone, the budget still for the team.
+    await assertFails(
+      updateDoc(doc(mod(), 'plans/p1'), { open: true, updatedBy: 'u-mod', updatedAt: serverTimestamp(), ...meta() }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(usher(), 'plans/p1'), {
+        open: true,
+        updatedBy: 'u-usher',
+        updatedAt: serverTimestamp(),
+        ...meta(),
+      }),
+    );
+    await assertSucceeds(getDoc(doc(member(), 'plans/p1')));
+    await assertSucceeds(getDoc(doc(member(), 'plans/p1/programme/i1')));
+    await assertFails(getDoc(doc(member(), 'plans/p1/budget/b1')));
+    await assertFails(getDoc(doc(member(), 'plans/p1/tasks/t1')));
+    await assertFails(deleteDoc(doc(usher(), 'plans/p1')));
+
     // A programme published for everyone.
     const prog = {
       title: 'Crossover',
@@ -1211,8 +1257,6 @@ describe('planner', () => {
       setDoc(doc(elder(), 'programmes/p1'), { ...prog, updatedBy: 'u-elder', updatedAt: serverTimestamp(), ...meta() }),
     );
     await assertSucceeds(getDoc(doc(member(), 'programmes/p1')));
-    await assertFails(getDoc(doc(member(), 'plans/p1/tasks/t1')));
-    await assertFails(deleteDoc(doc(usher(), 'plans/p1')));
     await assertSucceeds(deleteDoc(doc(elder(), 'plans/p1')));
   });
 });

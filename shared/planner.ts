@@ -5,8 +5,55 @@
  */
 import { addDays } from './attendance.js';
 
+export type Right = 'lead' | 'details' | 'programme' | 'tasks' | 'budget' | 'team';
+export const RIGHTS: Record<Exclude<Right, 'lead'>, string> = {
+  details: 'Details (name, date, place)',
+  programme: 'Programme',
+  tasks: 'Tasks',
+  budget: 'Budget',
+  team: 'Team and who can see',
+};
+/** Starting rights for common roles; any role can be given its own. */
+export const ROLE_PRESETS: { role: string; rights: Right[]; note: string }[] = [
+  { role: 'Project lead', rights: ['lead'], note: 'Everything, including the team' },
+  { role: 'Moderator', rights: ['programme'], note: 'Runs the programme for the day' },
+  { role: 'Secretary', rights: ['tasks', 'details'], note: 'Keeps the tasks and details' },
+  { role: 'Budget officer', rights: ['budget'], note: 'Keeps the budget' },
+  { role: 'Electrician', rights: [], note: 'Ticks off their own tasks' },
+  { role: 'Team member', rights: [], note: 'Sees the plan; ticks off their own tasks' },
+];
+export type Part = 'programme' | 'tasks' | 'budget';
+export type Visibility = 'everyone' | 'team';
+
+export interface TeamMember {
+  name: string;
+  role: string;
+  rights: Right[];
+}
+
+/** What this person may change on a plan (Elders: everything). */
+export function rightsFor(plan: Pick<PlanDoc, 'members'>, personId: string, elder: boolean): Set<Right> {
+  if (elder) return new Set(['lead', 'details', 'programme', 'tasks', 'budget', 'team']);
+  const mine = plan.members[personId]?.rights ?? [];
+  return new Set(mine.includes('lead') ? ['lead', 'details', 'programme', 'tasks', 'budget', 'team'] : mine);
+}
+
+/** Whether this person sees a part of a plan. */
+export function seesPart(
+  plan: Pick<PlanDoc, 'members' | 'open' | 'show'>,
+  part: Part,
+  personId: string,
+  elder: boolean,
+): boolean {
+  return elder || personId in plan.members || (plan.open && plan.show[part] === 'everyone');
+}
+
 export interface PlanDoc {
   id: string;
+  /** Open to the whole church (else the team and Elders only). */
+  open: boolean;
+  show: Record<Part, Visibility>;
+  members: Record<string, TeamMember>;
   title: string;
   date: string;
   startTime: string | null;

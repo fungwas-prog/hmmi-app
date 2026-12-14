@@ -1,27 +1,37 @@
 <script lang="ts">
   /** The Planner: church events and their plans. Elders start a plan (from a template); leaders work on it. */
   import { onDestroy } from 'svelte';
-  import { collection, onSnapshot, type Unsubscribe } from 'firebase/firestore';
+  import { collection, onSnapshot, query, where, type Query, type Unsubscribe } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import Modal from '../../lib/Modal.svelte';
   import { churchDate } from '../../../shared/attendance';
-  import { TEMPLATES, countdown, datedTasks, type PlanDoc } from '../../../shared/planner';
+  import { TEMPLATES, countdown, datedTasks, type PlanDoc, type TeamMember } from '../../../shared/planner';
   import { isElder, type Role } from '../../../shared/roles';
   import Plan from './Plan.svelte';
+  import PeoplePicker from '../../lib/PeoplePicker.svelte';
 
-  let { uid, roles, name }: { uid: string; roles: Role[]; name: string } = $props();
+  let { uid, roles, name, personId }: { uid: string; roles: Role[]; name: string; personId: string } = $props();
 
   const today = churchDate(Date.now());
   const elder = $derived(isElder(roles));
-  let plans = $state<PlanDoc[]>([]);
+  let byQuery = $state<Record<string, PlanDoc[]>>({});
+  const plans = $derived([
+    ...new Map(
+      Object.values(byQuery)
+        .flat()
+        .map((p) => [p.id, p]),
+    ).values(),
+  ]);
+  let leadIds = $state<string[]>([]);
+  let leadOthers = $state<string[]>([]);
   let ready = $state(false);
   let open = $state<string | null>(sessionStorage.getItem('hmmi:plan'));
   let starting = $state(false);
   let showPast = $state(false);
   let f = $state({ template: 0, title: '', date: '', startTime: '', endTime: '', location: '' });
   let error = $state('');
-  let stop: Unsubscribe | null = null;
+  const stops: Unsubscribe[] = [];
 
   const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
   const upcoming = $derived(plans.filter((p) => p.date >= today).sort((a, b) => a.date.localeCompare(b.date)));
@@ -36,27 +46,51 @@
       timeZone: 'UTC',
     });
 
-  void getDb().then((db) => {
-    stop = onSnapshot(
-      collection(db, 'plans'),
-      (snap) => {
-        plans = snap.docs.map((d) => ({
-          id: d.id,
-          title: String(d.get('title') ?? ''),
-          date: String(d.get('date') ?? ''),
-          startTime: s(d.get('startTime')),
-          endTime: s(d.get('endTime')),
-          location: s(d.get('location')),
-          description: s(d.get('description')),
-          team: s(d.get('team')),
-          status: String(d.get('status') ?? 'planning'),
-        }));
-        ready = true;
+  function toPlan(id: string, d: Record<string, unknown>): PlanDoc {
+    const show = (d.show ?? {}) as Record<string, string>;
+    const vis = (v: string | undefined, dflt: 'everyone' | 'team') => (v === 'everyone' || v === 'team' ? v : dflt);
+    return {
+      id,
+      title: String(d.title ?? ''),
+      date: String(d.date ?? ''),
+      startTime: s(d.startTime),
+      endTime: s(d.endTime),
+      location: s(d.location),
+      description: s(d.description),
+      team: s(d.team),
+      status: String(d.status ?? 'planning'),
+      open: d.open === true,
+      show: {
+        programme: vis(show.programme, 'everyone'),
+        tasks: vis(show.tasks, 'team'),
+        budget: vis(show.budget, 'team'),
       },
-      () => (ready = true),
-    );
+      members: (d.members as Record<string, TeamMember> | undefined) ?? {},
+    };
+  }
+
+  // Elders see every plan; everyone else the plans of their teams and those open to the church.
+  void getDb().then((db) => {
+    const col = collection(db, 'plans');
+    const qs: Record<string, Query> = elder
+      ? { all: col }
+      : {
+          mine: query(col, where('memberIds', 'array-contains', personId)),
+          open: query(col, where('open', '==', true)),
+        };
+    for (const [k, q] of Object.entries(qs))
+      stops.push(
+        onSnapshot(
+          q,
+          (snap) => {
+            byQuery = { ...byQuery, [k]: snap.docs.map((d) => toPlan(d.id, d.data())) };
+            ready = true;
+          },
+          () => (ready = true),
+        ),
+      );
   });
-  onDestroy(() => stop?.());
+  onDestroy(() => stops.forEach((x) => x()));
 
   function show(id: string | null) {
     open = id;
@@ -78,6 +112,18 @@
     };
   }
 
+  let roll = $state<Map<string, string>>(new Map());
+  void getDb().then((db) =>
+    stops.push(
+      onSnapshot(
+        collection(db, 'people'),
+        (snap) => (roll = new Map(snap.docs.map((d) => [d.id, String(d.get('name') ?? '')]))),
+        () => {},
+      ),
+    ),
+  );
+  const leadName = (pid: string) => (roll.get(pid) ?? '').slice(0, 120);
+
   async function start(e: SubmitEvent) {
     e.preventDefault();
     error = '';
@@ -97,6 +143,13 @@
         description: null,
         team: null,
         status: 'planning',
+        // Kept to the team until the lead opens it to the church.
+        open: false,
+        show: { programme: 'everyone', tasks: 'team', budget: 'team' },
+        members: Object.fromEntries(
+          leadIds.map((pid) => [pid, { name: leadName(pid), role: 'Project lead', rights: ['lead'] }]),
+        ),
+        memberIds: leadIds,
       },
       byFields: ['createdBy', 'updatedBy'],
       stamp: ['createdAt', 'updatedAt'],
@@ -126,7 +179,7 @@
 </script>
 
 {#if current}
-  <Plan plan={current} {uid} {roles} {name} onback={() => show(null)} />
+  <Plan plan={current} {uid} {roles} {name} {personId} onback={() => show(null)} />
 {:else}
   <section class="planner" aria-labelledby="pl-title">
     <div class="bar">
@@ -192,6 +245,7 @@
           Where <input bind:value={f.location} maxlength="200" autocomplete="off" placeholder="Main church" />
         </label>
       </div>
+      <PeoplePicker label="Project lead (can add the rest of the team)" bind:ids={leadIds} bind:others={leadOthers} />
       {#if TEMPLATES[f.template]!.programme.length}
         <p class="muted">
           Starts with a programme of {TEMPLATES[f.template]!.programme.length} items, {TEMPLATES[f.template]!.tasks
