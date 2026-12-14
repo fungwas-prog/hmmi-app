@@ -12,8 +12,10 @@
     type Step,
   } from '../../../shared/expenses';
   import type { ExpensesData } from '../../lib/data/expenses.svelte';
+  import { isTreasurer } from '../../../shared/roles';
   import { confirmIdentity, secondsSinceSignIn } from '../../lib/auth';
   import Modal from '../../lib/Modal.svelte';
+  import Attachments from '../../lib/Attachments.svelte';
 
   let { data }: { data: ExpensesData } = $props();
 
@@ -164,6 +166,14 @@
         </ul>
       {/if}
       {#if open === r.id}
+        <Attachments
+          uid={data.uid}
+          collectionPath="expenseRequests/{r.id}/files"
+          storagePrefix="expenses/{r.id}"
+          canAdd={r.requestedBy === data.uid || isTreasurer(data.roles)}
+          labels={['Invoice / quotation', 'Receipt', 'Proof of payment', 'Other']}
+          title="Invoices and receipts"
+        />
         <div class="act">
           {#if steps.includes('pay')}
             <div class="form grid">

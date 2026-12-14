@@ -51,6 +51,19 @@ test('a deacon asks; the Treasurer recommends; an Elder approves; the Treasurer 
   await expect(req).toContainText('by Dan Deacon');
   await req.getByRole('button', { name: /Paint for the hall/ }).click();
   await expect(req).toContainText('You cannot review your own request.');
+  // Dan adds a photo of the quotation; the Treasurer sees it.
+  await req.getByRole('combobox', { name: 'What it is' }).selectOption('Invoice / quotation');
+  await req
+    .getByLabel('Photo or PDF')
+    .setInputFiles({
+      name: 'quote.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    });
+  await expect(req.getByTestId('attachment')).toContainText('Invoice / quotation');
   await expect.poll(async () => (await readAll('expenseRequests')).length).toBe(1);
 
   // The Treasurer recommends it.
@@ -58,6 +71,7 @@ test('a deacon asks; the Treasurer recommends; an Elder approves; the Treasurer 
   await openExpenses(tina);
   const t = tina.getByTestId('request').filter({ hasText: 'Paint for the hall' });
   await t.getByRole('button', { name: /Paint for the hall/ }).click();
+  await expect(t.getByRole('img', { name: 'Invoice / quotation' })).toBeVisible();
   await t.getByRole('button', { name: 'Recommend' }).click();
   await expect(t).toContainText('Awaiting Elder');
   await expect(t).toContainText('✓ Recommended by Tina Treasurer');

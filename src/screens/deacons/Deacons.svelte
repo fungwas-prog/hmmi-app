@@ -4,6 +4,7 @@
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import Modal from '../../lib/Modal.svelte';
+  import Attachments from '../../lib/Attachments.svelte';
   import { churchDate } from '../../../shared/attendance';
   import { kwacha, parseAmount } from '../../../shared/finance';
   import { requestNumber, STATUS_LABEL, type RequestStatus } from '../../../shared/expenses';
@@ -32,6 +33,7 @@
   let editing = $state<Asset | null>(null);
   let planning = $state<Asset | null>(null);
   let sure = $state('');
+  let photosOf = $state('');
   let toast = $state('');
   let error = $state('');
   let myName = untrack(() => name);
@@ -317,6 +319,26 @@
           {/if}
         </p>
       {/if}
+      {#if photosOf === a.id}
+        <Attachments
+          {uid}
+          collectionPath="assets/{a.id}/photos"
+          storagePrefix="assets/{a.id}"
+          canAdd={can}
+          canRemove={can}
+          picturesOnly
+          title="Photos of {a.name}"
+        />
+      {/if}
+      <div class="acts">
+        <button
+          class="btn small"
+          onclick={() => (photosOf = photosOf === a.id ? '' : a.id)}
+          aria-expanded={photosOf === a.id}
+        >
+          📷 Photos
+        </button>
+      </div>
       {#if can}
         <div class="acts">
           <button class="btn small" onclick={() => openItem(a)}>✏️ Edit</button>

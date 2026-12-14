@@ -412,6 +412,32 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Photos and PDFs kept with a record (the file itself is in Cloud Storage under
+    // `prefix`): an invoice or proof of payment on an expense request, photos of an asset.
+    function validFile(prefix, types) {
+      return data().keys().hasOnly(['path', 'name', 'contentType', 'size', 'label', 'by', 'at', 'opId', 'device', 'tapAt'])
+        && data().path is string && data().path.size() <= 200 && data().path.matches('^' + prefix + '[^/]+$')
+        && str(data().name, 120) && data().contentType is string && data().contentType.matches(types)
+        && data().size is int && data().size > 0 && data().size < 15 * 1024 * 1024
+        && optStr('label', 60) && byMe('by') && stampedNow('at') && opMeta();
+    }
+
+    // The requester or the Treasury adds files at any step; they are never changed or removed.
+    match /expenseRequests/{requestId}/files/{fileId} {
+      function req() { return get(/databases/$(database)/documents/expenseRequests/$(requestId)).data; }
+      allow read: if isTreasurer() || isElder() || (isLeader() && req().requestedBy == uid());
+      allow create: if (isTreasurer() || (isLeader() && req().requestedBy == uid()))
+        && validFile('expenses/' + requestId + '/', '^(image/.+|application/pdf)$');
+      allow update, delete: if false;
+    }
+
+    match /assets/{assetId}/photos/{photoId} {
+      allow read: if isMember() && (has('deacon') || isElder() || isTreasurer());
+      allow create: if isMember() && (has('deacon') || isAdmin()) && validFile('assets/' + assetId + '/', '^image/.+$');
+      allow delete: if isMember() && (has('deacon') || isAdmin());
+      allow update: if false;
+    }
+
     // Messages after a service (Elders): a record of each WhatsApp sent, so nobody is
     // sent the same message twice. The message itself goes from the Elder's own phone.
     match /messageLog/{messageId} {

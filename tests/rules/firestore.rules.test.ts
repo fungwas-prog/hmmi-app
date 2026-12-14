@@ -962,3 +962,54 @@ describe('content and settings', () => {
     await assertFails(setDoc(doc(admin(), 'expenses/e1'), { amount: 1 }));
   });
 });
+
+describe('files kept with records', () => {
+  const file = (uid: string, path: string, extra: Record<string, unknown> = {}) => ({
+    path,
+    name: 'invoice.jpg',
+    contentType: 'image/jpeg',
+    size: 120_000,
+    label: 'Invoice / quotation',
+    by: uid,
+    at: serverTimestamp(),
+    ...meta(),
+    ...extra,
+  });
+
+  it('lets the requester and the Treasury add invoices to an expense request', async () => {
+    await seed('expenseRequests/REQ-2026-PHOTO', { requestedBy: 'u-usher', status: 'submitted', amount: 100 });
+    const f = 'expenseRequests/REQ-2026-PHOTO/files';
+    await assertSucceeds(setDoc(doc(usher(), `${f}/a`), file('u-usher', 'expenses/REQ-2026-PHOTO/a-invoice.jpg')));
+    await assertSucceeds(
+      setDoc(
+        doc(treasurer(), `${f}/b`),
+        file('u-tr1', 'expenses/REQ-2026-PHOTO/b-paid.pdf', { contentType: 'application/pdf' }),
+      ),
+    );
+    await assertSucceeds(getDoc(doc(elder(), `${f}/a`)));
+    await assertFails(getDoc(doc(care(), `${f}/a`)));
+    await assertFails(setDoc(doc(care(), `${f}/c`), file('u-care', 'expenses/REQ-2026-PHOTO/c.jpg')));
+    // The file must be stored under this request, and be a picture or PDF.
+    await assertFails(setDoc(doc(usher(), `${f}/d`), file('u-usher', 'expenses/REQ-OTHER/d.jpg')));
+    await assertFails(
+      setDoc(
+        doc(usher(), `${f}/e`),
+        file('u-usher', 'expenses/REQ-2026-PHOTO/e.exe', { contentType: 'application/x' }),
+      ),
+    );
+    await assertFails(deleteDoc(doc(usher(), `${f}/a`)));
+  });
+
+  it('lets Deacons keep photos of assets', async () => {
+    const deacon = () => db('u-dea', { roles: ['member', 'deacon'], personId: 'p-dea' });
+    const f = 'assets/AST-ABCDE/photos';
+    await assertSucceeds(setDoc(doc(deacon(), `${f}/a`), file('u-dea', 'assets/AST-ABCDE/a-chairs.jpg')));
+    await assertSucceeds(getDoc(doc(elder(), `${f}/a`)));
+    await assertFails(getDoc(doc(member(), `${f}/a`)));
+    await assertFails(setDoc(doc(elder(), `${f}/b`), file('u-elder', 'assets/AST-ABCDE/b.jpg')));
+    await assertFails(
+      setDoc(doc(deacon(), `${f}/c`), file('u-dea', 'assets/AST-ABCDE/c.pdf', { contentType: 'application/pdf' })),
+    );
+    await assertSucceeds(deleteDoc(doc(deacon(), `${f}/a`)));
+  });
+});

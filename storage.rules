@@ -23,6 +23,23 @@ service firebase.storage {
       allow delete: if isElder();
     }
 
+    function isLeader() { return isMember() && roles().hasAny(['usher', 'deacon', 'care', 'treasurer', 'elder', 'admin']); }
+    function picture() { return request.resource.contentType.matches('image/.+') && request.resource.size < 15 * 1024 * 1024; }
+
+    // Invoices and proofs of payment on expense requests (listed in Firestore under the request).
+    match /expenses/{requestId}/{fileName} {
+      allow read: if isLeader();
+      allow create: if isLeader()
+        && (picture() || (request.resource.contentType == 'application/pdf' && request.resource.size < 15 * 1024 * 1024));
+    }
+
+    // Photos of the church's assets (Deacons).
+    match /assets/{assetId}/{fileName} {
+      allow read: if isMember() && roles().hasAny(['deacon', 'elder', 'admin', 'treasurer']);
+      allow create: if isMember() && roles().hasAny(['deacon', 'admin']) && picture();
+      allow delete: if isMember() && roles().hasAny(['deacon', 'admin']);
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }

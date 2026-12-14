@@ -37,6 +37,18 @@ test('a Deacon keeps the register, plans a repair, sends it as a cash request an
   const item = dan.getByTestId('asset').filter({ hasText: 'Mixer' });
   await expect(item).toContainText('Needs repair');
   await expect(dan.getByRole('tab', { name: 'Needs attention (1)' })).toBeVisible();
+  await item.getByRole('button', { name: '📷 Photos' }).click();
+  await item
+    .getByLabel('Photo', { exact: true })
+    .setInputFiles({
+      name: 'mixer.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    });
+  await expect(item.getByRole('img', { name: 'mixer.png' })).toBeVisible();
 
   await item.getByRole('button', { name: '🗓 Plan repair / replacement' }).click();
   const plan = dan.getByRole('dialog', { name: /Plan for Mixer/ });

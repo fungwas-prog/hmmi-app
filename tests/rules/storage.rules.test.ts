@@ -47,3 +47,27 @@ describe('Library files', () => {
     await assertFails(uploadBytes(ref(elder, 'elsewhere/x.pdf'), bytes(10), { contentType: 'application/pdf' }));
   });
 });
+
+describe('Expense and asset files', () => {
+  it('lets leaders add invoices; Deacons add asset photos', async () => {
+    const usher = as('usher', ['member', 'usher']);
+    await assertSucceeds(uploadBytes(ref(usher, 'expenses/REQ-1/inv.jpg'), bytes(1000), { contentType: 'image/jpeg' }));
+    await assertSucceeds(
+      uploadBytes(ref(usher, 'expenses/REQ-1/quote.pdf'), bytes(1000), { contentType: 'application/pdf' }),
+    );
+    await assertSucceeds(getBytes(ref(as('tr', ['member', 'treasurer']), 'expenses/REQ-1/inv.jpg')));
+    await assertFails(getBytes(ref(as('ann', ['member']), 'expenses/REQ-1/inv.jpg')));
+    await assertFails(
+      uploadBytes(ref(as('ann', ['member']), 'expenses/REQ-1/x.jpg'), bytes(10), { contentType: 'image/jpeg' }),
+    );
+    await assertFails(
+      uploadBytes(ref(usher, 'expenses/REQ-1/big.jpg'), bytes(16 * 1024 * 1024), { contentType: 'image/jpeg' }),
+    );
+
+    const deacon = as('dea', ['member', 'deacon']);
+    await assertSucceeds(uploadBytes(ref(deacon, 'assets/AST-1/p.jpg'), bytes(1000), { contentType: 'image/jpeg' }));
+    await assertFails(uploadBytes(ref(usher, 'assets/AST-1/q.jpg'), bytes(10), { contentType: 'image/jpeg' }));
+    await assertFails(uploadBytes(ref(deacon, 'assets/AST-1/r.pdf'), bytes(10), { contentType: 'application/pdf' }));
+    await assertSucceeds(getBytes(ref(as('el', ['member', 'elder']), 'assets/AST-1/p.jpg')));
+  });
+});
