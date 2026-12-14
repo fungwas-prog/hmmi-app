@@ -570,20 +570,21 @@ service cloud.firestore {
       allow delete: if isElder();
     }
 
-    // The Elders' workspace: sermons, Bible studies, Sabbath School and devotional
-    // material. Elders and Admins only; a private document is for its writer alone.
-    // Earlier versions are kept, never changed, so any version can be brought back.
+    // Writing: everyone's own space (sermons, studies, devotionals…), and the Elders'
+    // workspace. A document is its writer's; shared, the Elders read and edit it too
+    // (and may publish it as a devotion or a month's theme). Earlier versions are kept,
+    // never changed, so any version can be brought back.
     match /workDocs/{docId} {
-      function canSee(d) { return isElder() && (d.private != true || d.ownerId == uid()); }
+      function canSee(d) { return isMember() && (d.ownerId == uid() || (isElder() && d.private != true)); }
       allow read: if canSee(resource.data);
-      allow create: if isElder() && validWorkDoc() && data().ownerId == uid();
+      allow create: if isMember() && validWorkDoc() && data().ownerId == uid();
       allow update: if canSee(resource.data) && validWorkDoc() && unchanged('ownerId')
         && (resource.data.ownerId == uid() || unchanged('private'));
-      allow delete: if isElder() && resource.data.ownerId == uid();
+      allow delete: if isMember() && resource.data.ownerId == uid();
 
       match /versions/{versionId} {
         allow read: if canSee(get(/databases/$(database)/documents/workDocs/$(docId)).data);
-        allow create: if isElder()
+        allow create: if canSee(get(/databases/$(database)/documents/workDocs/$(docId)).data)
           && data().keys().hasOnly(['title', 'content', 'words', 'by', 'byName', 'at', 'opId', 'device', 'tapAt'])
           && str(data().title, 200) && data().content is string && data().content.size() <= 900000
           && data().words is int && byMe('by') && optStr('byName', 120) && stampedNow('at') && opMeta();
@@ -592,7 +593,8 @@ service cloud.firestore {
     }
     function validWorkDoc() {
       return data().keys().hasOnly(['title', 'kind', 'content', 'text', 'words', 'private', 'ownerId', 'ownerName',
-                                    'updatedBy', 'updatedByName', 'updatedAt', 'opId', 'device', 'tapAt'])
+                                    'published', 'updatedBy', 'updatedByName', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && (!('published' in data()) || (data().published is list && data().published.size() <= 40))
         && str(data().title, 200) && data().kind in ['sermon', 'study', 'sabbath', 'devotional', 'other']
         && data().content is string && data().content.size() <= 900000
         && data().text is string && data().text.size() <= 200000
@@ -741,7 +743,9 @@ service cloud.firestore {
     match /devotions/{day} {
       allow read: if isMember();
       allow create, update: if isElder() && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-        && data().keys().hasOnly(['date', 'scripture', 'title', 'body', 'prayer', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && data().keys().hasOnly(['date', 'scripture', 'title', 'body', 'prayer', 'html', 'author', 'sourceDoc',
+                                  'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && optStr('html', 200000) && optStr('author', 120) && optStr('sourceDoc', 64)
         && data().date == day && optStr('scripture', 200) && optStr('title', 200) && optStr('body', 6000)
         && optStr('prayer', 2000) && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
       allow delete: if isElder();
@@ -749,7 +753,9 @@ service cloud.firestore {
     match /devotionThemes/{month} {
       allow read: if isMember();
       allow create, update: if isElder() && month.matches('^[0-9]{4}-[0-9]{2}$')
-        && data().keys().hasOnly(['month', 'title', 'scripture', 'body', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && data().keys().hasOnly(['month', 'title', 'scripture', 'body', 'html', 'author', 'sourceDoc',
+                                  'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && optStr('html', 200000) && optStr('author', 120) && optStr('sourceDoc', 64)
         && data().month == month && str(data().title, 200) && optStr('scripture', 200) && optStr('body', 2000)
         && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
       allow delete: if isElder();

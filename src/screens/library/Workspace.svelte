@@ -10,9 +10,21 @@
   import { syncFor } from '../../lib/sync/index.svelte';
   import Modal from '../../lib/Modal.svelte';
   import DocEditor from '../../lib/editor/DocEditor.svelte';
-  import { DOC_KINDS, TEMPLATES, preachMinutes, wordCount, type DocKind } from '../../../shared/workspace';
+  import {
+    DOC_KINDS,
+    TEMPLATES,
+    forPublishing,
+    preachMinutes,
+    wordCount,
+    type DocKind,
+  } from '../../../shared/workspace';
 
-  let { uid, name }: { uid: string; name: string } = $props();
+  let { uid, name, elder = false }: { uid: string; name: string; elder?: boolean } = $props();
+
+  interface Published {
+    to: 'devotion' | 'theme';
+    key: string;
+  }
 
   interface WorkDoc {
     id: string;
@@ -28,6 +40,7 @@
     updatedByName: string | null;
     updatedAt: number;
     pending: boolean;
+    published: Published[];
   }
   interface Version {
     id: string;
@@ -80,26 +93,34 @@
       updatedByName: (d.updatedByName as string | null) ?? null,
       updatedAt: at?.toMillis?.() ?? Date.now(),
       pending,
+      published: Array.isArray(d.published) ? (d.published as Published[]) : [],
     };
   }
 
   void getDb().then((db) => {
     const col = collection(db, 'workDocs');
+    // Everyone has their own writing; Elders also see what is shared with them.
+    if (elder)
+      stops.push(
+        onSnapshot(
+          query(col, where('private', '==', false)),
+          { includeMetadataChanges: true },
+          (snap) => {
+            shared = snap.docs.map((d) => toDoc(d.id, d.data(), d.metadata.hasPendingWrites));
+            ready = true;
+          },
+          () => (ready = true),
+        ),
+      );
     stops.push(
-      onSnapshot(
-        query(col, where('private', '==', false)),
-        { includeMetadataChanges: true },
-        (snap) => {
-          shared = snap.docs.map((d) => toDoc(d.id, d.data(), d.metadata.hasPendingWrites));
-          ready = true;
-        },
-        () => (ready = true),
-      ),
       onSnapshot(
         query(col, where('ownerId', '==', uid)),
         { includeMetadataChanges: true },
-        (snap) => (mine = snap.docs.map((d) => toDoc(d.id, d.data(), d.metadata.hasPendingWrites))),
-        () => {},
+        (snap) => {
+          mine = snap.docs.map((d) => toDoc(d.id, d.data(), d.metadata.hasPendingWrites));
+          if (!elder) ready = true;
+        },
+        () => (ready = true),
       ),
     );
   });
@@ -119,7 +140,9 @@
   }
 
   async function write(
-    d: Pick<WorkDoc, 'id' | 'title' | 'kind' | 'content' | 'text' | 'private' | 'ownerId' | 'ownerName'>,
+    d: Pick<WorkDoc, 'id' | 'title' | 'kind' | 'content' | 'text' | 'private' | 'ownerId' | 'ownerName'> & {
+      published?: Published[];
+    },
   ) {
     const sync = await syncFor(uid);
     await sync.submit({
@@ -133,6 +156,7 @@
         private: d.private,
         ownerId: d.ownerId,
         ownerName: d.ownerName,
+        published: d.published ?? [],
         updatedByName: name.slice(0, 120) || null,
       },
       byFields: ['updatedBy'],
@@ -156,7 +180,8 @@
       kind: newKind,
       content: TEMPLATES[newKind],
       text: '',
-      private: false,
+      // An Elder's writing is shared with the Elders; everyone else's starts private.
+      private: !elder,
       ownerId: uid,
       ownerName: name.slice(0, 120) || null,
     });
@@ -236,6 +261,7 @@
       ownerId: current.ownerId,
       // The writer's name as the church knows it (it may have loaded after the document was made).
       ownerName: current.ownerId === uid ? name.slice(0, 120) || current.ownerName : current.ownerName,
+      published: current.published,
     });
     dirty = false;
     // A version every 15 minutes of writing, so earlier wording can come back.
@@ -302,6 +328,80 @@
     close();
   }
 
+  // ---- Publishing (Elders): as a day's devotion or a month's theme ----
+  let publishing = $state<{ to: 'devotion' | 'theme'; date: string; month: string; scripture: string } | null>(null);
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const monthName = (m: string) =>
+    new Date(`${m}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const dayName = (d: string) =>
+    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  function openPublish() {
+    // The first scripture reference in the writing, as the reading.
+    const ref = api?.text().match(/\b(?:[1-3] ?)?[A-Z][a-z]+\.? \d+(?::\d+(?:[-–]\d+)?)?/)?.[0] ?? '';
+    publishing = {
+      to: kind === 'devotional' ? 'devotion' : 'theme',
+      date: todayStr,
+      month: todayStr.slice(0, 7),
+      scripture: ref,
+    };
+  }
+  async function publish(e: SubmitEvent) {
+    e.preventDefault();
+    if (!current || !api || !publishing) return;
+    if (timer) {
+      clearTimeout(timer);
+      await save();
+    }
+    const p = publishing;
+    const sync = await syncFor(uid);
+    const author = (current.ownerName ?? name).slice(0, 120) || null;
+    const text = api.text().trim();
+    const common = {
+      title: title.trim().slice(0, 200) || 'Untitled',
+      scripture: p.scripture.trim().slice(0, 200) || null,
+      html: forPublishing(api.html()).slice(0, 200000),
+      author,
+      sourceDoc: current.id,
+    };
+    let entry: Published;
+    if (p.to === 'devotion') {
+      entry = { to: 'devotion', key: p.date };
+      await sync.submit({
+        path: `devotions/${p.date}`,
+        data: { ...common, date: p.date, body: text.slice(0, 6000) || null, prayer: null },
+        byFields: ['updatedBy'],
+        stamp: ['updatedAt'],
+        label: `Devotion for ${p.date}`,
+      });
+    } else {
+      entry = { to: 'theme', key: p.month };
+      await sync.submit({
+        path: `devotionThemes/${p.month}`,
+        data: { ...common, month: p.month, body: text.slice(0, 2000) || null },
+        byFields: ['updatedBy'],
+        stamp: ['updatedAt'],
+        label: `Theme for ${p.month}`,
+      });
+    }
+    const published = [...current.published.filter((x) => !(x.to === entry.to && x.key === entry.key)), entry];
+    await write({
+      id: current.id,
+      title,
+      kind,
+      content: api.html(),
+      text: api.text(),
+      private: isPrivate,
+      ownerId: current.ownerId,
+      ownerName: current.ownerName,
+      published,
+    });
+    publishing = null;
+    notice =
+      entry.to === 'theme'
+        ? `Published as the theme for ${monthName(entry.key)}.`
+        : `Published as the devotion for ${dayName(entry.key)}.`;
+  }
+
   /** Word opens a web page saved as .doc, with its headings, lists and tables. */
   function downloadWord() {
     if (!api) return;
@@ -329,7 +429,15 @@
       <button class="btn small" onclick={showVersions}>Versions</button>
       <button class="btn small" onclick={() => window.print()}>🖨 Print / PDF</button>
       <button class="btn small" onclick={downloadWord}>⬇ Word</button>
+      {#if elder}<button class="btn small btn-primary" onclick={openPublish}>📢 Publish</button>{/if}
     </div>
+    {#if current.published.length}
+      <p class="pub no-print">
+        📢 Published as {current.published
+          .map((p) => (p.to === 'theme' ? `the theme for ${monthName(p.key)}` : `the devotion for ${dayName(p.key)}`))
+          .join(', ')}
+      </p>
+    {/if}
     <div class="meta no-print">
       <input class="title" bind:value={title} oninput={changed} aria-label="Title" maxlength="200" />
       <select bind:value={kind} onchange={changed} aria-label="Kind">
@@ -337,7 +445,15 @@
       </select>
       {#if current.ownerId === uid}
         <label class="check">
-          <input type="checkbox" bind:checked={isPrivate} onchange={changed} /> Only me
+          <input
+            type="checkbox"
+            checked={!isPrivate}
+            onchange={(e) => {
+              isPrivate = !e.currentTarget.checked;
+              changed();
+            }}
+          />
+          Share with the Elders
         </label>
       {:else}
         <span class="muted">By {current.ownerName ?? 'an Elder'}</span>
@@ -355,7 +471,9 @@
     <p class="muted no-print">
       {words} words · about {preachMinutes(words)} min to preach · {isPrivate
         ? 'Only you can see this.'
-        : 'Shared with the Elders.'}
+        : elder
+          ? 'Shared with the Elders.'
+          : 'Shared with the Elders: they can read it, and publish it.'}
       Last saved {when(current.updatedAt)}{current.updatedByName ? ` by ${current.updatedByName}` : ''}.
       {#if current.ownerId === uid}
         <button class="link danger" onclick={remove}>
@@ -365,7 +483,7 @@
     </p>
   </section>
 {:else}
-  <section class="list" aria-label="Elders' workspace">
+  <section class="list" aria-label={elder ? "Elders' workspace" : 'My writing'}>
     <div class="bar">
       <input type="search" bind:value={q} placeholder="Search sermons and studies…" aria-label="Search the workspace" />
       <select bind:value={kindFilter} aria-label="Kind">
@@ -374,7 +492,11 @@
       </select>
       <button class="btn btn-primary" onclick={() => (creating = true)}>+ New</button>
     </div>
-    <p class="muted">For Elders: prepare sermons, Bible studies and lessons. Saved as you type, even offline.</p>
+    <p class="muted">
+      {elder
+        ? 'Sermons, Bible studies and lessons, and writing shared with the Elders. Saved as you type, even offline.'
+        : 'Your own space: write devotionals, studies, notes. Saved as you type, even offline. Tick “Share with the Elders” to send one for them to read and publish.'}
+    </p>
     {#if !ready}
       <p class="muted" aria-busy="true">Opening…</p>
     {:else if !shown.length}
@@ -410,6 +532,39 @@
         <button class="btn btn-primary" onclick={create}>Start writing</button>
       </div>
     </div>
+  </Modal>
+{/if}
+
+{#if publishing}
+  <Modal title="Publish" onclose={() => (publishing = null)}>
+    <form class="form" onsubmit={publish}>
+      <fieldset class="kinds">
+        <legend>Publish “{title}” as</legend>
+        <label class="check">
+          <input type="radio" bind:group={publishing.to} value="devotion" /> The devotion for a day
+        </label>
+        <label class="check">
+          <input type="radio" bind:group={publishing.to} value="theme" /> The theme for a month
+        </label>
+      </fieldset>
+      {#if publishing.to === 'devotion'}
+        <label class="stack">Day <input type="date" bind:value={publishing.date} required /></label>
+      {:else}
+        <label class="stack">Month <input type="month" bind:value={publishing.month} required /></label>
+      {/if}
+      <label class="stack">
+        Reading <input bind:value={publishing.scripture} maxlength="200" placeholder="e.g. Psalm 23" />
+      </label>
+      <p class="muted">
+        Everyone sees it in Library → Devotions{publishing.to === 'devotion'
+          ? ', and on Home on the day'
+          : ' and on Home all month'}, with the writer’s name. Publishing again replaces what was there.
+      </p>
+      <div class="actions">
+        <button type="button" class="btn" onclick={() => (publishing = null)}>Cancel</button>
+        <button class="btn btn-primary">📢 Publish</button>
+      </div>
+    </form>
   </Modal>
 {/if}
 
@@ -519,6 +674,11 @@
     gap: 0.5rem;
     padding: 0.4rem 0;
     border-top: 1px solid var(--c-border);
+  }
+  .pub {
+    margin: 0;
+    color: var(--c-ok);
+    font-weight: 600;
   }
   .notice {
     margin: 0;

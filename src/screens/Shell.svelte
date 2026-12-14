@@ -78,7 +78,11 @@
     else sessionStorage.removeItem('hmmi:view-as');
     go(r ? 'home' : 'admin');
   }
-  const tabs = $derived(tabsFor(roles));
+  // On a computer the sidebar has room for every screen; a phone's bar has five and More.
+  const wideQuery = matchMedia('(min-width: 1024px)');
+  let wide = $state(wideQuery.matches);
+  wideQuery.addEventListener('change', (e) => (wide = e.matches));
+  const tabs = $derived(wide ? [...screensFor(roles), 'more' as Tab] : tabsFor(roles));
   // Screens that do not fit in the bar are reached from More.
   const extra = $derived(screensFor(roles).filter((t) => !tabs.includes(t)));
   // Reopen on the tab used last (sign-out clears it), so an usher lands straight on Check-In.
@@ -309,8 +313,8 @@
         aria-current={current === tab ? 'page' : undefined}
         onclick={() => go(tab)}
       >
-        <span class="icon" aria-hidden="true">{TAB_ICONS[tab]}</span>
-        <span class="label">{TAB_LABELS[tab]}</span>
+        <span class="icon" aria-hidden="true">{wide && tab === 'more' ? '👤' : TAB_ICONS[tab]}</span>
+        <span class="label">{wide && tab === 'more' ? 'Account' : TAB_LABELS[tab]}</span>
       </button>
     {/each}
   </nav>

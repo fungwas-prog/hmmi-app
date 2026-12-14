@@ -67,8 +67,60 @@ test('an Elder writes a sermon with scripture; another Elder opens it; members n
   await eli.getByRole('button', { name: 'Versions' }).click();
   await expect(eli.getByRole('dialog', { name: 'Versions' }).getByRole('listitem')).toHaveCount(1);
 
-  // A member has no workspace.
+  // A member sees none of the Elders' writing; they have their own space.
   const mo = await as(browser, base, 'mo@example.com');
   await mo.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click();
   await expect(mo.getByRole('tab', { name: '🗂 Workspace' })).toHaveCount(0);
+  await mo.getByRole('tab', { name: '✍️ My writing' }).click();
+  await expect(mo.getByTestId('work-doc')).toHaveCount(0);
+});
+
+test('a member writes a devotional and shares it; an Elder publishes it for everyone', async ({ browser }, info) => {
+  const base = info.project.use.baseURL;
+  const { churchDate } = await import('../../shared/attendance');
+  const mo = await as(browser, base, 'mo@example.com');
+  await mo.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click();
+  await mo.getByRole('tab', { name: '✍️ My writing' }).click();
+  await mo.getByRole('button', { name: '+ New' }).click();
+  const nd = mo.getByRole('dialog', { name: 'New document' });
+  await nd.getByLabel('🙏 Devotional').check();
+  await nd.getByRole('button', { name: 'Start writing' }).click();
+  await mo.getByRole('textbox', { name: 'Title' }).fill('Rest in Him');
+  const page = mo.getByRole('textbox', { name: 'Document' });
+  await page.getByRole('heading', { name: 'Prayer' }).click();
+  await mo.keyboard.press('End');
+  await mo.keyboard.press('Enter');
+  await mo.keyboard.type('Lord, give us rest.');
+  await mo.getByRole('button', { name: '📖 Insert scripture' }).click();
+  await mo.getByRole('dialog', { name: 'Insert scripture' }).getByLabel('Passage').fill('Matthew 11:28');
+  await mo.getByRole('dialog', { name: 'Insert scripture' }).getByRole('button', { name: 'Insert' }).click();
+  await expect(mo.getByText('Only you can see this.')).toBeVisible();
+  await mo.getByLabel('Share with the Elders').check();
+  await expect(mo.getByText('Shared with the Elders: they can read it, and publish it.')).toBeVisible();
+  await expect(mo.getByRole('status').filter({ hasText: '✓ Saved' })).toBeVisible({ timeout: 15_000 });
+  await expect(mo.getByRole('button', { name: '📢 Publish' })).toHaveCount(0);
+
+  // An Elder finds it and publishes it as today's devotion.
+  const eli = await as(browser, base, 'eli@example.com');
+  await library(eli);
+  await eli.getByRole('tab', { name: '🗂 Workspace' }).click();
+  await eli.getByTestId('work-doc').filter({ hasText: 'Rest in Him' }).click();
+  await expect(eli.getByText('By Mo Member', { exact: true })).toBeVisible();
+  await eli.getByRole('button', { name: '📢 Publish' }).click();
+  const pub = eli.getByRole('dialog', { name: 'Publish' });
+  await expect(pub.getByLabel('The devotion for a day')).toBeChecked();
+  await pub.getByLabel('Day', { exact: true }).fill(churchDate(Date.now()));
+  await expect(pub.getByLabel('Reading')).toHaveValue('Matthew 11:28');
+  await pub.getByRole('button', { name: '📢 Publish' }).click();
+  await expect(eli.getByText(/📢 Published as the devotion for/)).toBeVisible();
+
+  // Everyone: today's word on Home, by Mo; in Devotions with its formatting.
+  const pat = await as(browser, base, 'pat@example.com');
+  const word = pat.getByTestId('today-word');
+  await expect(word).toContainText('Rest in Him');
+  await expect(word).toContainText('By Mo Member');
+  await word.getByRole('button', { name: '🙏 Devotions this month' }).click();
+  const dev = pat.getByTestId('devotion').first();
+  await expect(dev.locator('blockquote')).toContainText('Matthew 11:28 (KJV)');
+  await expect(dev).toContainText('By Mo Member');
 });

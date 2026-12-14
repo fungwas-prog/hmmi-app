@@ -89,3 +89,16 @@ export function wordCount(text: string): number {
 
 /** Minutes to preach it aloud (about 130 words a minute). */
 export const preachMinutes = (words: number) => Math.max(1, Math.round(words / 130));
+
+/**
+ * Writing tidied for publishing: the first title (the outline's "Devotional") is left
+ * out, since the published piece shows its own title, and so are empty lines at the
+ * end and labels left unfilled ("Reading:" with nothing after it).
+ */
+export function forPublishing(html: string): string {
+  return html
+    .replace(/^\s*<h1[^>]*>[\s\S]*?<\/h1>/, '')
+    .replace(/<p>\s*<strong>[^<]{1,40}:<\/strong>\s*<\/p>/g, '')
+    .replace(/(<p>\s*(<br\s*\/?>)?\s*<\/p>\s*)+$/g, '')
+    .trim();
+}

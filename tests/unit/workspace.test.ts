@@ -32,3 +32,17 @@ describe("the Elders' workspace", () => {
     expect(preachMinutes(2600)).toBe(20);
   });
 });
+
+describe('publishing writing', () => {
+  it('leaves out the outline title, unfilled labels and empty lines at the end', async () => {
+    const { forPublishing } = await import('../../shared/workspace');
+    expect(
+      forPublishing(
+        '<h1>Devotional</h1><p><strong>Reading:</strong> </p><p>Come.</p><blockquote><p>x</p></blockquote><p></p><p></p>',
+      ),
+    ).toBe('<p>Come.</p><blockquote><p>x</p></blockquote>');
+    expect(forPublishing('<p><strong>Reading:</strong> Psalm 23</p>')).toBe(
+      '<p><strong>Reading:</strong> Psalm 23</p>',
+    );
+  });
+});

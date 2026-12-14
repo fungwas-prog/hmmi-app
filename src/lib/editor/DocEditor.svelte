@@ -20,11 +20,14 @@
   let {
     content,
     editable = true,
+    compact = false,
     onchange,
     onready,
   }: {
     content: string;
     editable?: boolean;
+    /** Smaller, for showing published writing (e.g. a devotion). */
+    compact?: boolean;
     onchange?: (html: string, text: string) => void;
     onready?: (api: {
       set: (html: string) => void;
@@ -214,7 +217,7 @@
   </div>
 {/if}
 
-<div class="page" bind:this={el}></div>
+<div class="page" class:compact bind:this={el}></div>
 
 {#if scripture}
   <Modal title="Insert scripture" onclose={() => (scripture = false)}>
@@ -308,6 +311,16 @@
     font-size: 1.1rem;
     line-height: 1.6;
     min-height: 60vh;
+  }
+  .page.compact {
+    min-height: 0;
+    border: 0;
+    border-radius: var(--radius);
+  }
+  .page.compact :global(.doc) {
+    min-height: 0;
+    padding: 0.5rem 0.75rem;
+    font-size: 1.02rem;
   }
   .page :global(.doc h1) {
     font-size: 1.7rem;

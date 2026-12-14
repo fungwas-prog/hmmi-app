@@ -17,6 +17,7 @@
     title: string | null;
     body: string | null;
     prayer: string | null;
+    author: string | null;
   } | null>(null);
   let theme = $state<{ title: string; scripture: string | null } | null>(null);
   let all = $state(false);
@@ -33,6 +34,7 @@
                 title: s(d.get('title')),
                 body: s(d.get('body')),
                 prayer: s(d.get('prayer')),
+                author: s(d.get('author')),
               }
             : null),
         () => {},
@@ -76,6 +78,7 @@
       {/if}
       {#if day.prayer}<p><b>Prayer points</b></p>
         <p class="body">{day.prayer}</p>{/if}
+      {#if day.author}<p class="by">By {day.author}</p>{/if}
     {/if}
     <button class="link" onclick={more}>🙏 Devotions this month</button>
   </section>
@@ -109,6 +112,10 @@
   }
   .theme b {
     display: block;
+  }
+  .by {
+    color: var(--c-muted);
+    font-size: var(--text-sm);
   }
   .title {
     font-weight: 700;

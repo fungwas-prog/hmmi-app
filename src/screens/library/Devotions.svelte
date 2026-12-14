@@ -32,11 +32,16 @@
     title: string | null;
     body: string | null;
     prayer: string | null;
+    /** Published from someone's writing, with its formatting. */
+    html?: string | null;
+    author?: string | null;
   }
   interface Theme {
     title: string;
     scripture: string | null;
     body: string | null;
+    html?: string | null;
+    author?: string | null;
   }
 
   const today = churchDate(Date.now());
@@ -94,6 +99,8 @@
               title: s(d.get('title')),
               body: s(d.get('body')),
               prayer: s(d.get('prayer')),
+              html: s(d.get('html')),
+              author: s(d.get('author')),
             }));
             ready = true;
           },
@@ -103,7 +110,13 @@
           doc(db, 'devotionThemes', m),
           (d) =>
             (theme = d.exists()
-              ? { title: String(d.get('title') ?? ''), scripture: s(d.get('scripture')), body: s(d.get('body')) }
+              ? {
+                  title: String(d.get('title') ?? ''),
+                  scripture: s(d.get('scripture')),
+                  body: s(d.get('body')),
+                  html: s(d.get('html')),
+                  author: s(d.get('author')),
+                }
               : null),
           () => {},
         ),
@@ -223,7 +236,12 @@
       <span>Theme for {monthName(month)}</span>
       <b>{theme.title}</b>
       {#if theme.scripture}<div><Readings text={theme.scripture} {onbible} /></div>{/if}
-      {#if theme.body}<p>{theme.body}</p>{/if}
+      {#if theme.html}
+        {#await import('../../lib/editor/DocEditor.svelte') then { default: DocEditor }}
+          <DocEditor content={theme.html} editable={false} compact />
+        {/await}
+      {:else if theme.body}<p>{theme.body}</p>{/if}
+      {#if theme.author}<p class="muted">By {theme.author}</p>{/if}
       {#if elder}<button class="link" onclick={() => (themeEdit = { ...theme! })}>✏️ Edit theme</button>{/if}
     </section>
   {:else if elder}
@@ -250,8 +268,17 @@
           </span>{/if}
       </p>
       {#if d.scripture}<p>Read: <Readings text={d.scripture} {onbible} /></p>{/if}
-      {#if d.title}<h3>{d.title}</h3>{/if}
-      {#if d.body}<p class="body">{d.body}</p>{/if}
+      {#if d.html}
+        {#if d.title}<h3>{d.title}</h3>{/if}
+        <!-- Published from someone's writing: shown with its formatting. -->
+        {#await import('../../lib/editor/DocEditor.svelte') then { default: DocEditor }}
+          <DocEditor content={d.html} editable={false} compact />
+        {/await}
+      {:else}
+        {#if d.title}<h3>{d.title}</h3>{/if}
+        {#if d.body}<p class="body">{d.body}</p>{/if}
+      {/if}
+      {#if d.author}<p class="muted">By {d.author}</p>{/if}
       {#if d.prayer}<p><b>Prayer points</b></p>
         <p class="body">{d.prayer}</p>{/if}
       {#if elder}

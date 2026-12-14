@@ -1303,4 +1303,53 @@ describe("Elders' workspace", () => {
     await assertFails(deleteDoc(doc(elder2(), 'workDocs/w1')));
     await assertSucceeds(deleteDoc(doc(elder(), 'workDocs/w1')));
   });
+
+  it('gives everyone their own writing, shared with the Elders when they choose, for publishing', async () => {
+    const mine = (extra: Record<string, unknown> = {}) => ({
+      title: 'Rest in Him',
+      kind: 'devotional',
+      content: '<p>Come unto me</p>',
+      text: 'Come unto me',
+      words: 3,
+      private: true,
+      ownerId: 'u-ann',
+      ownerName: 'Ann',
+      updatedByName: 'Ann',
+      published: [],
+      updatedBy: 'u-ann',
+      updatedAt: serverTimestamp(),
+      ...meta(),
+      ...extra,
+    });
+    await assertSucceeds(setDoc(doc(member(), 'workDocs/m1'), mine()));
+    await assertFails(getDoc(doc(elder(), 'workDocs/m1')));
+    await assertFails(getDoc(doc(usher(), 'workDocs/m1')));
+    await assertSucceeds(setDoc(doc(member(), 'workDocs/m1'), mine({ private: false })));
+    await assertSucceeds(getDoc(doc(elder(), 'workDocs/m1')));
+    await assertFails(getDoc(doc(usher(), 'workDocs/m1')));
+    // The Elders publish it as a devotion, with its formatting and the writer's name.
+    await assertSucceeds(
+      setDoc(doc(elder(), 'devotions/2026-12-20'), {
+        date: '2026-12-20',
+        scripture: 'Matthew 11:28',
+        title: 'Rest in Him',
+        body: 'Come unto me',
+        prayer: null,
+        html: '<p>Come unto me</p>',
+        author: 'Ann',
+        sourceDoc: 'm1',
+        updatedBy: 'u-elder',
+        updatedAt: serverTimestamp(),
+        ...meta(),
+      }),
+    );
+    await assertSucceeds(
+      setDoc(
+        doc(elder(), 'workDocs/m1'),
+        mine({ private: false, published: [{ to: 'devotion', key: '2026-12-20' }], updatedBy: 'u-elder' }),
+      ),
+    );
+    await assertFails(deleteDoc(doc(elder(), 'workDocs/m1')));
+    await assertSucceeds(deleteDoc(doc(member(), 'workDocs/m1')));
+  });
 });

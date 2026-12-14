@@ -24,8 +24,8 @@
     ['video', '🎬 Videos'],
     ['document', '📄 Documents'],
   ];
-  // The Elders' workspace, for Elders and Admins.
-  const views = $derived(isElder(roles) ? [...VIEWS, ['workspace', '🗂 Workspace'] as [View, string]] : VIEWS);
+  // Everyone's own writing; for Elders, also the writing shared with them.
+  const views = $derived([...VIEWS, ['workspace', isElder(roles) ? '🗂 Workspace' : '✍️ My writing'] as [View, string]]);
   // Home's "Devotions this month" opens the Devotions tab.
   const asked = sessionStorage.getItem('hmmi:library-view');
   sessionStorage.removeItem('hmmi:library-view');
@@ -92,10 +92,10 @@
     {/each}
   </div>
   {#if view === 'workspace'}
-    {#if isElder(roles)}
-      <!-- The editor loads only for Elders, when they open the workspace. -->
-      {#await import('./Workspace.svelte') then { default: Workspace }}<Workspace {uid} {name} />{/await}
-    {/if}
+    <!-- The editor loads only when someone opens their writing. -->
+    {#await import('./Workspace.svelte') then { default: Workspace }}
+      <Workspace {uid} {name} elder={isElder(roles)} />
+    {/await}
   {:else if view === 'devotions'}
     <Devotions {uid} {roles} {onbible} />
   {:else if view !== 'notes'}
