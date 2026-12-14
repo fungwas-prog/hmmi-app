@@ -111,13 +111,13 @@
     for (const x of datedTasks(t, f.date, today))
       await sync.submit({
         path: `plans/${id}/tasks/${crypto.randomUUID().slice(0, 12)}`,
-        data: { title: x.title, who: null, due: x.due, done: false },
+        data: { title: x.title, whoIds: [], whoOthers: [], who: null, due: x.due, done: false },
         label: `Task: ${x.title}`,
       });
     for (const b of t.budget)
       await sync.submit({
         path: `plans/${id}/budget/${crypto.randomUUID().slice(0, 12)}`,
-        data: { item: b.item, amount: 0, requestId: null },
+        data: { item: b.item, amount: 0, status: 'proposed', whoIds: [], whoOthers: [], requestId: null },
         label: `Budget: ${b.item}`,
       });
     starting = false;

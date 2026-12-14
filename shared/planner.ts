@@ -17,26 +17,86 @@ export interface PlanDoc {
   status: string;
 }
 
-export interface ProgrammeItem {
+/** Who does something: people on the roll (ids) and names not in the app. */
+export interface Who {
+  whoIds: string[];
+  whoOthers: string[];
+}
+
+export interface ProgrammeItem extends Who {
   id: string;
   order: number;
   time: string | null;
   item: string;
-  who: string | null;
   notes: string | null;
 }
-export interface PlanTask {
+export interface PlanTask extends Who {
   id: string;
   title: string;
-  who: string | null;
   due: string | null;
   done: boolean;
 }
-export interface BudgetLine {
+export type LineStatus = 'proposed' | 'approved' | 'rejected' | 'bought';
+export const LINE_STATUS: Record<LineStatus, string> = {
+  proposed: 'Waiting for approval',
+  approved: 'Approved',
+  rejected: 'Not approved',
+  bought: 'Bought',
+};
+/** A budget line: what, the estimate, who buys it, the Elders' decision, and what it cost. */
+export interface BudgetLine extends Who {
   id: string;
   item: string;
   amount: number;
+  status: LineStatus;
+  decidedBy: string | null;
+  spent: number | null;
   requestId: string | null;
+}
+
+/** "Joe Mwale, Ruth Banda, Youth choir". */
+export function whoLine(w: Who, nameOf: (id: string) => string | undefined): string {
+  return [...w.whoIds.map((id) => nameOf(id) ?? '…'), ...w.whoOthers].join(', ');
+}
+
+export interface Reminder {
+  personId: string;
+  tasks: PlanTask[];
+  parts: ProgrammeItem[];
+  buying: BudgetLine[];
+}
+
+/**
+ * What each person on the roll has to do for a plan: tasks not done, their parts in
+ * the programme, and approved items to buy.
+ */
+export function remindersFor(
+  tasks: readonly PlanTask[],
+  programme: readonly ProgrammeItem[],
+  budget: readonly BudgetLine[],
+): Reminder[] {
+  const out = new Map<string, Reminder>();
+  const get = (id: string) => out.get(id) ?? out.set(id, { personId: id, tasks: [], parts: [], buying: [] }).get(id)!;
+  for (const t of tasks) if (!t.done) for (const id of t.whoIds) get(id).tasks.push(t);
+  for (const p of [...programme].sort((a, b) => a.order - b.order)) for (const id of p.whoIds) get(id).parts.push(p);
+  for (const b of budget) if (b.status === 'approved') for (const id of b.whoIds) get(id).buying.push(b);
+  return [...out.values()];
+}
+
+/** The reminder message for one person. */
+export function reminderText(r: Reminder, plan: { title: string; date: string }, first: string): string {
+  const day = new Date(`${plan.date}T12:00:00Z`).toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  });
+  const lines = [`Dear ${first}, a reminder for the ${plan.title} on ${day}:`];
+  for (const t of r.tasks) lines.push(`• ${t.title}${t.due ? ` (by ${t.due.slice(8)}/${t.due.slice(5, 7)})` : ''}`);
+  for (const p of r.parts) lines.push(`• ${p.time ? `${p.time} ` : ''}${p.item}`);
+  for (const b of r.buying) lines.push(`• Buy: ${b.item}`);
+  lines.push('Thank you and God bless. – HMMI');
+  return lines.join('\n');
 }
 
 export interface Template {
@@ -50,7 +110,7 @@ export interface Template {
   budget: { item: string }[];
 }
 
-const prog = (time: string, item: string) => ({ time, item, who: null, notes: null });
+const prog = (time: string, item: string) => ({ time, item, whoIds: [], whoOthers: [], notes: null });
 
 export const TEMPLATES: Template[] = [
   {

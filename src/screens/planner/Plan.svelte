@@ -1,18 +1,26 @@
 <script lang="ts">
-  /** One plan: details, programme (order of service), tasks and budget. */
+  /** One plan: details, programme (order of service), tasks, budget, and reminders to those taking part. */
   import { onDestroy } from 'svelte';
   import { collection, deleteDoc, doc, getDoc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import Modal from '../../lib/Modal.svelte';
+  import PeoplePicker from '../../lib/PeoplePicker.svelte';
+  import ProgrammeSheet from '../../lib/ProgrammeSheet.svelte';
   import { churchDate } from '../../../shared/attendance';
   import { kwacha, parseAmount } from '../../../shared/finance';
   import { requestNumber, STATUS_LABEL, type RequestStatus } from '../../../shared/expenses';
+  import { whatsApp } from '../../../shared/messages';
   import {
+    LINE_STATUS,
     budgetTotal,
     countdown,
     overdue,
+    reminderText,
+    remindersFor,
+    whoLine,
     type BudgetLine,
+    type LineStatus,
     type PlanDoc,
     type PlanTask,
     type ProgrammeItem,
@@ -33,22 +41,35 @@
   let programme = $state<ProgrammeItem[]>([]);
   let tasks = $state<PlanTask[]>([]);
   let budget = $state<BudgetLine[]>([]);
+  let people = $state<Map<string, { name: string; phone: string | null }>>(new Map());
   let reqStatus = $state<Record<string, RequestStatus>>({});
   let editProg = $state<ProgrammeItem | null>(null);
   let editTask = $state<PlanTask | null>(null);
   let editLine = $state<(BudgetLine & { text: string }) | null>(null);
+  let spending = $state<(BudgetLine & { text: string }) | null>(null);
   let editPlan = $state<PlanDoc | null>(null);
+  let sheet = $state(false);
+  let reminding = $state(false);
+  let remindMsg = $state('');
+  let theme = $state('');
   let toast = $state('');
   let sure = $state('');
   const stops: Unsubscribe[] = [];
 
   const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  const list = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
+  const nameOf = (id: string) => people.get(id)?.name;
+  const who = (w: { whoIds: string[]; whoOthers: string[] }) => whoLine(w, nameOf);
   const sorted = $derived([...programme].sort((a, b) => a.order - b.order));
   const todo = $derived(
     [...tasks].sort((a, b) => Number(a.done) - Number(b.done) || (a.due ?? '9').localeCompare(b.due ?? '9')),
   );
   const late = $derived(new Set(overdue(tasks, today).map((t) => t.id)));
   const done = $derived(tasks.filter((t) => t.done).length);
+  const approvedTotal = $derived(budgetTotal(budget.filter((l) => l.status === 'approved' || l.status === 'bought')));
+  const spentTotal = $derived(budget.reduce((t, l) => t + (l.spent ?? 0), 0));
+  const waiting = $derived(budget.filter((l) => l.status === 'proposed' && l.amount > 0));
+  const reminders = $derived(remindersFor(tasks, programme, budget));
   const long = (d: string) =>
     new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
       weekday: 'long',
@@ -68,13 +89,27 @@
   void getDb().then((db) => {
     const base = `plans/${plan.id}`;
     stops.push(
+      onSnapshot(
+        collection(db, 'people'),
+        (snap) =>
+          (people = new Map(
+            snap.docs.map((d) => [
+              d.id,
+              { name: String(d.get('name') ?? ''), phone: (d.get('phone') as string | null) ?? null },
+            ]),
+          )),
+        () => {},
+      ),
       onSnapshot(collection(db, `${base}/programme`), (snap) => {
         programme = snap.docs.map((d) => ({
           id: d.id,
           order: Number(d.get('order') ?? 0),
           time: s(d.get('time')),
           item: String(d.get('item') ?? ''),
-          who: s(d.get('who')),
+          whoIds: list(d.get('whoIds')),
+          whoOthers: list(d.get('whoOthers')).concat(
+            !d.get('whoOthers') && s(d.get('who')) ? [String(d.get('who'))] : [],
+          ),
           notes: s(d.get('notes')),
         }));
       }),
@@ -82,7 +117,10 @@
         tasks = snap.docs.map((d) => ({
           id: d.id,
           title: String(d.get('title') ?? ''),
-          who: s(d.get('who')),
+          whoIds: list(d.get('whoIds')),
+          whoOthers: list(d.get('whoOthers')).concat(
+            !d.get('whoOthers') && s(d.get('who')) ? [String(d.get('who'))] : [],
+          ),
           due: s(d.get('due')),
           done: d.get('done') === true,
         }));
@@ -92,6 +130,11 @@
           id: d.id,
           item: String(d.get('item') ?? ''),
           amount: Number(d.get('amount') ?? 0),
+          whoIds: list(d.get('whoIds')),
+          whoOthers: list(d.get('whoOthers')),
+          status: (d.get('status') as LineStatus) ?? 'proposed',
+          decidedBy: s(d.get('decidedBy')),
+          spent: typeof d.get('spent') === 'number' ? (d.get('spent') as number) : null,
           requestId: s(d.get('requestId')),
         }));
         for (const b of budget)
@@ -116,13 +159,18 @@
       return say('Tap ✕ again to remove it');
     }
     sure = '';
-    await deleteDoc(doc(await getDb(), `plans/${plan.id}/${path}`));
+    await deleteDoc(doc(await getDb(), `plans/${plan.id}/${path}`)).catch(() => say('Not allowed'));
   }
+  const whoData = (w: { whoIds: string[]; whoOthers: string[] }) => ({
+    whoIds: w.whoIds,
+    whoOthers: w.whoOthers,
+    who: who(w).slice(0, 300) || null,
+  });
 
   // ---- Programme ----
   function newItem() {
     const last = sorted.at(-1);
-    editProg = { id: '', order: (last?.order ?? 0) + 10, time: '', item: '', who: '', notes: '' };
+    editProg = { id: '', order: (last?.order ?? 0) + 10, time: '', item: '', whoIds: [], whoOthers: [], notes: '' };
   }
   async function saveItem(e: SubmitEvent) {
     e.preventDefault();
@@ -134,8 +182,8 @@
         order: p.order,
         time: p.time || null,
         item: p.item.trim().slice(0, 200),
-        who: p.who?.trim() || null,
         notes: p.notes?.trim() || null,
+        ...whoData(p),
       },
       `Programme: ${p.item}`,
     );
@@ -145,45 +193,78 @@
     const i = sorted.indexOf(p);
     const other = sorted[i + dir];
     if (!other) return;
-    const { id: a, ...pa } = p;
-    const { id: b, ...pb } = other;
-    await put(`programme/${a}`, { ...pa, order: other.order }, `Move ${p.item}`);
-    await put(`programme/${b}`, { ...pb, order: p.order }, `Move ${other.item}`);
+    const data = (x: ProgrammeItem, order: number) => ({
+      order,
+      time: x.time,
+      item: x.item,
+      notes: x.notes,
+      ...whoData(x),
+    });
+    await put(`programme/${p.id}`, data(p, other.order), `Move ${p.item}`);
+    await put(`programme/${other.id}`, data(other, p.order), `Move ${other.item}`);
   }
 
   // ---- Tasks ----
+  const taskData = (t: PlanTask, done = t.done) => ({
+    title: t.title.trim().slice(0, 200),
+    due: t.due || null,
+    done,
+    doneBy: done ? name.slice(0, 120) || null : null,
+    doneAt: done ? today : null,
+    ...whoData(t),
+  });
   async function toggle(t: PlanTask) {
-    const { id, ...rest } = t;
-    await put(
-      `tasks/${id}`,
-      { ...rest, done: !t.done, doneBy: !t.done ? name.slice(0, 120) : null, doneAt: !t.done ? today : null },
-      `Task: ${t.title}`,
-    );
+    await put(`tasks/${t.id}`, taskData(t, !t.done), `Task: ${t.title}`);
   }
   async function saveTask(e: SubmitEvent) {
     e.preventDefault();
     const t = editTask!;
     if (!t.title.trim()) return;
-    await put(
-      `tasks/${t.id || crypto.randomUUID().slice(0, 12)}`,
-      { title: t.title.trim().slice(0, 200), who: t.who?.trim() || null, due: t.due || null, done: t.done },
-      `Task: ${t.title}`,
-    );
+    await put(`tasks/${t.id || crypto.randomUUID().slice(0, 12)}`, taskData(t), `Task: ${t.title}`);
     editTask = null;
   }
 
   // ---- Budget ----
+  const lineData = (l: BudgetLine, change: Partial<BudgetLine> = {}) => {
+    const x = { ...l, ...change };
+    return {
+      item: x.item.trim().slice(0, 200),
+      amount: x.amount,
+      status: x.status,
+      decidedBy: x.decidedBy,
+      spent: x.spent,
+      requestId: x.requestId,
+      ...whoData(x),
+    };
+  };
   async function saveLine(e: SubmitEvent) {
     e.preventDefault();
     const l = editLine!;
     const amount = l.text.trim() ? parseAmount(l.text) : 0;
     if (!l.item.trim() || amount === null) return;
+    // A new estimate goes back to the Elders for approval.
+    const back = !elder && l.id && amount !== budget.find((b) => b.id === l.id)?.amount && l.status !== 'proposed';
     await put(
       `budget/${l.id || crypto.randomUUID().slice(0, 12)}`,
-      { item: l.item.trim().slice(0, 200), amount, requestId: l.requestId },
+      lineData(l, { amount, ...(back ? { status: 'proposed' as const, decidedBy: null } : {}) }),
       `Budget: ${l.item}`,
     );
     editLine = null;
+  }
+  async function decide(l: BudgetLine, status: 'approved' | 'rejected') {
+    await put(`budget/${l.id}`, lineData(l, { status, decidedBy: name.slice(0, 120) || null }), `Budget: ${l.item}`);
+  }
+  async function approveAll() {
+    for (const l of waiting) await decide(l, 'approved');
+    say(`${waiting.length} approved`);
+  }
+  async function saveSpent(e: SubmitEvent) {
+    e.preventDefault();
+    const l = spending!;
+    const spent = parseAmount(l.text);
+    if (spent === null) return;
+    await put(`budget/${l.id}`, lineData(l, { status: 'bought', spent }), `Bought: ${l.item}`);
+    spending = null;
   }
   async function askTreasury(l: BudgetLine) {
     if (sure !== `req-${l.id}`) {
@@ -210,9 +291,31 @@
       label: `Expense request ${id}`,
     });
     notifyOthers('expense', id);
-    await put(`budget/${l.id}`, { item: l.item, amount: l.amount, requestId: id }, `Budget: ${l.item}`);
+    await put(`budget/${l.id}`, lineData(l, { requestId: id }), `Budget: ${l.item}`);
     reqStatus = { ...reqStatus, [id]: 'submitted' };
     say(`Sent to the Treasury as ${id}`);
+  }
+
+  // ---- Reminders ----
+  async function remindInApp() {
+    remindMsg = 'Sending…';
+    try {
+      const [{ httpsCallable }, { getFns }] = await Promise.all([
+        import('firebase/functions'),
+        import('../../lib/firebase'),
+      ]);
+      const r = await httpsCallable<unknown, { people: number; phones: number }>(
+        await getFns(),
+        'remindPlan',
+      )({
+        planId: plan.id,
+      });
+      remindMsg = `Sent to ${r.data.phones} phone${r.data.phones === 1 ? '' : 's'} (of ${r.data.people} people with something to do). For the others, use WhatsApp below.`;
+    } catch (e) {
+      remindMsg = navigator.onLine
+        ? `Could not send: ${(e as Error).message}`
+        : 'Sending reminders needs the internet.';
+    }
   }
 
   // ---- The plan itself ----
@@ -240,8 +343,25 @@
     });
     editPlan = null;
   }
-  async function toCalendar() {
+  const sheetItems = $derived(sorted.map((p) => ({ time: p.time, item: p.item, who: who(p) || null })));
+  async function publish() {
     const sync = await syncFor(uid);
+    await sync.submit({
+      path: `programmes/${plan.id}`,
+      data: {
+        title: plan.title,
+        date: plan.date,
+        startTime: plan.startTime,
+        endTime: plan.endTime,
+        location: plan.location,
+        theme: theme.trim().slice(0, 300) || null,
+        items: sheetItems,
+      },
+      byFields: ['updatedBy'],
+      stamp: ['updatedAt'],
+      label: `Publish programme: ${plan.title}`,
+    });
+    // On Home's calendar, with the programme to open.
     await sync.submit({
       path: `events/plan-${plan.id}`,
       data: {
@@ -252,20 +372,22 @@
         endTime: plan.endTime,
         location: plan.location,
         description: plan.description,
+        programmeId: plan.id,
       },
       byFields: ['updatedBy'],
       stamp: ['updatedAt'],
       label: `Calendar: ${plan.title}`,
     });
-    say('On Home’s calendar for everyone');
+    say('Published: everyone sees it on Home’s calendar');
   }
 </script>
 
 <section class="plan" aria-labelledby="plan-title">
-  <div class="no-print bar">
+  <div class="bar">
     <button class="btn" onclick={onback}>‹ All plans</button>
     <span class="grow"></span>
-    <button class="btn" onclick={() => window.print()}>🖨 Print programme</button>
+    <button class="btn" onclick={() => (reminding = true)}>🔔 Send reminders</button>
+    <button class="btn" onclick={() => (sheet = true)}>📜 Programme sheet</button>
   </div>
 
   <header class="head">
@@ -275,16 +397,15 @@
         ? ` · ${plan.startTime}${plan.endTime ? `–${plan.endTime}` : ''}`
         : ''}{plan.location ? ` · ${plan.location}` : ''}
     </p>
-    <p class="no-print muted">
+    <p class="muted">
       <b>{countdown(plan.date, today)}</b> · {done} of {tasks.length} tasks done{late.size
         ? ` · ${late.size} late`
-        : ''} · budget {kwacha(budgetTotal(budget))}
+        : ''} · approved {kwacha(approvedTotal)}
     </p>
     {#if plan.team}<p class="muted">Team: {plan.team}</p>{/if}
     {#if plan.description}<p class="desc">{plan.description}</p>{/if}
-    <div class="no-print acts">
+    <div class="acts">
       <button class="btn small" onclick={() => (editPlan = { ...plan })}>✏️ Details</button>
-      {#if elder}<button class="btn small" onclick={toCalendar}>📅 Put on Home’s calendar</button>{/if}
     </div>
   </header>
 
@@ -296,13 +417,13 @@
         <li data-testid="programme-item">
           <span class="time">{p.time ?? ''}</span>
           <span class="what">
-            <b>{p.item}</b>{#if p.who}<span class="muted">{` · ${p.who}`}</span>{/if}{#if p.notes}<br /><span
+            <b>{p.item}</b>{#if who(p)}<span class="muted">{` · ${who(p)}`}</span>{/if}{#if p.notes}<br /><span
                 class="muted"
               >
                 {p.notes}
               </span>{/if}
           </span>
-          <span class="no-print tools">
+          <span class="tools">
             <button onclick={() => move(p, -1)} disabled={i === 0} aria-label="Move {p.item} up">▲</button>
             <button onclick={() => move(p, 1)} disabled={i === sorted.length - 1} aria-label="Move {p.item} down">
               ▼
@@ -313,10 +434,10 @@
         </li>
       {/each}
     </ol>
-    <button class="btn small no-print" onclick={newItem}>+ Programme item</button>
+    <button class="btn small" onclick={newItem}>+ Programme item</button>
   </section>
 
-  <section class="card no-print" aria-labelledby="task-title">
+  <section class="card" aria-labelledby="task-title">
     <h3 id="task-title">Tasks ({done}/{tasks.length})</h3>
     <ul class="tasks">
       {#each todo as t (t.id)}
@@ -326,7 +447,7 @@
             <span>
               {t.title}
               <span class="muted">
-                {[t.who, t.due ? `by ${short(t.due)}` : null].filter(Boolean).join(' · ')}{late.has(t.id)
+                {[who(t), t.due ? `by ${short(t.due)}` : null].filter(Boolean).join(' · ')}{late.has(t.id)
                   ? ' · late'
                   : ''}
               </span>
@@ -339,27 +460,52 @@
         </li>
       {/each}
     </ul>
-    <button class="btn small" onclick={() => (editTask = { id: '', title: '', who: '', due: '', done: false })}>
+    <button
+      class="btn small"
+      onclick={() => (editTask = { id: '', title: '', whoIds: [], whoOthers: [], due: '', done: false })}
+    >
       + Task
     </button>
   </section>
 
-  <section class="card no-print" aria-labelledby="bud-title">
+  <section class="card" aria-labelledby="bud-title">
     <h3 id="bud-title">Budget · {kwacha(budgetTotal(budget))}</h3>
-    <ul class="tasks">
+    <p class="muted">
+      Approved {kwacha(approvedTotal)}{spentTotal ? ` · spent ${kwacha(spentTotal)}` : ''}{waiting.length
+        ? ` · ${waiting.length} waiting for the Elders`
+        : ''}
+    </p>
+    {#if elder && waiting.length > 1}
+      <button class="btn small" onclick={approveAll}>✓ Approve all {waiting.length}</button>
+    {/if}
+    <ul class="lines">
       {#each budget as l (l.id)}
-        <li data-testid="budget-line">
-          <span class="what">
-            {l.item} <b>{kwacha(l.amount)}</b>
-            {#if l.requestId}<span class="muted">
-                · {l.requestId}{reqStatus[l.requestId] ? ` · ${STATUS_LABEL[reqStatus[l.requestId]!]}` : ''}
-              </span>{/if}
-          </span>
-          <span class="tools">
-            {#if !l.requestId && l.amount > 0}
-              <button class="btn small" onclick={() => askTreasury(l)}>
-                {sure === `req-${l.id}` ? 'Tap again' : '💵 Ask Treasury'}
-              </button>
+        <li data-testid="budget-line" class="st-{l.status}">
+          <div class="row1">
+            <span class="what">{l.item} <b>{kwacha(l.amount)}</b></span>
+            <span class="badge">{LINE_STATUS[l.status]}{l.decidedBy ? ` · ${l.decidedBy}` : ''}</span>
+          </div>
+          <div class="muted">
+            {who(l) ? `Buying: ${who(l)}` : 'Nobody given to buy it yet'}{l.spent !== null
+              ? ` · spent ${kwacha(l.spent)}`
+              : ''}{l.requestId
+              ? ` · ${l.requestId}${reqStatus[l.requestId] ? ` (${STATUS_LABEL[reqStatus[l.requestId]!]})` : ''}`
+              : ''}
+          </div>
+          <div class="tools wrap">
+            {#if elder && (l.status === 'proposed' || l.status === 'rejected') && l.amount > 0}
+              <button class="btn small ok" onclick={() => decide(l, 'approved')}>✓ Approve</button>
+            {/if}
+            {#if elder && l.status === 'proposed'}
+              <button class="btn small" onclick={() => decide(l, 'rejected')}>Not approved</button>
+            {/if}
+            {#if l.status === 'approved'}
+              {#if !l.requestId}
+                <button class="btn small" onclick={() => askTreasury(l)}>
+                  {sure === `req-${l.id}` ? 'Tap again' : '💵 Ask Treasury'}
+                </button>
+              {/if}
+              <button class="btn small" onclick={() => (spending = { ...l, text: String(l.amount) })}>🧾 Bought</button>
             {/if}
             <button
               onclick={() => (editLine = { ...l, text: l.amount ? String(l.amount) : '' })}
@@ -368,11 +514,26 @@
               ✏️
             </button>
             <button class="x" onclick={() => remove(`budget/${l.id}`, l.id)} aria-label="Remove {l.item}">✕</button>
-          </span>
+          </div>
         </li>
       {/each}
     </ul>
-    <button class="btn small" onclick={() => (editLine = { id: '', item: '', amount: 0, requestId: null, text: '' })}>
+    <button
+      class="btn small"
+      onclick={() =>
+        (editLine = {
+          id: '',
+          item: '',
+          amount: 0,
+          status: 'proposed',
+          decidedBy: null,
+          spent: null,
+          requestId: null,
+          whoIds: [],
+          whoOthers: [],
+          text: '',
+        })}
+    >
       + Budget line
     </button>
   </section>
@@ -381,11 +542,9 @@
 {#if editProg}
   <Modal title={editProg.id ? 'Programme item' : 'New programme item'} onclose={() => (editProg = null)}>
     <form class="form" onsubmit={saveItem}>
-      <div class="grid">
-        <label>Time <input type="time" bind:value={editProg.time} /></label>
-        <label>Who <input bind:value={editProg.who} maxlength="200" autocomplete="off" /></label>
-      </div>
       <label class="stack">Item <input bind:value={editProg.item} maxlength="200" autocomplete="off" required /></label>
+      <label class="stack">Time <input type="time" bind:value={editProg.time} /></label>
+      <PeoplePicker label="Who leads it" bind:ids={editProg.whoIds} bind:others={editProg.whoOthers} />
       <label class="stack">Notes <input bind:value={editProg.notes} maxlength="500" autocomplete="off" /></label>
       <div class="actions">
         <button type="button" class="btn" onclick={() => (editProg = null)}>Cancel</button>
@@ -401,10 +560,8 @@
       <label class="stack">
         Task <input bind:value={editTask.title} maxlength="200" autocomplete="off" required />
       </label>
-      <div class="grid">
-        <label>Who <input bind:value={editTask.who} maxlength="200" autocomplete="off" /></label>
-        <label>By <input type="date" bind:value={editTask.due} /></label>
-      </div>
+      <PeoplePicker label="Who does it" bind:ids={editTask.whoIds} bind:others={editTask.whoOthers} />
+      <label class="stack">By <input type="date" bind:value={editTask.due} /></label>
       <div class="actions">
         <button type="button" class="btn" onclick={() => (editTask = null)}>Cancel</button>
         <button class="btn btn-primary">Save</button>
@@ -418,14 +575,92 @@
     <form class="form" onsubmit={saveLine}>
       <label class="stack">For <input bind:value={editLine.item} maxlength="200" autocomplete="off" required /></label>
       <label class="stack">
-        Amount (K) <input bind:value={editLine.text} inputmode="decimal" autocomplete="off" placeholder="0.00" />
+        Estimate (K) <input bind:value={editLine.text} inputmode="decimal" autocomplete="off" placeholder="0.00" />
       </label>
+      <PeoplePicker label="Who buys it" bind:ids={editLine.whoIds} bind:others={editLine.whoOthers} />
+      {#if !elder && editLine.status !== 'proposed'}
+        <p class="muted">Changing the estimate sends it back to the Elders for approval.</p>
+      {/if}
       <div class="actions">
         <button type="button" class="btn" onclick={() => (editLine = null)}>Cancel</button>
         <button class="btn btn-primary">Save</button>
       </div>
     </form>
   </Modal>
+{/if}
+
+{#if spending}
+  <Modal title="Bought: {spending.item}" onclose={() => (spending = null)}>
+    <form class="form" onsubmit={saveSpent}>
+      <label class="stack">
+        What it cost (K) <input bind:value={spending.text} inputmode="decimal" autocomplete="off" />
+      </label>
+      <div class="actions">
+        <button type="button" class="btn" onclick={() => (spending = null)}>Cancel</button>
+        <button class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </Modal>
+{/if}
+
+{#if reminding}
+  <Modal title="Send reminders" onclose={() => (reminding = false)}>
+    {#if !reminders.length}
+      <p class="muted">Nobody on the roll has an unfinished task, a part in the programme or something to buy yet.</p>
+    {:else}
+      <p class="muted">
+        Each person gets their own list: unfinished tasks, their parts in the programme and approved items to buy.
+      </p>
+      <button class="btn btn-primary" onclick={remindInApp}>🔔 Remind all {reminders.length} in the app</button>
+      {#if remindMsg}<p role="status">{remindMsg}</p>{/if}
+      <ul class="remind">
+        {#each reminders as r (r.personId)}
+          {@const p = people.get(r.personId)}
+          {@const link = whatsApp(p?.phone ?? null, reminderText(r, plan, (p?.name ?? '').split(' ')[0] || 'friend'))}
+          <li data-testid="reminder">
+            <span>
+              <b>{p?.name ?? '…'}</b>
+              <span class="muted">
+                {[
+                  r.tasks.length && `${r.tasks.length} task${r.tasks.length > 1 ? 's' : ''}`,
+                  r.parts.length && `${r.parts.length} in the programme`,
+                  r.buying.length && `${r.buying.length} to buy`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </span>
+            {#if link}<a class="btn small" href={link} target="_blank" rel="noopener">WhatsApp ↗</a>{:else}<span
+                class="muted"
+              >
+                No phone
+              </span>{/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </Modal>
+{/if}
+
+{#if sheet}
+  <ProgrammeSheet
+    title={plan.title}
+    date={plan.date}
+    startTime={plan.startTime}
+    endTime={plan.endTime}
+    location={plan.location}
+    theme={theme || null}
+    items={sheetItems}
+    onclose={() => (sheet = false)}
+  />
+  {#if elder}
+    <div class="publish">
+      <label>
+        Theme line (optional) <input bind:value={theme} maxlength="300" placeholder="e.g. Crossing over with God" />
+      </label>
+      <button class="btn btn-primary" onclick={publish}>📢 Publish to everyone</button>
+    </div>
+  {/if}
 {/if}
 
 {#if editPlan}
@@ -501,18 +736,51 @@
     font-size: var(--text-lg);
   }
   .prog,
-  .tasks {
+  .tasks,
+  .lines,
+  .remind {
     list-style: none;
     margin: 0 0 0.5rem;
     padding: 0;
   }
   .prog li,
-  .tasks li {
+  .tasks li,
+  .remind li {
     display: flex;
     gap: 0.6rem;
     align-items: center;
     padding: 0.4rem 0;
     border-top: 1px solid var(--c-border);
+  }
+  .remind li {
+    justify-content: space-between;
+  }
+  .lines li {
+    display: grid;
+    gap: 0.2rem;
+    padding: 0.5rem 0;
+    border-top: 1px solid var(--c-border);
+  }
+  .row1 {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .badge {
+    font-size: var(--text-sm);
+    padding: 0.05rem 0.55rem;
+    border-radius: 999px;
+    background: var(--c-accent);
+  }
+  .st-approved .badge,
+  .st-bought .badge {
+    background: var(--c-ok-bg);
+    color: var(--c-ok);
+  }
+  .st-rejected .badge {
+    color: var(--c-bad);
   }
   .time {
     min-width: 3.2rem;
@@ -527,6 +795,11 @@
     display: flex;
     gap: 0.2rem;
     margin-left: auto;
+    align-items: center;
+  }
+  .tools.wrap {
+    flex-wrap: wrap;
+    margin-left: 0;
   }
   .tools button:not(.btn) {
     border: 0;
@@ -537,6 +810,9 @@
   }
   .x {
     color: var(--c-bad);
+  }
+  .ok {
+    color: var(--c-ok);
   }
   .tasks label {
     display: flex;
@@ -559,6 +835,12 @@
     min-height: 40px;
     padding: 0 0.9rem;
   }
+  a.small {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+    color: inherit;
+  }
   .muted {
     color: var(--c-muted);
     font-size: var(--text-sm);
@@ -570,23 +852,49 @@
     border: 1px solid var(--c-border);
     border-radius: var(--radius);
   }
+  .publish {
+    position: fixed;
+    z-index: 101;
+    left: 50%;
+    bottom: 1rem;
+    transform: translateX(-50%);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: end;
+    padding: 0.6rem 0.8rem;
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.15);
+    width: min(44rem, calc(100% - 1.5rem));
+  }
+  .publish label {
+    display: grid;
+    gap: 0.2rem;
+    flex: 1 1 14rem;
+    font-size: var(--text-sm);
+  }
+  .publish input {
+    min-height: var(--tap);
+    padding: 0 0.6rem;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+  }
   .toast {
     position: fixed;
     left: 50%;
     transform: translateX(-50%);
     bottom: calc(72px + env(safe-area-inset-bottom));
-    z-index: 40;
+    z-index: 120;
     padding: 0.6rem 1rem;
     border-radius: var(--radius);
     background: var(--c-text);
     color: var(--c-bg);
   }
   @media print {
-    .no-print {
-      display: none !important;
-    }
-    .card {
-      border: 0;
+    .publish {
+      display: none;
     }
   }
 </style>

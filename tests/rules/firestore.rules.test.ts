@@ -1174,12 +1174,43 @@ describe('planner', () => {
         ...meta(),
       }),
     );
-    await assertSucceeds(
-      setDoc(doc(usher(), 'plans/p1/budget/b1'), { item: 'Fuel', amount: 600, requestId: null, ...meta() }),
-    );
+    const line = (extra: Record<string, unknown> = {}) => ({
+      item: 'Fuel',
+      amount: 600,
+      status: 'proposed',
+      decidedBy: null,
+      spent: null,
+      requestId: null,
+      whoIds: ['p-usher'],
+      whoOthers: [],
+      ...meta(),
+      ...extra,
+    });
+    await assertSucceeds(setDoc(doc(usher(), 'plans/p1/budget/b1'), line()));
+    await assertFails(setDoc(doc(usher(), 'plans/p1/budget/b2'), line({ amount: -5 })));
+    // Only Elders approve; the buyer then records what it cost.
+    await assertFails(setDoc(doc(usher(), 'plans/p1/budget/b1'), line({ status: 'approved' })));
+    await assertSucceeds(setDoc(doc(elder(), 'plans/p1/budget/b1'), line({ status: 'approved', decidedBy: 'Eli' })));
+    await assertFails(setDoc(doc(usher(), 'plans/p1/budget/b1'), line({ status: 'approved', amount: 900 })));
+    await assertSucceeds(setDoc(doc(usher(), 'plans/p1/budget/b1'), line({ status: 'bought', spent: 580 })));
+    await assertFails(deleteDoc(doc(usher(), 'plans/p1/budget/b1')));
+    // A programme published for everyone.
+    const prog = {
+      title: 'Crossover',
+      date: '2026-12-31',
+      startTime: '20:00',
+      endTime: null,
+      location: null,
+      theme: null,
+      items: [{ time: '20:00', item: 'Prayer', who: 'Eli' }],
+    };
     await assertFails(
-      setDoc(doc(usher(), 'plans/p1/budget/b2'), { item: 'Fuel', amount: -5, requestId: null, ...meta() }),
+      setDoc(doc(usher(), 'programmes/p1'), { ...prog, updatedBy: 'u-usher', updatedAt: serverTimestamp(), ...meta() }),
     );
+    await assertSucceeds(
+      setDoc(doc(elder(), 'programmes/p1'), { ...prog, updatedBy: 'u-elder', updatedAt: serverTimestamp(), ...meta() }),
+    );
+    await assertSucceeds(getDoc(doc(member(), 'programmes/p1')));
     await assertFails(getDoc(doc(member(), 'plans/p1/tasks/t1')));
     await assertFails(deleteDoc(doc(usher(), 'plans/p1')));
     await assertSucceeds(deleteDoc(doc(elder(), 'plans/p1')));

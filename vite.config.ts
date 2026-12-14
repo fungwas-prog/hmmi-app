@@ -30,7 +30,11 @@ export default defineConfig({
       },
       workbox: {
         // The 512 px icons are only for installing; keep them out of the offline download.
-        globPatterns: ['**/*.{js,css,html,svg,woff2}', 'icons/{favicon-32,icon-192,apple-touch-icon}.png'],
+        globPatterns: [
+          '**/*.{js,css,html,svg,woff2}',
+          'icons/{favicon-32,icon-192,apple-touch-icon}.png',
+          'logo-256.png',
+        ],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
         // Push notifications (public/push-sw.js).

@@ -8,6 +8,7 @@
   import { notifyOthers } from '../../lib/push';
   import TodayWord from './TodayWord.svelte';
   import TodayCard from './TodayCard.svelte';
+  import ProgrammeSheet from '../../lib/ProgrammeSheet.svelte';
   import HomeEditor, { type Kind, type Values } from './HomeEditor.svelte';
   import { current, fastingLine, latestNotes, sabbathLine, upcoming } from '../../../shared/home';
   import { isCare, isLeader, isUsher, type Role, type Tab } from '../../../shared/roles';
@@ -59,6 +60,8 @@
     endTime: string | null;
     location: string | null;
     description: string | null;
+    /** A programme published from the Planner. */
+    programmeId: string | null;
   }
   interface Announcement {
     id: string;
@@ -130,8 +133,35 @@
   function edit(kind: Kind, id: string | null = null, item: object = {}) {
     editing = { kind, id, initial: { ...(item as Values) } };
   }
+  // A published programme, opened from the calendar.
+  let programme = $state<{
+    title: string;
+    date: string;
+    startTime: string | null;
+    endTime: string | null;
+    location: string | null;
+    theme: string | null;
+    items: { time: string | null; item: string; who: string | null }[];
+  } | null>(null);
+  async function openProgramme(id: string) {
+    const d = await getDoc(doc(await getDb(), 'programmes', id)).catch(() => null);
+    if (!d?.exists()) return;
+    programme = {
+      title: String(d.get('title') ?? ''),
+      date: String(d.get('date') ?? ''),
+      startTime: s(d.get('startTime')),
+      endTime: s(d.get('endTime')),
+      location: s(d.get('location')),
+      theme: s(d.get('theme')),
+      items: (d.get('items') as { time: string | null; item: string; who: string | null }[] | undefined) ?? [],
+    };
+  }
+
   async function save(path: string, data: Values) {
     const sync = await syncFor(uid);
+    // An event published from the Planner keeps its programme.
+    const linked = path.startsWith('events/') ? events.find((e) => `events/${e.id}` === path)?.programmeId : null;
+    if (linked) data = { ...data, programmeId: linked };
     await sync.submit({ path, data, byFields: ['updatedBy'], stamp: ['updatedAt'], label: `Home: ${path}` });
     if (path.startsWith('announcements/') && data.status === 'published')
       notifyOthers('announcement', path.split('/')[1]!);
@@ -224,6 +254,7 @@
             endTime: s(d.get('endTime')),
             location: s(d.get('location')),
             description: s(d.get('description')),
+            programmeId: s(d.get('programmeId')),
           }))),
         () => {},
       ),
@@ -405,6 +436,9 @@
                   : ''}{e.endTime ? ` ${e.endTime}` : ''}{e.location ? ` · ${e.location}` : ''}
               </p>
               {#if e.description}<p>{e.description}</p>{/if}
+              {#if e.programmeId}
+                <button class="btn small" onclick={() => openProgramme(e.programmeId!)}>📜 Programme</button>
+              {/if}
             </div>
           </article>
         {/each}
@@ -484,6 +518,10 @@
   />
 {/if}
 {#if toast}<div class="toast" role="status">{toast}</div>{/if}
+
+{#if programme}
+  <ProgrammeSheet {...programme} onclose={() => (programme = null)} />
+{/if}
 
 <style>
   .home {

@@ -34,3 +34,64 @@ describe('the Planner', () => {
     expect(screensFor(['member', 'usher'])).toContain('planner');
   });
 });
+
+describe('planner reminders', () => {
+  it('gathers what each person has to do', async () => {
+    const { remindersFor, reminderText, whoLine } = await import('../../shared/planner');
+    const tasks = [
+      { id: 't1', title: 'Generator and fuel', due: '2026-12-26', done: false, whoIds: ['joe'], whoOthers: [] },
+      { id: 't2', title: 'Decorations', due: null, done: true, whoIds: ['joe'], whoOthers: [] },
+    ];
+    const programme = [
+      { id: 'p1', order: 20, time: '22:15', item: 'Word (sermon)', notes: null, whoIds: ['eli'], whoOthers: [] },
+      {
+        id: 'p2',
+        order: 10,
+        time: '20:00',
+        item: 'Opening prayer',
+        notes: null,
+        whoIds: ['joe'],
+        whoOthers: ['Guest'],
+      },
+    ];
+    const budget = [
+      {
+        id: 'b1',
+        item: 'Fuel',
+        amount: 600,
+        status: 'approved' as const,
+        decidedBy: 'Eli',
+        spent: null,
+        requestId: null,
+        whoIds: ['joe'],
+        whoOthers: [],
+      },
+      {
+        id: 'b2',
+        item: 'Cake',
+        amount: 300,
+        status: 'proposed' as const,
+        decidedBy: null,
+        spent: null,
+        requestId: null,
+        whoIds: ['joe'],
+        whoOthers: [],
+      },
+    ];
+    const r = remindersFor(tasks, programme, budget);
+    const joe = r.find((x) => x.personId === 'joe')!;
+    expect(joe.tasks.map((t) => t.id)).toEqual(['t1']);
+    expect(joe.parts.map((p) => p.id)).toEqual(['p2']);
+    expect(joe.buying.map((b) => b.id)).toEqual(['b1']);
+    expect(reminderText(joe, { title: 'Crossover Night Service', date: '2026-12-31' }, 'Joe')).toBe(
+      [
+        'Dear Joe, a reminder for the Crossover Night Service on Thursday 31 December:',
+        '• Generator and fuel (by 26/12)',
+        '• 20:00 Opening prayer',
+        '• Buy: Fuel',
+        'Thank you and God bless. – HMMI',
+      ].join('\n'),
+    );
+    expect(whoLine(programme[1]!, (id) => ({ joe: 'Joe Mwale' })[id])).toBe('Joe Mwale, Guest');
+  });
+});

@@ -603,6 +603,24 @@ service cloud.firestore {
     // The Planner: church events planned by their team. Leaders see and work on plans;
     // Elders start and remove them. The programme, tasks and budget are separate
     // records, so several people can work on one plan at once.
+    function validWho() {
+      return (!('whoIds' in data()) || (data().whoIds is list && data().whoIds.size() <= 20))
+        && (!('whoOthers' in data()) || (data().whoOthers is list && data().whoOthers.size() <= 20))
+        && optStr('who', 300);
+    }
+
+    // A programme Elders publish for everyone (Home → the event → Programme).
+    match /programmes/{planId} {
+      allow read: if isMember();
+      allow create, update: if isElder()
+        && data().keys().hasOnly(['title', 'date', 'startTime', 'endTime', 'location', 'theme', 'items',
+                                  'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && str(data().title, 120) && isDate(data().date) && optStr('startTime', 5) && optStr('endTime', 5)
+        && optStr('location', 200) && optStr('theme', 300) && data().items is list && data().items.size() <= 60
+        && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
+      allow delete: if isElder();
+    }
+
     match /plans/{planId} {
       allow read: if isLeader();
       allow create, update: if isLeader()
@@ -618,28 +636,44 @@ service cloud.firestore {
       match /programme/{itemId} {
         allow read: if isLeader();
         allow create, update: if isLeader()
-          && data().keys().hasOnly(['order', 'time', 'item', 'who', 'notes', 'opId', 'device', 'tapAt'])
-          && data().order is int && optStr('time', 5) && str(data().item, 200) && optStr('who', 200) && optStr('notes', 500)
-          && opMeta();
+          && data().keys().hasOnly(['order', 'time', 'item', 'who', 'whoIds', 'whoOthers', 'notes', 'opId', 'device', 'tapAt'])
+          && data().order is int && optStr('time', 5) && str(data().item, 200) && optStr('notes', 500)
+          && validWho() && opMeta();
         allow delete: if isLeader();
       }
       match /tasks/{taskId} {
         allow read: if isLeader();
         allow create, update: if isLeader()
-          && data().keys().hasOnly(['title', 'who', 'due', 'done', 'doneBy', 'doneAt', 'opId', 'device', 'tapAt'])
-          && str(data().title, 200) && optStr('who', 200)
+          && data().keys().hasOnly(['title', 'who', 'whoIds', 'whoOthers', 'due', 'done', 'doneBy', 'doneAt',
+                                    'opId', 'device', 'tapAt'])
+          && str(data().title, 200) && validWho()
           && (data().get('due', null) == null || isDate(data().due)) && data().done is bool
           && opMeta();
         allow delete: if isLeader();
       }
+      // A budget line: an estimate and who buys it. Elders approve or turn it down; the
+      // buyer then records what it cost. Changing an approved estimate sends it back for approval.
       match /budget/{lineId} {
+        function line() {
+          return data().keys().hasOnly(['item', 'amount', 'who', 'whoIds', 'whoOthers', 'status', 'decidedBy', 'spent',
+                                        'requestId', 'opId', 'device', 'tapAt'])
+            && str(data().item, 200) && (data().amount is int || data().amount is float)
+            && data().amount >= 0 && data().amount < 100000000 && optStr('requestId', 40)
+            && data().get('status', 'proposed') in ['proposed', 'approved', 'rejected', 'bought']
+            && optStr('decidedBy', 120)
+            && (data().get('spent', null) == null || ((data().spent is int || data().spent is float) && data().spent >= 0))
+            && validWho() && opMeta();
+        }
+        function was() { return resource.data.get('status', 'proposed'); }
         allow read: if isLeader();
-        allow create, update: if isLeader()
-          && data().keys().hasOnly(['item', 'amount', 'requestId', 'opId', 'device', 'tapAt'])
-          && str(data().item, 200) && (data().amount is int || data().amount is float)
-          && data().amount >= 0 && data().amount < 100000000 && optStr('requestId', 40)
-          && opMeta();
-        allow delete: if isLeader();
+        allow create: if isLeader() && line() && (data().get('status', 'proposed') == 'proposed' || isElder());
+        allow update: if isLeader() && line() && (
+          isElder()
+          || (data().get('status', 'proposed') == was() && (was() != 'approved' || data().amount == resource.data.amount)
+              && was() != 'bought')
+          || (was() == 'approved' && data().status == 'bought' && data().amount == resource.data.amount)
+          || (was() in ['approved', 'rejected'] && data().status == 'proposed'));
+        allow delete: if isLeader() && (was() == 'proposed' || isElder());
       }
     }
 
