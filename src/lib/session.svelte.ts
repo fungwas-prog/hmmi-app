@@ -1,7 +1,7 @@
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { claimsFrom, sessionExpired, type AccessClaims } from '../../shared/roles';
 import { auth, getDb } from './firebase';
-import { signOutAndWipe } from './auth';
+import { finishSignInAs, signOutAndWipe } from './auth';
 
 export type SessionState =
   | { status: 'loading' }
@@ -63,6 +63,8 @@ async function syncRoles(user: User, want: { roles: string[]; personId: string |
 export function startSession() {
   // A sign-out always ends in a page reload; a marker left from an interrupted one must not stick.
   sessionStorage.removeItem('hmmi:wiping');
+  // Test copy: an Admin's "Sign in as" continues after the reload that cleared this phone.
+  void finishSignInAs();
   onAuthStateChanged(auth, async (user) => {
     watchAccount?.();
     watchAccount = null;

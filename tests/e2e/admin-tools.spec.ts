@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { grant, makeAdmin, seedPeople } from './helpers';
+import { grant, makeAdmin, readAll, seedPeople } from './helpers';
 
 test.beforeAll(async () => {
   await seedPeople({ 'p-admin': 'Pat Admin', 'p-una': 'Una Usher' });
@@ -23,7 +23,10 @@ async function openAdmin(page: Page) {
   const nav = page.getByRole('navigation', { name: 'Main' });
   if (await nav.getByRole('button', { name: 'Admin' }).count())
     await nav.getByRole('button', { name: 'Admin' }).click();
-  else await page.getByRole('navigation', { name: 'Shortcuts' }).getByRole('button', { name: 'Admin' }).click();
+  else {
+    await nav.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('button', { name: 'Admin' }).click();
+  }
 }
 
 test('an Admin views the app as an usher, reads the error log and signs out a lost phone', async ({
@@ -53,4 +56,21 @@ test('an Admin views the app as an usher, reads the error log and signs out a lo
   await row.getByRole('button', { name: 'Sure? Sign out' }).click();
   await expect(pat.getByRole('status').filter({ hasText: 'Una Usher is signed out on every phone' })).toBeVisible();
   await expect(una.getByText('This account was signed out on all phones.')).toBeVisible({ timeout: 15_000 });
+});
+
+test('on the test copy an Admin signs in as someone else to see the app as they do', async ({ browser }, info) => {
+  const base = info.project.use.baseURL;
+  await as(browser, base, 'una@example.com').then((p) => p.context().close());
+  const pat = await as(browser, base, 'pat@example.com');
+  await openAdmin(pat);
+  const row = pat.getByRole('row').filter({ hasText: 'Una Usher' });
+  await row.getByRole('button', { name: '🧪 Sign in as' }).click();
+  await expect(pat.getByRole('status').filter({ hasText: 'Signed in as Una Usher for testing' })).toBeVisible({
+    timeout: 20_000,
+  });
+  const nav = pat.getByRole('navigation', { name: 'Main' });
+  await expect(nav.getByRole('button', { name: 'Check-In' })).toBeVisible();
+  await expect(pat.getByRole('button', { name: 'Admin' })).toHaveCount(0);
+  const log = await readAll('impersonations');
+  expect(log.at(-1)!.data).toMatchObject({ email: 'una@example.com' });
 });

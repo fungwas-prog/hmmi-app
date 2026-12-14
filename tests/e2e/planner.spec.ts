@@ -128,6 +128,17 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
     .getByRole('dialog', { name: /Bought/ })
     .getByLabel('What it cost (K)')
     .fill('580');
+  const bought = sam.getByRole('dialog', { name: /Bought/ });
+  await bought.getByRole('combobox', { name: 'What it is' }).selectOption('Photo of what was bought');
+  await bought.getByLabel('Photo or PDF').setInputFiles({
+    name: 'fuel.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  });
+  await expect(bought.getByTestId('attachment')).toContainText('Photo of what was bought');
   await sam
     .getByRole('dialog', { name: /Bought/ })
     .getByRole('button', { name: 'Save' })

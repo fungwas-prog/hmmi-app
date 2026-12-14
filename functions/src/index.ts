@@ -121,3 +121,29 @@ export const signOutDevices = onCall(async (req) => {
   return { ok: true };
 });
 export { notify, remindPlan } from './push.js';
+
+/**
+ * For testing (the Test copy only): an Admin signs in as another account, to see the
+ * app as that person does: the Treasurer's approvals, a member's screens. Refused on
+ * the live project, where it would let someone act in another's name. Each use is
+ * recorded in impersonations.
+ */
+const TEST_PROJECTS = ['hmmi-activity-book-test', 'demo-hmmi'];
+export const signInAs = onCall(async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Please sign in.');
+  const project = process.env.GCLOUD_PROJECT ?? process.env.GCP_PROJECT ?? '';
+  if (!TEST_PROJECTS.includes(project))
+    throw new HttpsError('failed-precondition', 'Signing in as someone else is only on the test copy.');
+  const claims = claimsFrom(req.auth.token as Record<string, unknown>);
+  if (!claims || !isAdmin(claims.roles)) throw new HttpsError('permission-denied', 'For Admins.');
+  const target = typeof req.data?.uid === 'string' ? req.data.uid : '';
+  const user = await getAuth()
+    .getUser(target)
+    .catch(() => null);
+  if (!user) throw new HttpsError('not-found', 'No such account.');
+  const token = await getAuth().createCustomToken(target, { testAs: true });
+  await getFirestore()
+    .collection('impersonations')
+    .add({ by: req.auth.uid, as: target, email: user.email ?? null, at: FieldValue.serverTimestamp() });
+  return { token, email: user.email ?? null };
+});

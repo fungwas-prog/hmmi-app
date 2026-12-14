@@ -1221,6 +1221,26 @@ describe('planner', () => {
       setDoc(doc(sparky(), 'plans/p1/budget/b1'), line({ status: 'bought', spent: 580, decidedBy: 'Eli' })),
     );
     await assertFails(deleteDoc(doc(usher(), 'plans/p1/budget/b1')));
+    // The buyer adds the receipt; someone outside the team cannot.
+    const receipt = (uid: string, path: string) => ({
+      path,
+      name: 'receipt.jpg',
+      contentType: 'image/jpeg',
+      size: 50_000,
+      label: 'Receipt',
+      by: uid,
+      at: serverTimestamp(),
+      ...meta(),
+    });
+    await assertSucceeds(
+      setDoc(doc(sparky(), 'plans/p1/budget/b1/files/f1'), receipt('u-sparky', 'plans/p1/b1/f1-receipt.jpg')),
+    );
+    await assertFails(
+      setDoc(doc(mod(), 'plans/p1/budget/b1/files/f2'), receipt('u-mod', 'plans/p1/b1/f2-receipt.jpg')),
+    );
+    await assertFails(
+      setDoc(doc(sparky(), 'plans/p1/budget/b1/files/f3'), receipt('u-sparky', 'plans/p1/other/f3-receipt.jpg')),
+    );
 
     // Opened to the church: the programme for everyone, the budget still for the team.
     await assertFails(

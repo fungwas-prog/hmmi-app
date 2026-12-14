@@ -102,6 +102,10 @@
   let churchName = $state(user.displayName ?? user.email ?? '');
   // svelte-ignore state_referenced_locally
   void myName(access.personId, churchName).then((n) => (churchName = n));
+  // Test copy: signed in as someone else by an Admin (Admin → Sign in as).
+  let testingAs = $state(false);
+  // svelte-ignore state_referenced_locally
+  void user.getIdTokenResult().then((t) => (testingAs = t.claims.testAs === true));
   let push = $state(pushOn());
   let pushMsg = $state('');
   async function togglePush() {
@@ -161,6 +165,11 @@
   </header>
 
   <main id="main" tabindex="-1">
+    {#if testingAs}
+      <p class="viewing" role="status">
+        🧪 Signed in as {churchName} for testing. Sign out (More) and sign in again to go back to your own account.
+      </p>
+    {/if}
     {#if realAdmin && viewAs}
       <p class="viewing" role="status">
         👁 Viewing as {viewAs
@@ -180,9 +189,6 @@
           {roles}
           roleLabels={roles.map((r) => ROLE_LABELS[r]).join(', ')}
           fallbackName={user.displayName ?? user.email ?? ''}
-          shortcuts={screensFor(roles)
-            .filter((t) => t !== 'home' && !tabs.includes(t))
-            .map((t) => ({ tab: t, label: TAB_LABELS[t], icon: TAB_ICONS[t] }))}
           ongo={go}
           onbible={openBible}
         />

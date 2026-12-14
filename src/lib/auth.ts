@@ -8,7 +8,7 @@ import {
   signInWithPopup,
   signOut,
 } from 'firebase/auth';
-import { auth, getDb } from './firebase';
+import { auth, getFns, getDb } from './firebase';
 
 /** Local databases whose names start with this hold shared content (hymns, Bible) and survive sign-out. */
 export const CONTENT_DB_PREFIX = 'hmmi-content-';
@@ -73,9 +73,12 @@ export async function signOutAndWipe(notice?: string): Promise<void> {
   if (Capacitor.isNativePlatform()) await FirebaseAuthentication.signOut().catch(() => {});
   await signOut(auth);
   const keepNotice = sessionStorage.getItem('hmmi:notice');
+  const signInAs = sessionStorage.getItem('hmmi:sign-in-as');
   localStorage.clear();
   sessionStorage.clear();
   if (keepNotice) sessionStorage.setItem('hmmi:notice', keepNotice);
+  // Test copy: the next account to sign in as, once this one's data is gone.
+  if (signInAs) sessionStorage.setItem('hmmi:sign-in-as', signInAs);
   if ('databases' in indexedDB) {
     const dbs = await indexedDB.databases();
     await Promise.all(
@@ -106,4 +109,24 @@ export function installEmulatorTestHooks() {
     const fake = JSON.stringify({ sub: `google-${email}`, email, email_verified: true });
     await signInWithCredential(auth, GoogleAuthProvider.credential(fake));
   };
+}
+
+/**
+ * Test copy only: sign in as another account (Admin → Sign in as). This phone's data is
+ * removed first, then the page reloads and signs in as them.
+ */
+export async function signInAsAccount(uid: string): Promise<void> {
+  const [{ httpsCallable }, fns] = await Promise.all([import('firebase/functions'), getFns()]);
+  const { data } = await httpsCallable<unknown, { token: string }>(fns, 'signInAs')({ uid });
+  sessionStorage.setItem('hmmi:sign-in-as', data.token);
+  await signOutAndWipe();
+}
+
+/** Finishes a "Sign in as" begun before the reload. */
+export async function finishSignInAs(): Promise<void> {
+  const token = sessionStorage.getItem('hmmi:sign-in-as');
+  if (!token) return;
+  sessionStorage.removeItem('hmmi:sign-in-as');
+  const { signInWithCustomToken } = await import('firebase/auth');
+  await signInWithCustomToken(auth, token).catch(() => {});
 }

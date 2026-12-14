@@ -166,12 +166,17 @@
         </ul>
       {/if}
       {#if open === r.id}
+        {#if r.status === 'paid' && r.requestedBy === data.uid}
+          <p class="bought">
+            🧾 Bought it? Add the receipt and a photo of what was bought, for the Treasury’s records.
+          </p>
+        {/if}
         <Attachments
           uid={data.uid}
           collectionPath="expenseRequests/{r.id}/files"
           storagePrefix="expenses/{r.id}"
           canAdd={r.requestedBy === data.uid || isTreasurer(data.roles)}
-          labels={['Invoice / quotation', 'Receipt', 'Proof of payment', 'Other']}
+          labels={['Invoice / quotation', 'Receipt', 'Photo of what was bought', 'Proof of payment', 'Other']}
           title="Invoices and receipts"
         />
         <div class="act">
@@ -256,6 +261,12 @@
 {#if toast}<div class="toast" role="status">{toast}</div>{/if}
 
 <style>
+  .bought {
+    margin: 0.4rem 0 0;
+    padding: 0.4rem 0.7rem;
+    border-radius: var(--radius);
+    background: var(--c-accent);
+  }
   .expenses {
     max-width: 50rem;
     margin: 0 auto;

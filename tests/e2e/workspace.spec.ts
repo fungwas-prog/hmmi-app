@@ -22,8 +22,9 @@ async function as(browser: Browser, baseURL: string | undefined, email: string):
 async function library(page: Page) {
   const nav = page.getByRole('navigation', { name: 'Main' });
   if (await nav.getByRole('button', { name: 'Library' }).count())
-    await nav.getByRole('button', { name: 'Library' }).click();
-  else await page.getByRole('navigation', { name: 'Shortcuts' }).getByRole('button', { name: 'Library' }).click();
+    return nav.getByRole('button', { name: 'Library' }).click();
+  await nav.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'Library' }).click();
 }
 
 test('an Elder writes a sermon with scripture; another Elder opens it; members never see it', async ({

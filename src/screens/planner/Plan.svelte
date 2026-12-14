@@ -8,6 +8,7 @@
   import PeoplePicker from '../../lib/PeoplePicker.svelte';
   import ProgrammeSheet from '../../lib/ProgrammeSheet.svelte';
   import TeamSheet from './TeamSheet.svelte';
+  import Attachments from '../../lib/Attachments.svelte';
   import { churchDate } from '../../../shared/attendance';
   import { kwacha, parseAmount } from '../../../shared/finance';
   import { requestNumber, STATUS_LABEL, type RequestStatus } from '../../../shared/expenses';
@@ -57,6 +58,7 @@
   };
   const mine = (w: { whoIds: string[] }) => w.whoIds.includes(personId);
   let teamOpen = $state(false);
+  let receiptsOf = $state('');
   let programme = $state<ProgrammeItem[]>([]);
   let tasks = $state<PlanTask[]>([]);
   let budget = $state<BudgetLine[]>([]);
@@ -554,7 +556,24 @@
                 ? ` · ${l.requestId}${reqStatus[l.requestId] ? ` (${STATUS_LABEL[reqStatus[l.requestId]!]})` : ''}`
                 : ''}
             </div>
+            {#if receiptsOf === l.id}
+              <Attachments
+                {uid}
+                collectionPath="plans/{plan.id}/budget/{l.id}/files"
+                storagePrefix="plans/{plan.id}/{l.id}"
+                canAdd={canBudget || mine(l)}
+                labels={['Receipt', 'Photo of what was bought', 'Quotation', 'Other']}
+                title="Receipts and photos"
+              />
+            {/if}
             <div class="tools wrap">
+              <button
+                class="btn small"
+                onclick={() => (receiptsOf = receiptsOf === l.id ? '' : l.id)}
+                aria-expanded={receiptsOf === l.id}
+              >
+                📎 Receipts
+              </button>
               {#if elder && (l.status === 'proposed' || l.status === 'rejected') && l.amount > 0}
                 <button class="btn small ok" onclick={() => decide(l, 'approved')}>✓ Approve</button>
               {/if}
@@ -666,6 +685,15 @@
       <label class="stack">
         What it cost (K) <input bind:value={spending.text} inputmode="decimal" autocomplete="off" />
       </label>
+      <p class="muted">Add the receipt and a photo of what was bought:</p>
+      <Attachments
+        {uid}
+        collectionPath="plans/{plan.id}/budget/{spending.id}/files"
+        storagePrefix="plans/{plan.id}/{spending.id}"
+        canAdd
+        labels={['Receipt', 'Photo of what was bought', 'Other']}
+        title="Receipts and photos"
+      />
       <div class="actions">
         <button type="button" class="btn" onclick={() => (spending = null)}>Cancel</button>
         <button class="btn btn-primary">Save</button>

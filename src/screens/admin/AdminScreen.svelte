@@ -83,6 +83,22 @@
   const fundsChanged = $derived(JSON.stringify(funds) !== savedFunds);
 
   /** Signs an account out on every phone (a lost or stolen phone). */
+  // Test copy only: become another account to see the app as they do.
+  const testCopy =
+    import.meta.env.VITE_FIREBASE_PROJECT_ID === 'hmmi-activity-book-test' ||
+    import.meta.env.VITE_USE_EMULATORS === 'true';
+  let becoming = $state('');
+  async function becomeThem(a: Account) {
+    becoming = a.key;
+    try {
+      const { signInAsAccount } = await import('../../lib/auth');
+      await signInAsAccount(a.key);
+    } catch (e) {
+      becoming = '';
+      say(`Could not sign in as ${a.name}: ${(e as Error).message}`);
+    }
+  }
+
   async function signOutEverywhere(a: Account) {
     if (signingOut !== a.key) {
       signingOut = a.key;
@@ -274,6 +290,11 @@
               <td>{a.signedIn ? 'Signed in' : 'Waiting for first sign-in'}</td>
               {#if admin}
                 <td>
+                  {#if a.signedIn && a.key !== uid && testCopy}
+                    <button class="btn small btn-primary" onclick={() => becomeThem(a)} disabled={!!becoming}>
+                      {becoming === a.key ? 'Signing in…' : '🧪 Sign in as'}
+                    </button>
+                  {/if}
                   {#if a.signedIn && a.key !== uid}
                     <button class="btn small" onclick={() => signOutEverywhere(a)}>
                       {signingOut === a.key ? 'Sure? Sign out' : 'Sign out phones'}

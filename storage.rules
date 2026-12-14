@@ -40,6 +40,13 @@ service firebase.storage {
       allow delete: if isMember() && roles().hasAny(['deacon', 'admin']);
     }
 
+    // Receipts and photos of purchases for a plan (listed in Firestore under the budget line).
+    match /plans/{planId}/{lineId}/{fileName} {
+      allow read: if isMember();
+      allow create: if isMember()
+        && (picture() || (request.resource.contentType == 'application/pdf' && request.resource.size < 15 * 1024 * 1024));
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }

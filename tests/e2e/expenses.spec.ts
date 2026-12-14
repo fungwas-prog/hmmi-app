@@ -102,6 +102,23 @@ test('a deacon asks; the Treasurer recommends; an Elder approves; the Treasurer 
   await expect(tina.getByTestId('net')).toHaveText('K -450.00');
   await expect(tina.getByText('Expenses paid this week (1)')).toBeVisible();
 
+  // Dan, who asked, adds a photo of what he bought.
+  await openExpenses(dan);
+  await dan.getByRole('tab', { name: 'Paid (1)' }).click();
+  const paid = dan.getByTestId('request').filter({ hasText: 'Paint for the hall' });
+  await paid.getByRole('button', { name: /Paint for the hall/ }).click();
+  await expect(paid).toContainText('Bought it? Add the receipt and a photo');
+  await paid.getByRole('combobox', { name: 'What it is' }).selectOption('Photo of what was bought');
+  await paid.getByLabel('Photo or PDF').setInputFiles({
+    name: 'paint.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  });
+  await expect(paid.getByTestId('attachment').filter({ hasText: 'Photo of what was bought' })).toBeVisible();
+
   // Dan's Home has the news.
   await dan.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Home' }).click();
   await expect(dan.getByTestId('waiting')).toContainText('Your request — Paint for the hall: paid');

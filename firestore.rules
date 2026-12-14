@@ -722,6 +722,15 @@ service cloud.firestore {
           || (onTeam(plan()) && myPerson() in resource.data.get('whoIds', []) && was() == 'approved'
               && data().status == 'bought' && changed().hasOnly(['status', 'spent', 'opId', 'device', 'tapAt'])));
         allow delete: if (can(plan(), 'budget') && was() == 'proposed') || isElder();
+
+        // Receipts and photos of what was bought, from the buyer or whoever keeps the budget.
+        match /files/{fileId} {
+          function lineDoc() { return get(/databases/$(database)/documents/plans/$(planId)/budget/$(lineId)).data; }
+          allow read: if sees(plan(), 'budget');
+          allow create: if (can(plan(), 'budget') || (onTeam(plan()) && myPerson() in lineDoc().get('whoIds', [])))
+            && validFile('plans/' + planId + '/' + lineId + '/', '^(image/.+|application/pdf)$');
+          allow update, delete: if false;
+        }
       }
     }
 

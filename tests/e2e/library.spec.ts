@@ -59,7 +59,8 @@ test('Elders upload recordings and documents; members play and open them', async
   await page.evaluate(() =>
     (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('pat@example.com'),
   );
-  await page.getByRole('navigation', { name: 'Shortcuts' }).getByRole('button', { name: 'Library' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'Library' }).click();
   await page.getByRole('tab', { name: /Recordings/ }).click();
   await expect(page.getByText('No recordings yet.')).toBeVisible();
 
@@ -117,7 +118,8 @@ test('Elders plan devotions and add video links; members read today’s word on 
   await page.evaluate(() =>
     (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('pat@example.com'),
   );
-  await page.getByRole('navigation', { name: 'Shortcuts' }).getByRole('button', { name: 'Library' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'Library' }).click();
   await page.getByRole('tab', { name: /Devotions/ }).click();
 
   await page.getByRole('button', { name: /Set the theme/ }).click();
