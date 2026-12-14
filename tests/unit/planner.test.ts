@@ -15,13 +15,28 @@ describe('the Planner', () => {
     expect(countdown('2026-12-31', '2026-12-14')).toBe('in 17 days');
     expect(countdown('2026-12-15', '2026-12-14')).toBe('tomorrow');
     expect(countdown('2026-12-10', '2026-12-14')).toBe('4 days ago');
+    const line = {
+      status: 'proposed' as const,
+      decidedBy: null,
+      spent: null,
+      requestId: null,
+      whoIds: [],
+      whoOthers: [],
+    };
     expect(
       budgetTotal([
-        { id: 'a', item: 'x', amount: 100.1, requestId: null },
-        { id: 'b', item: 'y', amount: 50.2, requestId: null },
+        { ...line, id: 'a', item: 'x', amount: 100.1 },
+        { ...line, id: 'b', item: 'y', amount: 50.2 },
       ]),
     ).toBe(150.3);
-    const t = (id: string, due: string | null, done = false): PlanTask => ({ id, title: id, who: null, due, done });
+    const t = (id: string, due: string | null, done = false): PlanTask => ({
+      id,
+      title: id,
+      whoIds: [],
+      whoOthers: [],
+      due,
+      done,
+    });
     expect(
       overdue([t('a', '2026-12-10'), t('b', '2026-12-20'), t('c', '2026-12-01', true), t('d', null)], '2026-12-14').map(
         (x) => x.id,
