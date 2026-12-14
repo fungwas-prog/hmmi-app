@@ -9,7 +9,7 @@ import { isCare, isElder, type Role } from '../../../shared/roles';
 
 const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
 
-function toRequest(id: string, d: Record<string, unknown>): CareRequest {
+export function toRequest(id: string, d: Record<string, unknown>): CareRequest {
   const k = d.kind === 'help' || d.kind === 'visit' ? d.kind : 'prayer';
   const st = d.status === 'inprogress' || d.status === 'done' ? d.status : 'open';
   const at = d.createdAt as { toMillis?: () => number } | undefined;

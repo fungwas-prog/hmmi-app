@@ -66,7 +66,12 @@ test('a deacon asks; the Treasurer recommends; an Elder approves; the Treasurer 
 
   // The Treasurer recommends it.
   const tina = await as(browser, base, 'tina@example.com');
-  await openExpenses(tina);
+  // Home tells the Treasurer it is waiting for her, and takes her there.
+  await tina
+    .getByTestId('waiting')
+    .getByRole('button', { name: /1 expense request to recommend/ })
+    .click();
+  await expect(tina.getByRole('button', { name: '+ New request' })).toBeVisible();
   const t = tina.getByTestId('request').filter({ hasText: 'Paint for the hall' });
   await t.getByRole('button', { name: /Paint for the hall/ }).click();
   await expect(t.getByRole('img', { name: 'Invoice / quotation' })).toBeVisible();
@@ -76,6 +81,7 @@ test('a deacon asks; the Treasurer recommends; an Elder approves; the Treasurer 
 
   // An Elder (here the Admin) approves.
   const pat = await as(browser, base, 'pat@example.com');
+  await expect(pat.getByTestId('waiting')).toContainText('1 expense request to approve');
   await openExpenses(pat);
   const p = pat.getByTestId('request').filter({ hasText: 'Paint for the hall' });
   await p.getByRole('button', { name: /Paint for the hall/ }).click();
@@ -95,6 +101,12 @@ test('a deacon asks; the Treasurer recommends; an Elder approves; the Treasurer 
   await expect(tina.getByTestId('spent')).toHaveText('K 450.00');
   await expect(tina.getByTestId('net')).toHaveText('K -450.00');
   await expect(tina.getByText('Expenses paid this week (1)')).toBeVisible();
+
+  // Dan's Home has the news.
+  await dan.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Home' }).click();
+  await expect(dan.getByTestId('waiting')).toContainText('Your request — Paint for the hall: paid');
+  await dan.getByRole('button', { name: 'Mark news as read' }).click();
+  await expect(dan.getByTestId('waiting')).toHaveCount(0);
 
   const [stored] = await readAll('expenseRequests');
   expect(stored!.data).toMatchObject({

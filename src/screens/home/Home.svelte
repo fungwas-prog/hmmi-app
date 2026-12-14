@@ -4,6 +4,7 @@
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import { addDays, churchDate, DEFAULT_MEETINGS, type Meeting } from '../../../shared/attendance';
+  import WaitingCard from './WaitingCard.svelte';
   import HomeEditor, { type Kind, type Values } from './HomeEditor.svelte';
   import { current, fastingLine, latestNotes, sabbathLine, upcoming } from '../../../shared/home';
   import { isCare, isLeader, isUsher, type Role, type Tab } from '../../../shared/roles';
@@ -305,6 +306,8 @@
       {/each}
     </nav>
   {/if}
+
+  {#if isLeader(roles)}<WaitingCard {uid} {roles} {ongo} />{/if}
 
   {#if elder}
     <div class="elder" role="group" aria-label="For Elders">

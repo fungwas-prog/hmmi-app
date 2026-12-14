@@ -1,0 +1,174 @@
+<script lang="ts">
+  /** Home's "Waiting for you": expense steps and care requests for this person's role, and news on their own requests. */
+  import { onDestroy, untrack } from 'svelte';
+  import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
+  import { getDb } from '../../lib/firebase';
+  import { churchDate } from '../../../shared/attendance';
+  import { toRequest as toExpense } from '../../lib/data/expenses.svelte';
+  import { toRequest as toCare } from '../../lib/data/care.svelte';
+  import { careLines, expenseLines, newsLines } from '../../../shared/waiting';
+  import { kindsHandled, type CareRequest } from '../../../shared/care';
+  import type { ExpenseRequest, RequestStatus } from '../../../shared/expenses';
+  import { isCare, isElder, isLeader, isTreasurer, type Role, type Tab } from '../../../shared/roles';
+
+  let { uid, roles, ongo }: { uid: string; roles: Role[]; ongo: (t: Tab) => void } = $props();
+
+  const KEY = untrack(() => `hmmi:seen-requests:${uid}`);
+  let all = $state<ExpenseRequest[]>([]);
+  let mine = $state<ExpenseRequest[]>([]);
+  let care = $state<CareRequest[]>([]);
+  let seen = $state<Record<string, RequestStatus>>(
+    (() => {
+      try {
+        return JSON.parse(localStorage.getItem(KEY) ?? '{}');
+      } catch {
+        return {};
+      }
+    })(),
+  );
+  const stops: Unsubscribe[] = [];
+
+  const lines = $derived([...expenseLines(all, uid, roles), ...careLines(care, uid, roles)]);
+  const news = $derived(newsLines(mine, seen));
+
+  function save(next: Record<string, RequestStatus>) {
+    seen = next;
+    localStorage.setItem(KEY, JSON.stringify(next));
+  }
+  function dismiss() {
+    save({ ...seen, ...Object.fromEntries(mine.map((r) => [r.id, r.status])) });
+  }
+
+  async function start() {
+    const db = await getDb();
+    const expenses = collection(db, 'expenseRequests');
+    if (isTreasurer(roles) || isElder(roles))
+      stops.push(
+        onSnapshot(
+          expenses,
+          (snap) => (all = snap.docs.map((d) => toExpense(d.id, d.data()))),
+          () => {},
+        ),
+      );
+    if (isLeader(roles))
+      stops.push(
+        onSnapshot(
+          query(expenses, where('requestedBy', '==', uid)),
+          (snap) => {
+            mine = snap.docs.map((d) => toExpense(d.id, d.data()));
+            // A request this phone has not seen before: news if it moved on within the
+            // last 30 days (it started as submitted); older ones are the baseline.
+            const since = churchDate(Date.now() - 30 * 86_400_000);
+            const fresh = mine.filter((r) => !(r.id in seen));
+            if (fresh.length)
+              save({
+                ...seen,
+                ...Object.fromEntries(fresh.map((r) => [r.id, r.date >= since ? 'submitted' : r.status])),
+              });
+          },
+          () => {},
+        ),
+      );
+    // Care requests, as the rules let each team read them.
+    const col = collection(db, 'careRequests');
+    const q = isElder(roles)
+      ? col
+      : isCare(roles)
+        ? query(col, where('private', '==', false))
+        : kindsHandled(roles).length
+          ? query(col, where('private', '==', false), where('kind', '==', 'help'))
+          : null;
+    if (q)
+      stops.push(
+        onSnapshot(
+          q,
+          (snap) => (care = snap.docs.map((d) => toCare(d.id, d.data()))),
+          () => {},
+        ),
+      );
+  }
+  void start();
+  onDestroy(() => stops.forEach((s) => s()));
+</script>
+
+{#if lines.length || news.length}
+  <section class="waiting" aria-labelledby="wait-title" data-testid="waiting">
+    <h2 id="wait-title">Waiting for you</h2>
+    <ul>
+      {#each lines as l (l.key)}
+        <li>
+          <button class="line" onclick={() => ongo(l.tab)}>
+            <span aria-hidden="true">{l.icon}</span>
+            <span>{l.text}</span>
+            <span class="go" aria-hidden="true">›</span>
+          </button>
+        </li>
+      {/each}
+      {#each news as n (n.id)}
+        <li class="news" class:bad={n.status === 'rejected'}>
+          <button class="line" onclick={() => ongo('expenses')}>
+            <span aria-hidden="true">{n.status === 'rejected' ? '✗' : n.status === 'paid' ? '💵' : '✓'}</span>
+            <span>Your request — {n.text}</span>
+            <span class="go" aria-hidden="true">›</span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+    {#if news.length}<button class="link" onclick={dismiss}>Mark news as read</button>{/if}
+  </section>
+{/if}
+
+<style>
+  .waiting {
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    border-left: 4px solid var(--c-brand);
+    border-radius: var(--radius);
+    padding: 0.75rem 1rem;
+  }
+  h2 {
+    margin: 0 0 0.3rem;
+    font-size: var(--text-lg);
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .line {
+    width: 100%;
+    min-height: var(--tap);
+    display: flex;
+    gap: 0.6rem;
+    align-items: center;
+    border: 0;
+    border-top: 1px solid var(--c-border);
+    background: none;
+    color: inherit;
+    text-align: left;
+    padding: 0.3rem 0;
+    cursor: pointer;
+  }
+  li:first-child .line {
+    border-top: 0;
+  }
+  .go {
+    margin-left: auto;
+    color: var(--c-muted);
+    font-size: 1.3rem;
+  }
+  .news .line {
+    color: var(--c-ok);
+  }
+  .news.bad .line {
+    color: var(--c-bad);
+  }
+  .link {
+    border: 0;
+    background: none;
+    color: var(--c-brand);
+    text-decoration: underline;
+    padding: 0.3rem 0;
+    cursor: pointer;
+  }
+</style>
