@@ -53,16 +53,14 @@ test('a deacon asks; the Treasurer recommends; an Elder approves; the Treasurer 
   await expect(req).toContainText('You cannot review your own request.');
   // Dan adds a photo of the quotation; the Treasurer sees it.
   await req.getByRole('combobox', { name: 'What it is' }).selectOption('Invoice / quotation');
-  await req
-    .getByLabel('Photo or PDF')
-    .setInputFiles({
-      name: 'quote.png',
-      mimeType: 'image/png',
-      buffer: Buffer.from(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-        'base64',
-      ),
-    });
+  await req.getByLabel('Photo or PDF').setInputFiles({
+    name: 'quote.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  });
   await expect(req.getByTestId('attachment')).toContainText('Invoice / quotation');
   await expect.poll(async () => (await readAll('expenseRequests')).length).toBe(1);
 

@@ -124,7 +124,7 @@
       {/await}
     {:else if current === 'register'}
       {#await import('./register/RegisterScreen.svelte') then { default: RegisterScreen }}
-        <RegisterScreen />
+        <RegisterScreen uid={user.uid} roles={access.roles} />
       {/await}
     {:else if current === 'people'}
       {#await import('./people/PeopleScreen.svelte') then { default: PeopleScreen }}

@@ -6,6 +6,8 @@
 import { collection, doc, onSnapshot, query, where, type Firestore, type Unsubscribe } from 'firebase/firestore';
 import { DEFAULT_MEETINGS, weekStart, type AwayReason, type Meeting } from '../../../shared/attendance';
 import { onRoll } from '../../../shared/people';
+import { isElder, type Role } from '../../../shared/roles';
+import type { SyncEngine } from '../sync/engine';
 
 export interface RegisterPerson {
   id: string;
@@ -27,10 +29,19 @@ export class RegisterData {
   /** Week start (Sunday) -> marks, for the chosen meeting. */
   weeks = $state<Map<string, WeekMarks>>(new Map());
   ready = $state(false);
+  /** Family id -> name, for the family view. */
+  families = $state<Map<string, string>>(new Map());
+  /** People with an open visit request (that this account can see). */
+  asked = $state<Set<string>>(new Set());
   private stops: Unsubscribe[] = [];
   private rangeStop: Unsubscribe | null = null;
 
-  constructor(private readonly db: Firestore) {}
+  constructor(
+    private readonly db: Firestore,
+    private readonly sync: SyncEngine | null = null,
+    private readonly uid = '',
+    private readonly roles: readonly Role[] = [],
+  ) {}
 
   start() {
     this.stops.push(
@@ -47,6 +58,22 @@ export class RegisterData {
           .sort((a, b) => a.name.localeCompare(b.name));
         this.ready = true;
       }),
+      onSnapshot(
+        collection(this.db, 'families'),
+        (snap) => (this.families = new Map(snap.docs.map((d) => [d.id, String(d.get('name') ?? '')]))),
+        () => {},
+      ),
+      onSnapshot(
+        // Elders see every request; ushers and deacons the ones they sent.
+        isElder(this.roles)
+          ? query(collection(this.db, 'careRequests'), where('kind', '==', 'visit'))
+          : query(collection(this.db, 'careRequests'), where('kind', '==', 'visit'), where('by', '==', this.uid)),
+        (snap) =>
+          (this.asked = new Set(
+            snap.docs.filter((d) => d.get('status') !== 'done').map((d) => String(d.get('personId'))),
+          )),
+        () => {},
+      ),
       onSnapshot(
         doc(this.db, 'config', 'meetings'),
         (snap) => {
@@ -78,6 +105,25 @@ export class RegisterData {
         this.weeks = weeks;
       },
     );
+  }
+
+  /** Asks the visitation team to call or visit someone who has stopped coming. */
+  async askVisit(person: RegisterPerson, note: string) {
+    if (!this.sync) return;
+    this.asked = new Set([...this.asked, person.id]);
+    await this.sync.submit({
+      path: `careRequests/${crypto.randomUUID()}`,
+      data: {
+        personId: person.id,
+        name: person.name.slice(0, 120),
+        kind: 'visit',
+        body: note.slice(0, 2000),
+        private: false,
+      },
+      byFields: ['by'],
+      stamp: ['createdAt'],
+      label: `Visit for ${person.name}`,
+    });
   }
 
   stop() {

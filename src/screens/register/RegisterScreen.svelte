@@ -1,14 +1,17 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { getDb } from '../../lib/firebase';
+  import { syncFor } from '../../lib/sync/index.svelte';
+  import type { Role } from '../../../shared/roles';
   import { RegisterData } from '../../lib/data/register.svelte';
   import { churchDate } from '../../../shared/attendance';
   import Register from './Register.svelte';
 
+  let { uid, roles }: { uid: string; roles: Role[] } = $props();
   let data: RegisterData | null = null;
   const today = churchDate(Date.now());
   async function load() {
-    data = new RegisterData(await getDb());
+    data = new RegisterData(await getDb(), await syncFor(uid), uid, roles);
     data.start();
     return data;
   }

@@ -85,11 +85,23 @@ test('the Register shows weeks, totals, away reasons and who missed the last thr
   await expect(row('Joseph Mwale').getByRole('cell').nth(8)).toHaveText('✓');
   await expect(row('Joseph Mwale').getByRole('cell').nth(7)).toHaveText('✓');
   await expect(row('Ruth Mwale').getByRole('cell').nth(8)).toHaveText('🤒');
-  await expect(row('Joseph Mwale').getByRole('cell').last()).toHaveText('2/10');
+  await expect(row('Joseph Mwale').getByRole('cell').nth(10)).toHaveText('2/10');
+  // Joseph came in the later weeks only: coming more.
+  await expect(row('Joseph Mwale').getByRole('cell').last()).toHaveText('↗');
+  await expect(page.getByRole('img', { name: 'Members present each week' })).toBeVisible();
 
   // Missed the last 3 weeks: everyone except Joseph (here 1 and 2 weeks ago) and Daniel (3 weeks ago).
   await page.getByText(/Missed the last 3 weeks/).click();
   await expect(page.getByText('Missed the last 3 weeks (4)')).toBeVisible();
+  const grace = page.getByTestId('missed').filter({ hasText: 'Grace Banda' });
+  await grace.getByRole('button', { name: 'Ask visitation team' }).click();
+  await expect(grace).toContainText('✓ With the visitation team');
+  await expect(page.getByRole('status')).toContainText('Sent to the visitation team: Grace Banda');
+
+  // By family: the Mwales together, with how often the family came.
+  await page.getByRole('tab', { name: 'By family' }).click();
+  await expect(grid.getByRole('rowheader', { name: /Mwale family · 3 · came 10% of the time/ })).toBeVisible();
+  await page.getByRole('tab', { name: 'By name' }).click();
 
   // The grid scrolls inside its box; the page itself never becomes wider than the phone.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
