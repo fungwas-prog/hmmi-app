@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { searchNotes, type SermonNote } from '../../shared/library';
+import {
+  addMonth,
+  isVideoLink,
+  monthDays,
+  planFromLines,
+  searchNotes,
+  videoEmbed,
+  type SermonNote,
+} from '../../shared/library';
 
 const n = (o: Partial<SermonNote>): SermonNote => ({
   id: 'x',
@@ -40,5 +48,31 @@ describe('sermon notes in the Library', () => {
     expect(searchNotes(notes, 'malumo', '2026-12-12').map((x) => x.id)).toEqual(['b']);
     expect(searchNotes(notes, 'john', '2026-12-12').map((x) => x.id)).toEqual(['a']);
     expect(searchNotes(notes, 'god voice', '2026-12-12').map((x) => x.id)).toEqual(['a']);
+  });
+});
+
+describe('videos and devotions', () => {
+  it('plays YouTube links in the app and opens other links', () => {
+    expect(videoEmbed('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10')).toBe(
+      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
+    );
+    expect(videoEmbed('https://youtu.be/dQw4w9WgXcQ')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+    expect(videoEmbed('https://m.youtube.com/live/dQw4w9WgXcQ')).toContain('/embed/dQw4w9WgXcQ');
+    expect(videoEmbed('https://www.facebook.com/hmmi/videos/123')).toBeNull();
+    expect(isVideoLink('https://www.facebook.com/hmmi/videos/123')).toBe(true);
+    expect(isVideoLink('https://drive.google.com/file/d/abc/view')).toBe(true);
+    expect(isVideoLink('http://youtube.com/watch?v=x')).toBe(false);
+    expect(isVideoLink('https://evil.example.com/youtube.com')).toBe(false);
+  });
+
+  it('turns a month of readings, one line per day, into days', () => {
+    expect(monthDays('2027-02')).toHaveLength(28);
+    expect(monthDays('2028-02')).toHaveLength(29);
+    expect(planFromLines('2026-12', 'Psalm 1\n\nProverbs 1-2\n')).toEqual([
+      { date: '2026-12-01', scripture: 'Psalm 1' },
+      { date: '2026-12-03', scripture: 'Proverbs 1-2' },
+    ]);
+    expect(addMonth('2026-12', 1)).toBe('2027-01');
+    expect(addMonth('2027-01', -1)).toBe('2026-12');
   });
 });

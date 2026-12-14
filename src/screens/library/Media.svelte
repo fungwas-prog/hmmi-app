@@ -6,8 +6,9 @@
   import Modal from '../../lib/Modal.svelte';
   import { churchDate, DEFAULT_MEETINGS } from '../../../shared/attendance';
   import { isElder, isLeader, type Role } from '../../../shared/roles';
+  import { isVideoLink, videoEmbed } from '../../../shared/library';
 
-  let { kind, uid, roles }: { kind: 'recording' | 'document'; uid: string; roles: Role[] } = $props();
+  let { kind, uid, roles }: { kind: 'recording' | 'document' | 'video'; uid: string; roles: Role[] } = $props();
 
   interface Item {
     id: string;
@@ -17,12 +18,15 @@
     speaker: string | null;
     description: string | null;
     path: string;
+    url: string | null;
     size: number;
     contentType: string;
     leadersOnly: boolean;
   }
 
   const today = churchDate(Date.now());
+  const WORD = { recording: 'recording', document: 'document', video: 'video' } as const;
+  const ICON = { recording: '📻', document: '📄', video: '🎬' } as const;
   const elder = $derived(isElder(roles));
   let items = $state<Item[]>([]);
   let ready = $state(false);
@@ -71,6 +75,7 @@
           speaker: s(d.get('speaker')),
           description: s(d.get('description')),
           path: String(d.get('path') ?? ''),
+          url: s(d.get('url')),
           size: Number(d.get('size') ?? 0),
           contentType: String(d.get('contentType') ?? ''),
           leadersOnly: d.get('leadersOnly') === true,
@@ -114,8 +119,10 @@
       return say('Tap Remove again to delete it for everyone');
     }
     sure = '';
-    const { deleteObject, ref } = await import('firebase/storage');
-    await deleteObject(ref(await getFiles(), i.path)).catch(() => {});
+    if (i.path) {
+      const { deleteObject, ref } = await import('firebase/storage');
+      await deleteObject(ref(await getFiles(), i.path)).catch(() => {});
+    }
     await deleteDoc(doc(await getDb(), 'libraryItems', i.id));
     say('Removed');
   }
@@ -125,6 +132,8 @@
   let f = $state({ title: '', date: today, service: '', speaker: '', description: '', leadersOnly: false });
   let progress = $state<number | null>(null);
   let error = $state('');
+  let link = $state('');
+  let watching = $state('');
   const accept = $derived(kind === 'recording' ? 'audio/*' : '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,image/*');
   const limit = $derived(kind === 'recording' ? 300 : 30);
 
@@ -140,15 +149,41 @@
     };
     progress = null;
     error = '';
+    link = '';
     adding = true;
   }
   function pick(e: Event) {
     file = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
     if (file && !f.title) f.title = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
   }
+  async function addLink() {
+    if (!isVideoLink(link)) return void (error = 'Paste a YouTube, Facebook or Google Drive link');
+    if (!f.title.trim()) return void (error = 'Give it a title');
+    const sync = await syncFor(uid);
+    await sync.submit({
+      path: `libraryItems/${crypto.randomUUID().slice(0, 12)}`,
+      data: {
+        kind: 'video',
+        title: f.title.trim().slice(0, 200),
+        date: f.date,
+        service: f.service.trim() || null,
+        speaker: f.speaker.trim() || null,
+        description: f.description.trim() || null,
+        url: link.trim().slice(0, 500),
+        leadersOnly: f.leadersOnly,
+      },
+      byFields: ['uploadedBy'],
+      stamp: ['uploadedAt'],
+      label: `Library video: ${f.title.trim()}`,
+    });
+    adding = false;
+    say('Added');
+  }
+
   async function upload(e: SubmitEvent) {
     e.preventDefault();
     error = '';
+    if (kind === 'video') return addLink();
     if (!file) return void (error = 'Choose the file');
     if (!f.title.trim()) return void (error = 'Give it a title');
     if (file.size >= limit * 1024 * 1024) return void (error = `The file is over ${limit} MB`);
@@ -199,15 +234,10 @@
 
 <div class="media">
   <div class="bar">
-    <input
-      type="search"
-      bind:value={q}
-      placeholder={kind === 'recording' ? 'Search recordings…' : 'Search documents…'}
-      aria-label={kind === 'recording' ? 'Search recordings' : 'Search documents'}
-    />
+    <input type="search" bind:value={q} placeholder={`Search ${WORD[kind]}s…`} aria-label={`Search ${WORD[kind]}s`} />
     {#if elder}
       <button class="btn btn-primary" onclick={openAdd}>
-        + Upload {kind === 'recording' ? 'recording' : 'document'}
+        {kind === 'video' ? '+ Add video link' : `+ Upload ${WORD[kind]}`}
       </button>
     {/if}
   </div>
@@ -215,21 +245,35 @@
     <p class="muted" aria-busy="true">Opening…</p>
   {:else if !shown.length}
     <p class="muted">
-      {q ? `Nothing found for “${q}”.` : kind === 'recording' ? 'No recordings yet.' : 'No documents yet.'}
+      {q ? `Nothing found for “${q}”.` : `No ${WORD[kind]}s yet.`}
     </p>
   {/if}
   {#each shown as i (i.id)}
     <article class="item" data-testid="library-item">
       <div class="top">
-        <b>{kind === 'recording' ? '📻' : '📄'} {i.title}</b>
+        <b>{ICON[kind]} {i.title}</b>
         {#if i.leadersOnly}<span class="tag">Leaders only</span>{/if}
       </div>
       <p class="muted">
-        {[long(i.date), i.service, i.speaker, mb(i.size)].filter(Boolean).join(' · ')}
+        {[long(i.date), i.service, i.speaker, i.url ? '' : mb(i.size)].filter(Boolean).join(' · ')}
       </p>
       {#if i.description}<p>{i.description}</p>{/if}
       <div class="acts">
-        {#if kind === 'recording'}
+        {#if kind === 'video' && i.url}
+          {@const embed = videoEmbed(i.url)}
+          {#if embed && watching === i.id}
+            <iframe
+              class="player"
+              src={embed}
+              title={i.title}
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+              allowfullscreen
+            ></iframe>
+          {:else if embed}
+            <button class="btn small" onclick={() => (watching = i.id)}>▶ Watch</button>
+          {/if}
+          <a class="btn small" href={i.url} target="_blank" rel="noopener">Open link ↗</a>
+        {:else if kind === 'recording'}
           {#if urls[i.id]}
             <audio controls preload="none" src={urls[i.id]}></audio>
           {:else}
@@ -247,12 +291,19 @@
 </div>
 
 {#if adding}
-  <Modal title={kind === 'recording' ? 'Upload a recording' : 'Upload a document'} onclose={() => (adding = false)}>
+  <Modal title={kind === 'video' ? 'Add a video link' : `Upload a ${WORD[kind]}`} onclose={() => (adding = false)}>
     <form class="form" onsubmit={upload}>
-      <label class="stack">
-        File (up to {limit} MB)
-        <input type="file" {accept} onchange={pick} />
-      </label>
+      {#if kind === 'video'}
+        <label class="stack">
+          Link (YouTube, Facebook or Google Drive)
+          <input type="url" bind:value={link} placeholder="Paste the link here" autocomplete="off" />
+        </label>
+      {:else}
+        <label class="stack">
+          File (up to {limit} MB)
+          <input type="file" {accept} onchange={pick} />
+        </label>
+      {/if}
       <label class="stack">Title <input bind:value={f.title} maxlength="200" autocomplete="off" /></label>
       <div class="grid">
         <label>Date <input type="date" bind:value={f.date} max={today} required /></label>
@@ -263,7 +314,7 @@
         <datalist id="lib-services">
           {#each DEFAULT_MEETINGS as m (m.slug)}<option value={m.name}></option>{/each}
         </datalist>
-        {#if kind === 'recording'}
+        {#if kind !== 'document'}
           <label>Preacher / speaker <input bind:value={f.speaker} maxlength="120" autocomplete="off" /></label>
         {/if}
       </div>
@@ -276,7 +327,7 @@
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       <div class="actions">
         <button type="button" class="btn" onclick={() => (adding = false)}>Cancel</button>
-        <button class="btn btn-primary" disabled={progress !== null}>Upload</button>
+        <button class="btn btn-primary" disabled={progress !== null}>{kind === 'video' ? 'Add' : 'Upload'}</button>
       </div>
     </form>
   </Modal>
@@ -330,6 +381,19 @@
     gap: 0.5rem;
     align-items: center;
     margin-top: 0.4rem;
+  }
+  .player {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: 0;
+    border-radius: var(--radius);
+    background: #000;
+  }
+  a.small {
+    text-decoration: none;
+    color: inherit;
+    display: inline-flex;
+    align-items: center;
   }
   audio {
     width: min(100%, 26rem);

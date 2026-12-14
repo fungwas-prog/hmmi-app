@@ -786,6 +786,55 @@ describe('library items', () => {
     await assertSucceeds(getDoc(doc(usher(), 'libraryItems/i4')));
     await assertSucceeds(deleteDoc(doc(elder(), 'libraryItems/i1')));
   });
+
+  it('keeps video links (no file) from Elders', async () => {
+    const video = (extra: Record<string, unknown> = {}) => ({
+      kind: 'video',
+      title: 'Sabbath sermon',
+      date: '2026-12-12',
+      url: 'https://youtu.be/dQw4w9WgXcQ',
+      leadersOnly: false,
+      uploadedBy: 'u-elder',
+      uploadedAt: serverTimestamp(),
+      ...meta(),
+      ...extra,
+    });
+    await assertSucceeds(setDoc(doc(elder(), 'libraryItems/v1'), video()));
+    await assertFails(setDoc(doc(elder(), 'libraryItems/v2'), video({ url: 'javascript:alert(1)' })));
+    await assertFails(setDoc(doc(elder(), 'libraryItems/v3'), video({ path: 'library/v3/x.mp4' })));
+    await assertFails(setDoc(doc(elder(), 'libraryItems/v4'), video({ kind: 'recording' })));
+  });
+});
+
+describe('devotions', () => {
+  it('shows the day and the theme to everyone; Elders write them', async () => {
+    const day = (uid: string, extra: Record<string, unknown> = {}) => ({
+      date: '2026-12-14',
+      scripture: 'Psalm 23',
+      title: 'The Lord is my shepherd',
+      body: 'He restores my soul.',
+      prayer: null,
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+      ...meta(),
+      ...extra,
+    });
+    await assertSucceeds(setDoc(doc(elder(), 'devotions/2026-12-14'), day('u-elder')));
+    await assertSucceeds(getDoc(doc(member(), 'devotions/2026-12-14')));
+    await assertFails(setDoc(doc(usher(), 'devotions/2026-12-15'), day('u-usher', { date: '2026-12-15' })));
+    await assertFails(setDoc(doc(elder(), 'devotions/2026-12-16'), day('u-elder')));
+    const theme = { month: '2026-12', title: 'Walking in the Spirit', scripture: 'Galatians 5:16', body: null };
+    await assertSucceeds(
+      setDoc(doc(elder(), 'devotionThemes/2026-12'), {
+        ...theme,
+        updatedBy: 'u-elder',
+        updatedAt: serverTimestamp(),
+        ...meta(),
+      }),
+    );
+    await assertSucceeds(getDoc(doc(member(), 'devotionThemes/2026-12')));
+    await assertSucceeds(deleteDoc(doc(elder(), 'devotions/2026-12-14')));
+  });
 });
 
 describe('birthdays', () => {

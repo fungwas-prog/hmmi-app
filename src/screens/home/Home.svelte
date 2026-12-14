@@ -5,6 +5,7 @@
   import { syncFor } from '../../lib/sync/index.svelte';
   import { addDays, churchDate, DEFAULT_MEETINGS, type Meeting } from '../../../shared/attendance';
   import WaitingCard from './WaitingCard.svelte';
+  import TodayWord from './TodayWord.svelte';
   import HomeEditor, { type Kind, type Values } from './HomeEditor.svelte';
   import { current, fastingLine, latestNotes, sabbathLine, upcoming } from '../../../shared/home';
   import { isCare, isLeader, isUsher, type Role, type Tab } from '../../../shared/roles';
@@ -319,6 +320,7 @@
   {/if}
 
   <div class="cols">
+    <TodayWord {onbible} {ongo} />
     {#each shownNotes as n (n.id)}
       <section class="panel" aria-label="Service notes">
         <h3>

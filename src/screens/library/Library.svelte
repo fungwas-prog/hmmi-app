@@ -8,9 +8,21 @@
   import { isLeader, type Role } from '../../../shared/roles';
 
   import Media from './Media.svelte';
+  import Devotions from './Devotions.svelte';
 
   let { uid, roles, onbible }: { uid: string; roles: Role[]; onbible: (r: Ref) => void } = $props();
-  let view = $state<'notes' | 'recording' | 'document'>('notes');
+  type View = 'notes' | 'devotions' | 'recording' | 'video' | 'document';
+  const VIEWS: [View, string][] = [
+    ['notes', '📝 Notes'],
+    ['devotions', '🙏 Devotions'],
+    ['recording', '📻 Recordings'],
+    ['video', '🎬 Videos'],
+    ['document', '📄 Documents'],
+  ];
+  // Home's "Devotions this month" opens the Devotions tab.
+  const asked = sessionStorage.getItem('hmmi:library-view');
+  sessionStorage.removeItem('hmmi:library-view');
+  let view = $state<View>(VIEWS.some(([v]) => v === asked) ? (asked as View) : 'notes');
 
   const today = churchDate(Date.now());
   let notes = $state<SermonNote[]>([]);
@@ -68,27 +80,13 @@
 <section class="library" aria-labelledby="lib-title">
   <h2 id="lib-title" class="visually-hidden">Library</h2>
   <div class="views" role="tablist" aria-label="Library">
-    <button role="tab" aria-selected={view === 'notes'} class:on={view === 'notes'} onclick={() => (view = 'notes')}>
-      📝 Notes
-    </button>
-    <button
-      role="tab"
-      aria-selected={view === 'recording'}
-      class:on={view === 'recording'}
-      onclick={() => (view = 'recording')}
-    >
-      📻 Recordings
-    </button>
-    <button
-      role="tab"
-      aria-selected={view === 'document'}
-      class:on={view === 'document'}
-      onclick={() => (view = 'document')}
-    >
-      📄 Documents
-    </button>
+    {#each VIEWS as [v, label] (v)}
+      <button role="tab" aria-selected={view === v} class:on={view === v} onclick={() => (view = v)}>{label}</button>
+    {/each}
   </div>
-  {#if view !== 'notes'}
+  {#if view === 'devotions'}
+    <Devotions {uid} {roles} {onbible} />
+  {:else if view !== 'notes'}
     {#key view}<Media kind={view} {uid} {roles} />{/key}
   {:else}
     <input
@@ -157,7 +155,7 @@
   }
   .views {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
     border: 1px solid var(--c-border);
     border-radius: var(--radius);
     overflow: hidden;
