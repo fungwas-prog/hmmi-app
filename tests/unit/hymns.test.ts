@@ -79,3 +79,21 @@ describe('tunes', () => {
     expect(tunePath(sda, { cis: [], sdah: [], elder: [sda.hymn.m!] })).toBe(`tunes/elder/${sda.hymn.m}.mid`);
   });
 });
+
+describe('SDA Hymnal topics', () => {
+  it('gives an SDA hymn the topics of its Christ in Song twin', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { bookEntries, topicCounts } = await import('../../shared/hymns');
+    const hymnal = {
+      cis: JSON.parse(readFileSync('content/hymns/cis.json', 'utf8')),
+      sdah: JSON.parse(readFileSync('content/hymns/sdah.json', 'utf8')),
+    };
+    const sdah = bookEntries(hymnal, 'sdah');
+    const withTopics = sdah.filter((e) => e.topics.length);
+    expect(withTopics.length).toBeGreaterThan(200);
+    const twin = sdah.find((e) => e.hymn.m)!;
+    const cis = bookEntries(hymnal, '1908').find((e) => e.num === twin.hymn.m)!;
+    expect(twin.topics).toEqual(cis.topics);
+    expect(topicCounts(sdah).length).toBeGreaterThan(10);
+  });
+});

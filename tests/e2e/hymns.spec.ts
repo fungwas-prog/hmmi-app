@@ -57,6 +57,9 @@ test('find a hymn by number, keep it as a favourite, search, present', async ({ 
   await expect(page.getByRole('button', { name: new RegExp(`^12 `) })).toBeVisible();
 
   await page.getByRole('combobox', { name: 'Hymn book' }).selectOption('sdah');
+  // SDA hymns take the topics of their Christ in Song twins.
+  await page.getByRole('tab', { name: 'Topics' }).click();
+  await expect(page.getByRole('button', { name: /Invitation and Repentance/ }).first()).toBeVisible();
   await page.getByRole('tab', { name: 'Number' }).click();
   await openNumber(page, limited.num);
   await expect(page.getByText(/still under copyright/)).toContainText(limited.hymn.f!);
@@ -203,4 +206,16 @@ test('Auto DJ shows what is next, moves on to it and plays it; 👍 is kept with
       { timeout: 15_000 },
     )
     .toBe(1);
+});
+
+test('on Wi-Fi the music saves itself in the background', async ({ page }) => {
+  test.setTimeout(120_000);
+  // Pretend the phone is on Wi-Fi with Data Saver off.
+  await page.addInitScript(() =>
+    Object.defineProperty(Navigator.prototype, 'connection', {
+      get: () => ({ type: 'wifi', saveData: false, addEventListener() {} }),
+    }),
+  );
+  await openHymns(page);
+  await expect(page.getByText(/Music on this phone: 953 of 953 tunes/)).toBeVisible({ timeout: 100_000 });
 });

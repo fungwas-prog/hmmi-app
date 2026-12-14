@@ -5,6 +5,9 @@
   import { signOutAndWipe } from '../lib/auth';
   import SyncDot from '../lib/SyncDot.svelte';
   import { connection } from '../lib/connection.svelte';
+  import { startBackgroundDownloads } from '../lib/content/background';
+
+  startBackgroundDownloads();
 
   let { user, access }: { user: User; access: AccessClaims } = $props();
 

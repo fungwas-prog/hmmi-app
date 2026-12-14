@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { AUTO_KEY, autoDownload } from '../../lib/content/background';
   import {
     bookEntries,
     BOOK_LABEL,
@@ -67,6 +68,7 @@
     } else message = `No hymn ${n} in this book`;
   }
   let saveMsg = $state('');
+  let auto = $state(autoDownload());
   async function saveTunes() {
     saveMsg = '';
     const m = hymnsContent.manifest;
@@ -264,11 +266,32 @@
         </button>
       {/if}
       {#if saveMsg}<p role="status">{saveMsg}</p>{/if}
+      <label class="auto">
+        <input
+          type="checkbox"
+          checked={auto}
+          onchange={(e) => {
+            auto = e.currentTarget.checked;
+            localStorage.setItem(AUTO_KEY, auto ? 'on' : 'off');
+          }}
+        />
+        Save the music and the Bible automatically when on Wi-Fi
+      </label>
     </details>
   </section>
 {/if}
 
 <style>
+  .auto {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    min-height: var(--tap);
+  }
+  .auto input {
+    width: 22px;
+    height: 22px;
+  }
   .hymns {
     max-width: 40rem;
     margin: 0 auto 5rem;

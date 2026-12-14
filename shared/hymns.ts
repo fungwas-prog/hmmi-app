@@ -83,7 +83,14 @@ export function topicsOf(h: HymnRecord): string[] {
     .filter(Boolean);
 }
 
-function entry(book: Book, num: number, hymn: HymnRecord, title: string, verses: Verse[]): Entry {
+function entry(
+  book: Book,
+  num: number,
+  hymn: HymnRecord,
+  title: string,
+  verses: Verse[],
+  topics = topicsOf(hymn),
+): Entry {
   const lines = verses.flatMap((v) => [...v.l, ...(v.r ?? [])]).concat(hymn.r ?? []);
   return {
     book,
@@ -94,13 +101,20 @@ function entry(book: Book, num: number, hymn: HymnRecord, title: string, verses:
     verses,
     first: lower(`${title} ${verses[0]?.l[0] ?? hymn.f ?? ''}`),
     words: lower(lines.join(' ')),
-    topics: topicsOf(hymn),
+    topics,
   };
 }
 
 /** Every hymn of one book, by number. */
 export function bookEntries(h: Hymnal, book: Book): Entry[] {
-  if (book === 'sdah') return h.sdah.filter((x) => x.sd).map((x) => entry('sdah', x.sd!, x, x.t, x.v));
+  if (book === 'sdah') {
+    // The SDA Hymnal has no topics of its own here: a hymn shares the topics of its
+    // Christ in Song twin, where there is one.
+    const twin = new Map(h.cis.map((x) => [x.n, x]));
+    return h.sdah
+      .filter((x) => x.sd)
+      .map((x) => entry('sdah', x.sd!, x, x.t, x.v, x.m && twin.has(x.m) ? topicsOf(twin.get(x.m)!) : topicsOf(x)));
+  }
   if (book === 'z')
     return h.cis
       .filter((x) => x.z)
