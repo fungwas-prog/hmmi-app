@@ -83,6 +83,7 @@ export type Tab =
   | 'roles'
   | 'library'
   | 'admin'
+  | 'planner'
   | 'more';
 
 /** Anyone with a church role beyond member can ask for church money (Version 55's rule). */
@@ -97,7 +98,7 @@ export function screensFor(roles: readonly Role[]): Tab[] {
   wanted.push('hymns', 'bible');
   // Everyone can ask for prayer, help or a visit (Care), as in Version 55.
   wanted.push('care', 'library');
-  if (isLeader(roles)) wanted.push('expenses');
+  if (isLeader(roles)) wanted.push('expenses', 'planner');
   if (has(roles, 'deacon') || isElder(roles) || isTreasurer(roles)) wanted.push('deacons');
   if (isElder(roles)) wanted.push('messages', 'roles', 'admin');
   return [...new Set(wanted)];

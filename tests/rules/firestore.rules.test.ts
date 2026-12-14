@@ -1132,3 +1132,56 @@ describe('family tree links', () => {
     await assertSucceeds(edit({ status: 'relative' }));
   });
 });
+
+describe('planner', () => {
+  it('lets Elders start plans and leaders work on them; members do not see them', async () => {
+    const plan = (uid: string, extra: Record<string, unknown> = {}) => ({
+      title: 'Crossover Night Service',
+      date: '2026-12-31',
+      startTime: '20:00',
+      endTime: '00:30',
+      location: null,
+      description: null,
+      team: null,
+      status: 'planning',
+      createdBy: uid,
+      createdAt: serverTimestamp(),
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+      ...meta(),
+      ...extra,
+    });
+    await assertFails(setDoc(doc(usher(), 'plans/x1'), plan('u-usher')));
+    await assertSucceeds(setDoc(doc(elder(), 'plans/p1'), plan('u-elder')));
+    await assertSucceeds(getDoc(doc(usher(), 'plans/p1')));
+    await assertFails(getDoc(doc(member(), 'plans/p1')));
+    await assertSucceeds(
+      setDoc(doc(usher(), 'plans/p1/tasks/t1'), {
+        title: 'Generator',
+        who: 'Joe',
+        due: '2026-12-26',
+        done: false,
+        ...meta(),
+      }),
+    );
+    await assertSucceeds(
+      setDoc(doc(usher(), 'plans/p1/programme/i1'), {
+        order: 10,
+        time: '20:00',
+        item: 'Opening prayer',
+        who: null,
+        notes: null,
+        ...meta(),
+      }),
+    );
+    await assertSucceeds(
+      setDoc(doc(usher(), 'plans/p1/budget/b1'), { item: 'Fuel', amount: 600, requestId: null, ...meta() }),
+    );
+    await assertFails(
+      setDoc(doc(usher(), 'plans/p1/budget/b2'), { item: 'Fuel', amount: -5, requestId: null, ...meta() }),
+    );
+    await assertFails(getDoc(doc(member(), 'plans/p1/tasks/t1')));
+    await assertFails(deleteDoc(doc(usher(), 'plans/p1')));
+    await assertSucceeds(deleteDoc(doc(elder(), 'plans/p1')));
+  });
+});

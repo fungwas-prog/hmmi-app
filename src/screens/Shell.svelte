@@ -28,6 +28,7 @@
     people: 'People',
     hymns: 'Hymns',
     bible: 'Bible',
+    planner: 'Planner',
     more: 'More',
   };
   const TAB_ICONS: Record<Tab, string> = {
@@ -45,6 +46,7 @@
     people: '👥',
     hymns: '🎵',
     bible: '📖',
+    planner: '🗓',
     more: '☰',
   };
   const ROLE_LABELS: Record<string, string> = {
@@ -214,6 +216,10 @@
     {:else if current === 'library'}
       {#await import('./library/Library.svelte') then { default: Library }}
         <Library uid={user.uid} {roles} onbible={openBible} />
+      {/await}
+    {:else if current === 'planner'}
+      {#await import('./planner/Planner.svelte') then { default: Planner }}
+        <Planner uid={user.uid} {roles} name={user.displayName ?? user.email ?? ''} />
       {/await}
     {:else if current === 'roles'}
       {#await import('./roles/Roles.svelte') then { default: Roles }}

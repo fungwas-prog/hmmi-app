@@ -570,6 +570,49 @@ service cloud.firestore {
       allow delete: if isElder();
     }
 
+    // The Planner: church events planned by their team. Leaders see and work on plans;
+    // Elders start and remove them. The programme, tasks and budget are separate
+    // records, so several people can work on one plan at once.
+    match /plans/{planId} {
+      allow read: if isLeader();
+      allow create, update: if isLeader()
+        && data().keys().hasOnly(['title', 'date', 'startTime', 'endTime', 'location', 'description', 'team',
+                                  'status', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && str(data().title, 120) && isDate(data().date) && optStr('startTime', 5) && optStr('endTime', 5)
+        && optStr('location', 200) && optStr('description', 2000) && optStr('team', 300)
+        && data().status in ['planning', 'ready', 'done', 'cancelled']
+        && (request.method == 'create' ? isElder() : true)
+        && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
+      allow delete: if isElder();
+
+      match /programme/{itemId} {
+        allow read: if isLeader();
+        allow create, update: if isLeader()
+          && data().keys().hasOnly(['order', 'time', 'item', 'who', 'notes', 'opId', 'device', 'tapAt'])
+          && data().order is int && optStr('time', 5) && str(data().item, 200) && optStr('who', 200) && optStr('notes', 500)
+          && opMeta();
+        allow delete: if isLeader();
+      }
+      match /tasks/{taskId} {
+        allow read: if isLeader();
+        allow create, update: if isLeader()
+          && data().keys().hasOnly(['title', 'who', 'due', 'done', 'doneBy', 'doneAt', 'opId', 'device', 'tapAt'])
+          && str(data().title, 200) && optStr('who', 200)
+          && (data().get('due', null) == null || isDate(data().due)) && data().done is bool
+          && opMeta();
+        allow delete: if isLeader();
+      }
+      match /budget/{lineId} {
+        allow read: if isLeader();
+        allow create, update: if isLeader()
+          && data().keys().hasOnly(['item', 'amount', 'requestId', 'opId', 'device', 'tapAt'])
+          && str(data().item, 200) && (data().amount is int || data().amount is float)
+          && data().amount >= 0 && data().amount < 100000000 && optStr('requestId', 40)
+          && opMeta();
+        allow delete: if isLeader();
+      }
+    }
+
     // The duty rota for a service (Home's Today card): who preaches, leads worship,
     // ushers and so on, as names by duty. Everyone reads; Elders keep it.
     match /duties/{serviceId} {
