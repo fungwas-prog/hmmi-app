@@ -507,6 +507,17 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Birthdays for Home: day and month only (never the year), for everyone signed in.
+    // Ushers keep them with a person's details; anyone may give their own.
+    match /birthdays/{personId} {
+      allow read: if isMember();
+      allow create, update: if (isUsher() || (isMember() && personId == myPerson()))
+        && data().keys().hasOnly(['name', 'md', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && str(data().name, 120) && data().md is string && data().md.matches('^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
+      allow delete: if isUsher() || (isMember() && personId == myPerson());
+    }
+
     match /config/{docId} {
       allow read: if isMember();
       // Settings from the Admin screen: the meetings list and the finance categories.

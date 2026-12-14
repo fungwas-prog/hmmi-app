@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { addDays, churchDate } from '../../shared/attendance';
-import { grant, makeAdmin, seedPeople } from './helpers';
+import { grant, makeAdmin, readAll, seedPeople } from './helpers';
 
 const today = churchDate(Date.now());
 
@@ -34,6 +34,9 @@ test.beforeAll(async () => {
       'announcements/AN-2': { title: 'Draft notice', status: 'draft' },
       'departments/DPT-9': { name: 'Ushers' },
       'roster/ROS-1': { personId: 'p-uma', deptId: 'DPT-9', role: 'Chair', active: true },
+      'people/p-ann': { name: 'Ann Banda', kind: 'member', phone: '0977 123456' },
+      'birthdays/p-ann': { name: 'Ann Banda', md: today.slice(5) },
+      'birthdays/p-uma': { name: 'Uma Usher', md: addDays(today, 3).slice(5) },
     },
   );
   await makeAdmin('pat@example.com', 'p-admin');
@@ -134,4 +137,33 @@ test('an Elder writes service notes, an announcement and a programme; members se
   await dlg.getByRole('button', { name: 'Sure? Remove' }).click();
   await expect(page.getByText('Youth Camp')).toHaveCount(0);
   await expect(mo.getByText('Youth Camp')).toHaveCount(0);
+});
+
+test('birthdays: day and month for everyone, a greeting for ushers, and members add their own', async ({
+  page,
+  browser,
+}, info) => {
+  await signIn(page, 'uma@example.com');
+  const ann = page.getByTestId('birthday').filter({ hasText: 'Ann Banda' });
+  await expect(ann).toContainText('Today 🎉');
+  await expect(ann.getByRole('link', { name: '🟢 Greet' })).toHaveAttribute(
+    'href',
+    /wa\.me\/260977123456\?text=Happy%20birthday%20Ann/,
+  );
+  await expect(page.getByTestId('birthday').filter({ hasText: 'Uma Usher' })).toBeVisible();
+  // Uma's own birthday is known, so she is not asked.
+  await expect(page.getByText('When is your birthday?')).toHaveCount(0);
+
+  const mo = await (await browser.newContext({ baseURL: info.project.use.baseURL })).newPage();
+  await signIn(mo, 'mo@example.com');
+  await expect(mo.getByTestId('birthday').filter({ hasText: 'Ann Banda' })).toContainText('Today 🎉');
+  await expect(mo.getByRole('link', { name: '🟢 Greet' })).toHaveCount(0);
+  await mo.getByRole('combobox', { name: 'Day' }).selectOption('14');
+  await mo.getByRole('combobox', { name: 'Month' }).selectOption({ label: 'March' });
+  await mo.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(mo.getByText('When is your birthday?')).toHaveCount(0);
+  await expect
+    .poll(async () => (await readAll('birthdays')).find((d) => d.id === 'p-mo')?.data)
+    .toMatchObject({ name: 'Mo Member', md: '03-14' });
+  expect(Object.keys((await readAll('birthdays')).find((d) => d.id === 'p-mo')!.data)).not.toContain('year');
 });

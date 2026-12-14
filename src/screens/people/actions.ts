@@ -6,6 +6,7 @@
 import type { SyncEngine } from '../../lib/sync/engine';
 import type { RollEntry } from '../../lib/data/people.svelte';
 import type { PersonDetails } from '../checkin/actions';
+import { saveBirthday } from '../../lib/data/birthdays';
 import type { FamilyRole } from '../../../shared/people';
 
 type RollEdit = Pick<RollEntry, 'name' | 'kind' | 'status' | 'familyId' | 'familyRole' | 'phone' | 'gender'>;
@@ -87,6 +88,9 @@ export async function savePerson(
       label: `Update details for ${name}`,
     });
   }
+  // Home shows birthdays (day and month only) from their own list.
+  if ('birthDate' in profileChanges || ('name' in rollChanges && after.details.birthDate))
+    await saveBirthday(sync, id, name, after.details.birthDate || null);
   if (photoChanged && after.details.portrait) {
     await sync.submit({
       path: `people/${id}/photo/portrait`,

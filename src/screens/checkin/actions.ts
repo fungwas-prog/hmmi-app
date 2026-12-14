@@ -4,6 +4,7 @@
  */
 import type { SyncEngine } from '../../lib/sync/engine';
 import type { AttendanceState, AwayReason, Meeting } from '../../../shared/attendance';
+import { saveBirthday } from '../../lib/data/birthdays';
 import { attendanceId } from '../../../shared/attendance';
 
 export interface Service {
@@ -152,6 +153,8 @@ export async function addPerson(
       label: `Save details for ${name}`,
     });
   }
+
+  await saveBirthday(sync, id, name, clean(details.birthDate));
 
   if (details.portrait) {
     await sync.submit({

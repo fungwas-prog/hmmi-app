@@ -3,10 +3,12 @@
   import { collection, deleteDoc, doc, getDoc, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
-  import { churchDate, DEFAULT_MEETINGS, type Meeting } from '../../../shared/attendance';
+  import { addDays, churchDate, DEFAULT_MEETINGS, type Meeting } from '../../../shared/attendance';
   import HomeEditor, { type Kind, type Values } from './HomeEditor.svelte';
   import { current, fastingLine, latestNotes, sabbathLine, upcoming } from '../../../shared/home';
-  import { isLeader, type Role, type Tab } from '../../../shared/roles';
+  import { isCare, isLeader, isUsher, type Role, type Tab } from '../../../shared/roles';
+  import { greeting as birthdayWish, upcomingBirthdays, type Birthday } from '../../../shared/birthdays';
+  import { whatsApp } from '../../../shared/messages';
   import { readingRefs, type Ref } from '../../../shared/bible';
 
   let {
@@ -82,7 +84,44 @@
   let deptNames = $state<string[]>([]);
   let editing = $state<{ kind: Kind; id: string | null; initial: Values } | null>(null);
   let toast = $state('');
+  let birthdays = $state<Birthday[]>([]);
+  let phones = $state<Record<string, string | null>>({});
+  let myDay = $state('');
+  let myMonth = $state('');
   const stops: Unsubscribe[] = [];
+  const MONTHS = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+  // Those who can read the roll (ushers, the care team, Elders) can send a greeting.
+  const canGreet = $derived(isUsher(roles) || isCare(roles));
+  const soonBirthdays = $derived(upcomingBirthdays(birthdays, today));
+  const mineKnown = $derived(birthdays.some((b) => b.personId === personId));
+
+  async function saveMyBirthday() {
+    if (!myDay || !myMonth) return;
+    const md = `${myMonth.padStart(2, '0')}-${myDay.padStart(2, '0')}`;
+    const sync = await syncFor(uid);
+    await sync.submit({
+      path: `birthdays/${personId}`,
+      data: { name: (name || fallbackName).slice(0, 120), md },
+      byFields: ['updatedBy'],
+      stamp: ['updatedAt'],
+      label: 'My birthday',
+    });
+    toast = 'Thank you — the church will celebrate you';
+    setTimeout(() => (toast = ''), 3000);
+  }
 
   function edit(kind: Kind, id: string | null = null, item: object = {}) {
     editing = { kind, id, initial: { ...(item as Values) } };
@@ -205,6 +244,23 @@
           depts = Object.fromEntries(snap.docs.map((d) => [d.id, String(d.get('name') ?? d.id)]));
           deptNames = Object.values(depts).sort();
           showDuties();
+        },
+        () => {},
+      ),
+      onSnapshot(
+        collection(db, 'birthdays'),
+        (snap) => {
+          birthdays = snap.docs.map((d) => ({
+            personId: d.id,
+            name: String(d.get('name') ?? ''),
+            md: String(d.get('md') ?? ''),
+          }));
+          if (canGreet)
+            for (const b of upcomingBirthdays(birthdays, today))
+              if (!(b.personId in phones))
+                void getDoc(doc(db, 'people', b.personId))
+                  .then((p) => (phones = { ...phones, [b.personId]: (p.get('phone') as string | null) ?? null }))
+                  .catch(() => {});
         },
         () => {},
       ),
@@ -345,6 +401,50 @@
         <p class="muted">Nothing planned in the next two months yet.</p>
       {/if}
     </section>
+
+    {#if soonBirthdays.length || !mineKnown}
+      <section class="panel" aria-labelledby="bd">
+        <h3 id="bd">🎂 Birthdays this week</h3>
+        {#each soonBirthdays as b (b.personId)}
+          {@const link = canGreet ? whatsApp(phones[b.personId] ?? null, birthdayWish(b.name)) : null}
+          <div class="bday" data-testid="birthday">
+            <span>
+              <b>{b.name}</b>
+              {#if b.inDays === 0}<span class="tag">Today 🎉</span>{:else}<span class="muted">
+                  {b.inDays === 1 ? 'Tomorrow' : short(addDays(today, b.inDays))}
+                </span>{/if}
+            </span>
+            {#if link}<a class="btn small" href={link} target="_blank" rel="noopener">🟢 Greet</a>{/if}
+          </div>
+        {:else}
+          <p class="muted">No birthdays in the coming week.</p>
+        {/each}
+        {#if !mineKnown}
+          <form
+            class="mybday"
+            onsubmit={(e) => {
+              e.preventDefault();
+              void saveMyBirthday();
+            }}
+          >
+            <b>When is your birthday?</b> Add the day and month so the church can celebrate you.
+            <div class="row">
+              <select bind:value={myDay} aria-label="Day">
+                <option value="">Day</option>
+                {#each Array.from({ length: 31 }, (_, i) => i + 1) as d (d)}<option value={String(d)}>
+                    {d}
+                  </option>{/each}
+              </select>
+              <select bind:value={myMonth} aria-label="Month">
+                <option value="">Month</option>
+                {#each MONTHS as m, i (m)}<option value={String(i + 1)}>{m}</option>{/each}
+              </select>
+              <button class="btn small" disabled={!myDay || !myMonth}>Save</button>
+            </div>
+          </form>
+        {/if}
+      </section>
+    {/if}
 
     <section class="panel" aria-labelledby="mine">
       <h3 id="mine">You</h3>
@@ -502,6 +602,35 @@
     padding: 0.1rem 0.5rem;
     border-radius: 999px;
     background: var(--c-accent);
+  }
+  .bday {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.35rem 0;
+  }
+  .bday + .bday {
+    border-top: 1px solid var(--c-border);
+  }
+  .mybday {
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--c-border);
+    font-size: var(--text-sm);
+  }
+  .mybday .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.4rem;
+  }
+  .mybday select {
+    min-height: var(--tap);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-bg);
+    padding: 0 0.5rem;
   }
   .elder {
     display: flex;

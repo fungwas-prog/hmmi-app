@@ -761,6 +761,27 @@ describe('expense requests', () => {
   });
 });
 
+describe('birthdays', () => {
+  it('shows day and month to everyone; ushers or the person themself keep them', async () => {
+    const b = (uid: string, extra: Record<string, unknown> = {}) => ({
+      name: 'Ann Banda',
+      md: '03-14',
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+      ...meta(),
+      ...extra,
+    });
+    await assertSucceeds(setDoc(doc(member(), 'birthdays/p-ann'), b('u-ann')));
+    await assertSucceeds(getDoc(doc(member(), 'birthdays/p-ann')));
+    await assertFails(setDoc(doc(member(), 'birthdays/p-other'), b('u-ann')));
+    await assertSucceeds(setDoc(doc(usher(), 'birthdays/p-other'), b('u-usher', { name: 'Other' })));
+    // Never the year.
+    await assertFails(setDoc(doc(member(), 'birthdays/p-ann'), b('u-ann', { md: '1990-03-14' })));
+    await assertFails(setDoc(doc(member(), 'birthdays/p-ann'), b('u-ann', { year: 1990 })));
+    await assertFails(setDoc(doc(member(), 'birthdays/p-ann'), b('u-ann', { md: '13-01' })));
+  });
+});
+
 describe('volunteer roster', () => {
   it('lets Elders keep who serves where; members only read it', async () => {
     const entry = (uid: string, extra: Record<string, unknown> = {}) => ({
