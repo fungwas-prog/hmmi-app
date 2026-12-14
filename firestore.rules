@@ -563,6 +563,19 @@ service cloud.firestore {
       allow delete: if isElder();
     }
 
+    // The duty rota for a service (Home's Today card): who preaches, leads worship,
+    // ushers and so on, as names by duty. Everyone reads; Elders keep it.
+    match /duties/{serviceId} {
+      allow read: if isMember();
+      allow create, update: if isElder()
+        && serviceId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}~[a-z0-9-]{1,48}$')
+        && data().keys().hasOnly(['date', 'meeting', 'duties', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && data().date == serviceId.split('~')[0] && str(data().meeting, 80)
+        && data().duties is map && data().duties.size() <= 20
+        && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
+      allow delete: if isElder();
+    }
+
     // Devotions (Library and Home's "Today's word"): each day's reading, devotion and
     // prayer points, and each month's theme. Everyone reads; Elders write.
     match /devotions/{day} {

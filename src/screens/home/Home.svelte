@@ -6,6 +6,7 @@
   import { addDays, churchDate, DEFAULT_MEETINGS, type Meeting } from '../../../shared/attendance';
   import WaitingCard from './WaitingCard.svelte';
   import TodayWord from './TodayWord.svelte';
+  import TodayCard from './TodayCard.svelte';
   import HomeEditor, { type Kind, type Values } from './HomeEditor.svelte';
   import { current, fastingLine, latestNotes, sabbathLine, upcoming } from '../../../shared/home';
   import { isCare, isLeader, isUsher, type Role, type Tab } from '../../../shared/roles';
@@ -307,6 +308,8 @@
       {/each}
     </nav>
   {/if}
+
+  <TodayCard {uid} {elder} name={name || fallbackName} />
 
   {#if isLeader(roles)}<WaitingCard {uid} {roles} {ongo} name={name || fallbackName} />{/if}
 

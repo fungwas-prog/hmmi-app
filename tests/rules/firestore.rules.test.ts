@@ -1062,3 +1062,22 @@ describe('files kept with records', () => {
     await assertSucceeds(deleteDoc(doc(deacon(), `${f}/a`)));
   });
 });
+
+describe('duty rota', () => {
+  it('lets everyone see who is on duty; Elders keep it', async () => {
+    const rota = (uid: string, extra: Record<string, unknown> = {}) => ({
+      date: '2026-12-19',
+      meeting: 'Sabbath Service',
+      duties: { Preacher: 'Apostle Phiri', Ushers: 'Uma, Joe' },
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+      ...meta(),
+      ...extra,
+    });
+    await assertSucceeds(setDoc(doc(elder(), 'duties/2026-12-19~sabbath-service'), rota('u-elder')));
+    await assertSucceeds(getDoc(doc(member(), 'duties/2026-12-19~sabbath-service')));
+    await assertFails(setDoc(doc(usher(), 'duties/2026-12-19~sabbath-service'), rota('u-usher')));
+    await assertFails(setDoc(doc(elder(), 'duties/2026-12-20~sabbath-service'), rota('u-elder')));
+    await assertFails(setDoc(doc(elder(), 'duties/not-a-service'), rota('u-elder')));
+  });
+});
