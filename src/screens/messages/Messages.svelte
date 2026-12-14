@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { collection, doc, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
-  import { getDb } from '../../lib/firebase';
+  import { getDb, getFns } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import { rollUsable } from '../../lib/data/roll';
   import { churchDate, DEFAULT_MEETINGS, heldOn, serviceId, type Meeting } from '../../../shared/attendance';
   import { onRoll } from '../../../shared/people';
-  import { TEMPLATES, fill, messageId, whatsApp, type Audience } from '../../../shared/messages';
+  import { CHURCH_EMAIL, TEMPLATES, fill, messageId, whatsApp, type Audience } from '../../../shared/messages';
 
   let { uid }: { uid: string } = $props();
 
@@ -40,6 +40,9 @@
   });
   let marks = $state<Record<string, string>>({});
   let sent = $state<Set<string>>(new Set());
+  let emailed = $state<Set<string>>(new Set());
+  let emailing = $state(false);
+  let emailResult = $state('');
   const stops: Unsubscribe[] = [];
   let serviceStops: Unsubscribe[] = [];
 
@@ -91,6 +94,8 @@
     serviceStops = [];
     marks = {};
     sent = new Set();
+    emailed = new Set();
+    emailResult = '';
     void getDb().then((db) => {
       if (id !== svc) return;
       serviceStops.push(
@@ -101,7 +106,14 @@
         ),
         onSnapshot(
           query(collection(db, 'messageLog'), where('serviceId', '==', id)),
-          (snap) => (sent = new Set(snap.docs.map((d) => String(d.get('personId'))))),
+          (snap) => {
+            const by = (c: string) =>
+              new Set(
+                snap.docs.filter((d) => (d.get('channel') ?? 'whatsapp') === c).map((d) => String(d.get('personId'))),
+              );
+            sent = by('whatsapp');
+            emailed = by('email');
+          },
           () => {},
         ),
       );
@@ -123,6 +135,39 @@
   function reset() {
     templates[audience] = TEMPLATES[audience];
     saveTemplate();
+  }
+
+  /** Emails everyone on the list who has an email address, from the church's Gmail. */
+  async function emailAll() {
+    emailing = true;
+    emailResult = '';
+    try {
+      const { httpsCallable } = await import('firebase/functions');
+      const call = httpsCallable<unknown, { sent: number; already: number; noEmail: number; failed: string[] }>(
+        await getFns(),
+        'sendServiceEmails',
+        { timeout: 300_000 },
+      );
+      const { data: r } = await call({
+        serviceId: svc,
+        serviceName: meeting.name,
+        audience,
+        template: templates[audience],
+        personIds: list.map((p) => p.id),
+      });
+      emailResult = [
+        `${r.sent} email${r.sent === 1 ? '' : 's'} sent`,
+        r.already ? `${r.already} had it already` : '',
+        r.noEmail ? `${r.noEmail} have no email address on record` : '',
+        r.failed.length ? `could not send to ${r.failed.join(', ')}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+    } catch (e) {
+      emailResult = navigator.onLine ? `Could not send: ${(e as Error).message}` : 'Sending email needs the internet.';
+    } finally {
+      emailing = false;
+    }
   }
 
   async function record(p: Person) {
@@ -186,6 +231,15 @@
       Tap WhatsApp beside each name: it opens with the message ready from your own WhatsApp; tap send, then come back. A
       ✓ shows who has had it, so nobody gets it twice.
     </p>
+    {#if ready && list.length}
+      <div class="email">
+        <button class="btn" onclick={emailAll} disabled={emailing}>
+          {emailing ? 'Sending emails…' : `✉️ Email everyone with an email address`}
+        </button>
+        <span class="muted">From {CHURCH_EMAIL}. {emailed.size ? `${emailed.size} emailed.` : ''}</span>
+        {#if emailResult}<p role="status">{emailResult}</p>{/if}
+      </div>
+    {/if}
     {#if !ready}
       <p class="muted" aria-busy="true">Reading the roll…</p>
     {:else if !list.length}
@@ -200,7 +254,10 @@
       <div class="row" data-testid="msg-row">
         <div>
           <b>{p.name}</b>
-          <div class="muted">{p.phone ?? 'No phone on record'}</div>
+          <div class="muted">
+            {p.phone ?? 'No phone on record'}{#if emailed.has(p.id)}
+              · ✓ Emailed{/if}
+          </div>
         </div>
         {#if link}
           <a
@@ -306,6 +363,17 @@
     color: var(--c-brand);
     text-decoration: underline;
     cursor: pointer;
+  }
+  .email {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    margin: 0.4rem 0;
+  }
+  .email p {
+    flex-basis: 100%;
+    margin: 0;
   }
   .muted {
     color: var(--c-muted);

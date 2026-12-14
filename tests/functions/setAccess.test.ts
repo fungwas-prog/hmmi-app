@@ -184,3 +184,32 @@ describe('sign-in with roles', () => {
     ).toBe('ok');
   });
 });
+
+describe('church emails after a service', () => {
+  it('emails those with an address once each, from Elders only', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'people/p-ann/private/profile'), { email: 'ann.phiri@example.com' });
+    });
+    const pat = await phone('pat'); // the Admin from above
+    const fns = getFunctions(pat.auth.app, 'africa-south1');
+    connectFunctionsEmulator(fns, '127.0.0.1', 5001);
+    const send = httpsCallable(fns, 'sendServiceEmails');
+    const req = {
+      serviceId: '2026-12-12~sabbath-service',
+      serviceName: 'Sabbath Service',
+      audience: 'came',
+      template: 'Dear {name}, thank you – {church}',
+      personIds: ['p-ann', 'p-joe'],
+    };
+    expect((await send(req)).data).toEqual({ sent: 1, already: 0, noEmail: 1, failed: [] });
+    expect((await send(req)).data).toEqual({ sent: 0, already: 1, noEmail: 1, failed: [] });
+    const log = await getDoc(doc(pat.db, 'messageLog/2026-12-12~sabbath-service_p-ann_email'));
+    expect(log.get('channel')).toBe('email');
+
+    const nobody = await phone('nobody');
+    const theirs = httpsCallable(getFunctions(nobody.auth.app, 'africa-south1'), 'sendServiceEmails');
+    connectFunctionsEmulator(getFunctions(nobody.auth.app, 'africa-south1'), '127.0.0.1', 5001);
+    expect(await errorCode(theirs(req))).toBe('functions/permission-denied');
+    expect(await errorCode(send({ ...req, personIds: [] }))).toBe('functions/invalid-argument');
+  });
+});

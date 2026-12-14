@@ -29,3 +29,45 @@ export function whatsApp(phone: string | null, text: string): string | null {
   if (digits.length < 9) return null;
   return `https://wa.me/260${digits.slice(-9)}?text=${encodeURIComponent(text)}`;
 }
+
+/** The church's Gmail, which sends the app's emails (its app password is the GMAIL_APP_PASSWORD secret). */
+export const CHURCH_EMAIL = 'heavenlymessengersministries@gmail.com';
+
+export interface EmailRequest {
+  serviceId: string;
+  serviceName: string;
+  audience: Audience;
+  template: string;
+  personIds: string[];
+}
+
+/** Checks a request to email a service's list; null when it is not one. */
+export function parseEmailRequest(v: unknown): EmailRequest | null {
+  const r = (v ?? {}) as Record<string, unknown>;
+  const ok =
+    typeof r.serviceId === 'string' &&
+    /^\d{4}-\d{2}-\d{2}~[a-z0-9-]{1,48}$/.test(r.serviceId) &&
+    typeof r.serviceName === 'string' &&
+    r.serviceName.length > 0 &&
+    r.serviceName.length <= 80 &&
+    (r.audience === 'came' || r.audience === 'missed') &&
+    typeof r.template === 'string' &&
+    r.template.trim().length > 0 &&
+    r.template.length <= 1000 &&
+    Array.isArray(r.personIds) &&
+    r.personIds.length > 0 &&
+    r.personIds.length <= 400 &&
+    r.personIds.every((p) => typeof p === 'string' && /^[\w-]{1,64}$/.test(p));
+  if (!ok) return null;
+  return {
+    serviceId: r.serviceId as string,
+    serviceName: r.serviceName as string,
+    audience: r.audience as Audience,
+    template: r.template as string,
+    personIds: [...new Set(r.personIds as string[])],
+  };
+}
+
+/** A plain email address, as people type them. */
+export const isEmail = (s: unknown): s is string =>
+  typeof s === 'string' && /^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i.test(s.trim());

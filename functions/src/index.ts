@@ -95,3 +95,5 @@ export const claimAccess = onCall(async (req) => {
   await pending.ref.update({ appliedTo: req.auth.uid, appliedAt: new Date() });
   return { claimed: true, roles: parsed.request.roles };
 });
+
+export { sendServiceEmails } from './email.js';
