@@ -6,6 +6,7 @@
   import SyncDot from '../lib/SyncDot.svelte';
   import { connection } from '../lib/connection.svelte';
   import { startBackgroundDownloads } from '../lib/content/background';
+  import { myName } from '../lib/me';
   import { disablePush, enablePush, onPushTap, pushOn, pushSupported, refreshPush } from '../lib/push';
 
   startBackgroundDownloads();
@@ -92,6 +93,11 @@
   void onPushTap((t) => {
     if (screensFor(roles).includes(t as Tab)) go(t as Tab);
   });
+  // The name the church knows this person by (for "by …" lines).
+  // svelte-ignore state_referenced_locally
+  let churchName = $state(user.displayName ?? user.email ?? '');
+  // svelte-ignore state_referenced_locally
+  void myName(access.personId, churchName).then((n) => (churchName = n));
   let push = $state(pushOn());
   let pushMsg = $state('');
   async function togglePush() {
@@ -215,11 +221,11 @@
       {/await}
     {:else if current === 'library'}
       {#await import('./library/Library.svelte') then { default: Library }}
-        <Library uid={user.uid} {roles} onbible={openBible} />
+        <Library uid={user.uid} {roles} onbible={openBible} name={churchName} />
       {/await}
     {:else if current === 'planner'}
       {#await import('./planner/Planner.svelte') then { default: Planner }}
-        <Planner uid={user.uid} {roles} name={user.displayName ?? user.email ?? ''} />
+        <Planner uid={user.uid} {roles} name={churchName} />
       {/await}
     {:else if current === 'roles'}
       {#await import('./roles/Roles.svelte') then { default: Roles }}

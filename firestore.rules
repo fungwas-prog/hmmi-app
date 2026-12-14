@@ -570,6 +570,36 @@ service cloud.firestore {
       allow delete: if isElder();
     }
 
+    // The Elders' workspace: sermons, Bible studies, Sabbath School and devotional
+    // material. Elders and Admins only; a private document is for its writer alone.
+    // Earlier versions are kept, never changed, so any version can be brought back.
+    match /workDocs/{docId} {
+      function canSee(d) { return isElder() && (d.private != true || d.ownerId == uid()); }
+      allow read: if canSee(resource.data);
+      allow create: if isElder() && validWorkDoc() && data().ownerId == uid();
+      allow update: if canSee(resource.data) && validWorkDoc() && unchanged('ownerId')
+        && (resource.data.ownerId == uid() || unchanged('private'));
+      allow delete: if isElder() && resource.data.ownerId == uid();
+
+      match /versions/{versionId} {
+        allow read: if canSee(get(/databases/$(database)/documents/workDocs/$(docId)).data);
+        allow create: if isElder()
+          && data().keys().hasOnly(['title', 'content', 'words', 'by', 'byName', 'at', 'opId', 'device', 'tapAt'])
+          && str(data().title, 200) && data().content is string && data().content.size() <= 900000
+          && data().words is int && byMe('by') && optStr('byName', 120) && stampedNow('at') && opMeta();
+        allow update, delete: if false;
+      }
+    }
+    function validWorkDoc() {
+      return data().keys().hasOnly(['title', 'kind', 'content', 'text', 'words', 'private', 'ownerId', 'ownerName',
+                                    'updatedBy', 'updatedByName', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && str(data().title, 200) && data().kind in ['sermon', 'study', 'sabbath', 'devotional', 'other']
+        && data().content is string && data().content.size() <= 900000
+        && data().text is string && data().text.size() <= 200000
+        && data().words is int && data().private is bool && optStr('ownerName', 120) && optStr('updatedByName', 120)
+        && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
+    }
+
     // The Planner: church events planned by their team. Leaders see and work on plans;
     // Elders start and remove them. The programme, tasks and budget are separate
     // records, so several people can work on one plan at once.

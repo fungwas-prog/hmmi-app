@@ -1185,3 +1185,47 @@ describe('planner', () => {
     await assertSucceeds(deleteDoc(doc(elder(), 'plans/p1')));
   });
 });
+
+describe("Elders' workspace", () => {
+  it('keeps sermons among the Elders; private ones for their writer', async () => {
+    const elder2 = () => db('u-elder2', { roles: ['member', 'elder'], personId: 'p-elder2' });
+    const wd = (uid: string, extra: Record<string, unknown> = {}) => ({
+      title: 'Walking in the Spirit',
+      kind: 'sermon',
+      content: '<h1>Walking in the Spirit</h1>',
+      text: 'Walking in the Spirit',
+      words: 4,
+      private: false,
+      ownerId: uid,
+      ownerName: 'Eli',
+      updatedByName: 'Eli',
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+      ...meta(),
+      ...extra,
+    });
+    await assertSucceeds(setDoc(doc(elder(), 'workDocs/w1'), wd('u-elder')));
+    await assertSucceeds(getDoc(doc(elder2(), 'workDocs/w1')));
+    await assertFails(getDoc(doc(usher(), 'workDocs/w1')));
+    await assertSucceeds(setDoc(doc(elder2(), 'workDocs/w1'), wd('u-elder', { updatedBy: 'u-elder2', text: 'More' })));
+    // Only the writer makes it private, and nobody takes it over.
+    await assertFails(setDoc(doc(elder2(), 'workDocs/w1'), wd('u-elder', { updatedBy: 'u-elder2', private: true })));
+    await assertFails(setDoc(doc(elder2(), 'workDocs/w1'), wd('u-elder2')));
+    await assertSucceeds(setDoc(doc(elder(), 'workDocs/w2'), wd('u-elder', { private: true })));
+    await assertFails(getDoc(doc(elder2(), 'workDocs/w2')));
+    await assertSucceeds(
+      setDoc(doc(elder2(), 'workDocs/w1/versions/v1'), {
+        title: 'x',
+        content: '<p>x</p>',
+        words: 1,
+        by: 'u-elder2',
+        byName: null,
+        at: serverTimestamp(),
+        ...meta(),
+      }),
+    );
+    await assertFails(deleteDoc(doc(elder2(), 'workDocs/w1/versions/v1')));
+    await assertFails(deleteDoc(doc(elder2(), 'workDocs/w1')));
+    await assertSucceeds(deleteDoc(doc(elder(), 'workDocs/w1')));
+  });
+});

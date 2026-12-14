@@ -5,13 +5,18 @@
   import { churchDate } from '../../../shared/attendance';
   import { readingRefs, type Ref } from '../../../shared/bible';
   import { searchNotes, type SermonNote } from '../../../shared/library';
-  import { isLeader, type Role } from '../../../shared/roles';
+  import { isElder, isLeader, type Role } from '../../../shared/roles';
 
   import Media from './Media.svelte';
   import Devotions from './Devotions.svelte';
 
-  let { uid, roles, onbible }: { uid: string; roles: Role[]; onbible: (r: Ref) => void } = $props();
-  type View = 'notes' | 'devotions' | 'recording' | 'video' | 'document';
+  let {
+    uid,
+    roles,
+    onbible,
+    name = '',
+  }: { uid: string; roles: Role[]; onbible: (r: Ref) => void; name?: string } = $props();
+  type View = 'notes' | 'devotions' | 'recording' | 'video' | 'document' | 'workspace';
   const VIEWS: [View, string][] = [
     ['notes', '📝 Notes'],
     ['devotions', '🙏 Devotions'],
@@ -19,10 +24,12 @@
     ['video', '🎬 Videos'],
     ['document', '📄 Documents'],
   ];
+  // The Elders' workspace, for Elders and Admins.
+  const views = $derived(isElder(roles) ? [...VIEWS, ['workspace', '🗂 Workspace'] as [View, string]] : VIEWS);
   // Home's "Devotions this month" opens the Devotions tab.
   const asked = sessionStorage.getItem('hmmi:library-view');
   sessionStorage.removeItem('hmmi:library-view');
-  let view = $state<View>(VIEWS.some(([v]) => v === asked) ? (asked as View) : 'notes');
+  let view = $state<View>([...VIEWS, ['workspace']].some(([v]) => v === asked) ? (asked as View) : 'notes');
 
   const today = churchDate(Date.now());
   let notes = $state<SermonNote[]>([]);
@@ -80,11 +87,16 @@
 <section class="library" aria-labelledby="lib-title">
   <h2 id="lib-title" class="visually-hidden">Library</h2>
   <div class="views" role="tablist" aria-label="Library">
-    {#each VIEWS as [v, label] (v)}
+    {#each views as [v, label] (v)}
       <button role="tab" aria-selected={view === v} class:on={view === v} onclick={() => (view = v)}>{label}</button>
     {/each}
   </div>
-  {#if view === 'devotions'}
+  {#if view === 'workspace'}
+    {#if isElder(roles)}
+      <!-- The editor loads only for Elders, when they open the workspace. -->
+      {#await import('./Workspace.svelte') then { default: Workspace }}<Workspace {uid} {name} />{/await}
+    {/if}
+  {:else if view === 'devotions'}
     <Devotions {uid} {roles} {onbible} />
   {:else if view !== 'notes'}
     {#key view}<Media kind={view} {uid} {roles} />{/key}
