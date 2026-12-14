@@ -48,6 +48,7 @@
   },
   "dependencies": {
     "@capacitor-firebase/authentication": "^8.7.0",
+    "@capacitor-firebase/messaging": "^8.7.0",
     "@capacitor/app": "^9.0.2",
     "@capacitor/core": "^9.1.1",
     "@tonejs/midi": "^2.0.28",

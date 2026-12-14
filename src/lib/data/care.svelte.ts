@@ -4,6 +4,7 @@
  */
 import { collection, onSnapshot, query, where, type Firestore, type Unsubscribe } from 'firebase/firestore';
 import type { SyncEngine } from '../sync/engine';
+import { notifyOthers } from '../push';
 import { kindsHandled, type CareKind, type CareRequest, type CareStatus } from '../../../shared/care';
 import { isCare, isElder, type Role } from '../../../shared/roles';
 
@@ -76,8 +77,9 @@ export class CareData {
   async ask(kind: CareKind, body: string, confidential: boolean) {
     // Wait (briefly, in case of no signal) for the name on the member record.
     await Promise.race([this.named, new Promise((ok) => setTimeout(ok, 4000))]);
+    const id = crypto.randomUUID();
     await this.sync.submit({
-      path: `careRequests/${crypto.randomUUID()}`,
+      path: `careRequests/${id}`,
       data: {
         personId: this.personId,
         name: this.myName().slice(0, 120) || null,
@@ -89,6 +91,7 @@ export class CareData {
       stamp: ['createdAt'],
       label: `Ask for ${kind}`,
     });
+    notifyOthers('care', id);
   }
 
   async step(r: CareRequest, status: CareStatus, note = '') {

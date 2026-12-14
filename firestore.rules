@@ -595,6 +595,18 @@ service cloud.firestore {
       allow delete: if isElder();
     }
 
+    // Phones that take push notifications: the token, its account and roles (as on the
+    // sign-in token, so nobody gets notices meant for a role they do not have). Only
+    // Cloud Functions read them; each account adds and removes its own.
+    match /pushTokens/{token} {
+      allow create, update: if isMember() && token.size() <= 400
+        && data().keys().hasOnly(['uid', 'roles', 'platform', 'at'])
+        && data().uid == uid() && data().roles == roles()
+        && data().platform in ['web', 'android'] && data().at == request.time;
+      allow delete: if signedIn() && resource.data.uid == uid();
+      allow read: if false;
+    }
+
     // Problems on members' phones, for the Admin (Admin → Error log). Never changed.
     match /errorLog/{id} {
       allow read, delete: if isAdmin();

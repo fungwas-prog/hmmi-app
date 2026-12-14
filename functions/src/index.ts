@@ -112,8 +112,12 @@ export const signOutDevices = onCall(async (req) => {
     throw new HttpsError('not-found', 'No such account.');
   });
   await auth.revokeRefreshTokens(target);
+  // And it stops taking notifications.
+  const tokens = await getFirestore().collection('pushTokens').where('uid', '==', target).get();
+  await Promise.all(tokens.docs.map((d) => d.ref.delete()));
   await getFirestore()
     .doc(`users/${target}`)
     .set({ signedOutAt: FieldValue.serverTimestamp(), signedOutBy: req.auth.uid }, { merge: true });
   return { ok: true };
 });
+export { notify } from './push.js';

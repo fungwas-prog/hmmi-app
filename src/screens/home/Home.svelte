@@ -5,6 +5,7 @@
   import { syncFor } from '../../lib/sync/index.svelte';
   import { addDays, churchDate, DEFAULT_MEETINGS, type Meeting } from '../../../shared/attendance';
   import WaitingCard from './WaitingCard.svelte';
+  import { notifyOthers } from '../../lib/push';
   import TodayWord from './TodayWord.svelte';
   import TodayCard from './TodayCard.svelte';
   import HomeEditor, { type Kind, type Values } from './HomeEditor.svelte';
@@ -132,6 +133,8 @@
   async function save(path: string, data: Values) {
     const sync = await syncFor(uid);
     await sync.submit({ path, data, byFields: ['updatedBy'], stamp: ['updatedAt'], label: `Home: ${path}` });
+    if (path.startsWith('announcements/') && data.status === 'published')
+      notifyOthers('announcement', path.split('/')[1]!);
     toast = 'Saved';
     setTimeout(() => (toast = ''), 2500);
   }

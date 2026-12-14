@@ -6,8 +6,10 @@
   import SyncDot from '../lib/SyncDot.svelte';
   import { connection } from '../lib/connection.svelte';
   import { startBackgroundDownloads } from '../lib/content/background';
+  import { disablePush, enablePush, onPushTap, pushOn, pushSupported, refreshPush } from '../lib/push';
 
   startBackgroundDownloads();
+  void refreshPush();
 
   let { user, access }: { user: User; access: AccessClaims } = $props();
 
@@ -83,6 +85,23 @@
   function go(tab: Tab) {
     current = tab;
     localStorage.setItem('hmmi:tab', tab);
+  }
+  // A tapped notification opens its screen.
+  void onPushTap((t) => {
+    if (screensFor(roles).includes(t as Tab)) go(t as Tab);
+  });
+  let push = $state(pushOn());
+  let pushMsg = $state('');
+  async function togglePush() {
+    if (push) {
+      await disablePush();
+      push = false;
+      pushMsg = 'Notifications are off for this phone.';
+    } else {
+      pushMsg = 'Turning on…';
+      pushMsg = await enablePush();
+      push = pushOn();
+    }
   }
   /** Opens the Bible at a passage (from Home's readings). */
   let bibleAt = $state<{ book: number; chapter: number; verse?: number } | null>(null);
@@ -221,6 +240,18 @@
         {#await import('./Conflicts.svelte') then { default: Conflicts }}
           <Conflicts uid={user.uid} />
         {/await}
+      {/if}
+      {#if pushSupported()}
+        <section class="card" aria-labelledby="push-title">
+          <h2 id="push-title">🔔 Notifications</h2>
+          <p class="muted">
+            Announcements, and anything waiting for you: expense requests, care requests, news on your own requests.
+          </p>
+          <button class="btn" class:btn-primary={!push} onclick={togglePush}>
+            {push ? 'Turn off on this phone' : 'Turn on notifications'}
+          </button>
+          {#if pushMsg}<p role="status">{pushMsg}</p>{/if}
+        </section>
       {/if}
       <section class="card">
         <h2>More</h2>

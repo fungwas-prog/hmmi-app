@@ -8,6 +8,7 @@ import { DEFAULT_MEETINGS, weekStart, type AwayReason, type Meeting } from '../.
 import { onRoll } from '../../../shared/people';
 import { isElder, type Role } from '../../../shared/roles';
 import type { SyncEngine } from '../sync/engine';
+import { notifyOthers } from '../push';
 
 export interface RegisterPerson {
   id: string;
@@ -111,8 +112,9 @@ export class RegisterData {
   async askVisit(person: RegisterPerson, note: string) {
     if (!this.sync) return;
     this.asked = new Set([...this.asked, person.id]);
+    const id = crypto.randomUUID();
     await this.sync.submit({
-      path: `careRequests/${crypto.randomUUID()}`,
+      path: `careRequests/${id}`,
       data: {
         personId: person.id,
         name: person.name.slice(0, 120),
@@ -124,6 +126,7 @@ export class RegisterData {
       stamp: ['createdAt'],
       label: `Visit for ${person.name}`,
     });
+    notifyOthers('care', id);
   }
 
   stop() {

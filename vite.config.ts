@@ -33,6 +33,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,woff2}', 'icons/{favicon-32,icon-192,apple-touch-icon}.png'],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
+        // Push notifications (public/push-sw.js).
+        importScripts: ['push-sw.js'],
       },
     }),
   ],

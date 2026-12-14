@@ -1102,3 +1102,15 @@ describe('error log', () => {
     await assertSucceeds(deleteDoc(doc(admin(), 'errorLog/e1')));
   });
 });
+
+describe('push tokens', () => {
+  it('lets each account register its own phone, with its real roles', async () => {
+    const t = (uid: string, roles: string[]) => ({ uid, roles, platform: 'web', at: serverTimestamp() });
+    await assertSucceeds(setDoc(doc(member(), 'pushTokens/tok1'), t('u-ann', ['member'])));
+    await assertFails(setDoc(doc(member(), 'pushTokens/tok2'), t('u-ann', ['member', 'elder'])));
+    await assertFails(setDoc(doc(member(), 'pushTokens/tok3'), t('u-other', ['member'])));
+    await assertFails(getDoc(doc(member(), 'pushTokens/tok1')));
+    await assertFails(deleteDoc(doc(usher(), 'pushTokens/tok1')));
+    await assertSucceeds(deleteDoc(doc(member(), 'pushTokens/tok1')));
+  });
+});

@@ -63,6 +63,8 @@ export async function signOutAndWipe(notice?: string): Promise<void> {
   if (notice) sessionStorage.setItem('hmmi:notice', notice);
   // Keeps the screen on "Signing out…" until the page reloads clean.
   sessionStorage.setItem('hmmi:wiping', '1');
+  // This phone stops taking the person's notifications.
+  await import('./push').then((m) => m.forgetPush()).catch(() => {});
   // Delete the data first and sign out after, so the sign-in screen only
   // appears once nothing of this person's is left on the phone.
   const [{ clearIndexedDbPersistence, terminate }, db] = await Promise.all([import('firebase/firestore'), getDb()]);

@@ -20,6 +20,7 @@ import { DEFAULT_FUNDS, type Fund } from '../../../shared/finance';
 import { requestNumber, type ExpenseRequest, type Step } from '../../../shared/expenses';
 import { isElder, isTreasurer, type Role } from '../../../shared/roles';
 import type { SyncEngine } from '../sync/engine';
+import { notifyOthers } from '../push';
 
 const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
 
@@ -128,6 +129,7 @@ export class ExpensesData {
       stamp: ['createdAt'],
       label: `Expense request ${id}`,
     });
+    notifyOthers('expense', id);
     return id;
   }
 
@@ -164,6 +166,7 @@ export class ExpensesData {
         ...(pay!.ref.trim() ? { paidRef: pay!.ref.trim().slice(0, 60) } : {}),
       };
     await updateDoc(doc(this.db, 'expenseRequests', id), change);
+    notifyOthers('expense', id);
   }
 
   close() {
