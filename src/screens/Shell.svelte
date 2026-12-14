@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TestCopyNotice from '../lib/TestCopyNotice.svelte';
   import type { User } from 'firebase/auth';
   import { isElder, screensFor, tabsFor, type AccessClaims, type Tab } from '../../shared/roles';
   import { signOutAndWipe } from '../lib/auth';
@@ -81,8 +82,6 @@
     signingOut = true;
     await signOutAndWipe();
   }
-  // The test copy says so on every screen: the church's records are on Live.
-  const isTestCopy = import.meta.env.VITE_FIREBASE_PROJECT_ID === 'hmmi-activity-book-test';
 </script>
 
 <div class="shell">
@@ -94,12 +93,7 @@
   </header>
 
   <main id="main" tabindex="-1">
-    {#if isTestCopy}
-      <p class="testcopy" role="note">
-        This is the <b>test copy</b>: nothing entered here reaches the church's records. Please use
-        <a href="https://hmmi-activity-book.web.app">hmmi-activity-book.web.app</a>.
-      </p>
-    {/if}
+    <TestCopyNotice />
     {#if current === 'home'}
       {#await import('./home/Home.svelte') then { default: Home }}
         <Home
@@ -295,20 +289,6 @@
   }
   .card p {
     margin: 0 0 0.75rem;
-  }
-  .testcopy {
-    max-width: 60rem;
-    margin: 0 auto 0.75rem;
-    border-radius: var(--radius);
-    padding: 0.5rem 1rem;
-    background: #fff4d6;
-    color: #5c3d00;
-    border: 1px solid #f0c36d;
-    font-size: var(--text-sm);
-  }
-  .testcopy a {
-    color: inherit;
-    font-weight: 700;
   }
   nav {
     position: sticky;

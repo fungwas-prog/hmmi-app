@@ -1,5 +1,6 @@
 <script lang="ts">
   import { signInWithGoogle } from '../lib/auth';
+  import TestCopyNotice from '../lib/TestCopyNotice.svelte';
 
   let { notice }: { notice?: string } = $props();
   let busy = $state(false);
@@ -25,6 +26,7 @@
 </script>
 
 <main class="signin">
+  <TestCopyNotice />
   <h1>HMMI Activity Book</h1>
   <p class="lead">Check-in, register, care and hymns for our church family.</p>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
