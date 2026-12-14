@@ -1,0 +1,56 @@
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { grant, makeAdmin, seedPeople } from './helpers';
+
+test.beforeAll(async () => {
+  await seedPeople({ 'p-admin': 'Pat Admin', 'p-una': 'Una Usher' });
+  await makeAdmin('pat@example.com', 'p-admin');
+  await grant('pat@example.com', 'una@example.com', 'p-una', ['usher']);
+});
+
+async function as(browser: Browser, baseURL: string | undefined, email: string): Promise<Page> {
+  const page = await (await browser.newContext({ baseURL })).newPage();
+  await page.goto('/');
+  await page.waitForFunction(() => '__hmmiTestSignIn' in window);
+  await page.evaluate(
+    (e) => (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn(e),
+    email,
+  );
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  return page;
+}
+
+async function openAdmin(page: Page) {
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  if (await nav.getByRole('button', { name: 'Admin' }).count())
+    await nav.getByRole('button', { name: 'Admin' }).click();
+  else await page.getByRole('navigation', { name: 'Shortcuts' }).getByRole('button', { name: 'Admin' }).click();
+}
+
+test('an Admin views the app as an usher, reads the error log and signs out a lost phone', async ({
+  browser,
+}, info) => {
+  const base = info.project.use.baseURL;
+  const una = await as(browser, base, 'una@example.com');
+  // A problem on Una's phone is reported to the error log.
+  await una.evaluate(() => setTimeout(() => Promise.reject(new Error('Something broke on Una’s phone'))));
+
+  const pat = await as(browser, base, 'pat@example.com');
+  await openAdmin(pat);
+  await expect(pat.getByRole('region', { name: /Error log/ })).toContainText('Something broke on Una’s phone');
+
+  // View as an usher: their tabs, no Admin; then back.
+  await pat.getByRole('region', { name: 'View as' }).getByRole('button', { name: 'Usher' }).click();
+  await expect(pat.getByRole('status').filter({ hasText: 'Viewing as Usher' })).toBeVisible();
+  const nav = pat.getByRole('navigation', { name: 'Main' });
+  await expect(nav.getByRole('button', { name: 'Check-In' })).toBeVisible();
+  await expect(nav.getByRole('button', { name: 'Admin' })).toHaveCount(0);
+  await pat.getByRole('button', { name: 'Stop' }).click();
+  await expect(pat.getByRole('region', { name: 'View as' })).toBeVisible();
+
+  // Una's phone is lost: sign her out everywhere; her phone wipes and shows sign-in.
+  const row = pat.getByRole('row').filter({ hasText: 'Una Usher' });
+  await row.getByRole('button', { name: 'Sign out phones' }).click();
+  await row.getByRole('button', { name: 'Sure? Sign out' }).click();
+  await expect(pat.getByRole('status').filter({ hasText: 'Una Usher is signed out on every phone' })).toBeVisible();
+  await expect(una.getByText('This account was signed out on all phones.')).toBeVisible({ timeout: 15_000 });
+});

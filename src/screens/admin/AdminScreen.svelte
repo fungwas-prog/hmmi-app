@@ -1,14 +1,26 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { collection, doc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
-  import { getDb } from '../../lib/firebase';
+  import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, type Unsubscribe } from 'firebase/firestore';
+  import { getDb, getFns } from '../../lib/firebase';
+  import type { Role } from '../../../shared/roles';
   import { syncFor } from '../../lib/sync/index.svelte';
   import type { SyncEngine } from '../../lib/sync/engine';
   import { DEFAULT_MEETINGS, slugify, type Meeting } from '../../../shared/attendance';
   import { DEFAULT_FUNDS, type Fund } from '../../../shared/finance';
 
-  let { uid, admin }: { uid: string; admin: boolean } = $props();
+  let {
+    uid,
+    admin,
+    onviewas = () => {},
+  }: { uid: string; admin: boolean; onviewas?: (roles: Role[]) => void } = $props();
 
+  interface LoggedError {
+    id: string;
+    message: string;
+    where: string;
+    device: string;
+    at: number;
+  }
   interface Account {
     key: string;
     email: string;
@@ -38,6 +50,9 @@
   let loadedMeetings = false;
   let loadedFunds = false;
   let toast = $state('');
+  let errors = $state<LoggedError[]>([]);
+  let openError = $state('');
+  let signingOut = $state('');
   let error = $state('');
   let sync: SyncEngine | null = null;
   const stops: Unsubscribe[] = [];
@@ -67,6 +82,36 @@
   const meetingsChanged = $derived(JSON.stringify(meetings) !== savedMeetings);
   const fundsChanged = $derived(JSON.stringify(funds) !== savedFunds);
 
+  /** Signs an account out on every phone (a lost or stolen phone). */
+  async function signOutEverywhere(a: Account) {
+    if (signingOut !== a.key) {
+      signingOut = a.key;
+      return say(`Tap again to sign ${a.name} out on every phone`);
+    }
+    signingOut = '';
+    try {
+      const { httpsCallable } = await import('firebase/functions');
+      await httpsCallable(await getFns(), 'signOutDevices')({ uid: a.key });
+      say(`${a.name} is signed out on every phone`);
+    } catch (e) {
+      say(`Could not sign out: ${(e as Error).message}`);
+    }
+  }
+  async function clearErrors() {
+    const db = await getDb();
+    await Promise.all(errors.map((e) => deleteDoc(doc(db, 'errorLog', e.id)).catch(() => {})));
+  }
+  const when = (ms: number) =>
+    new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const VIEW_AS: [string, Role[]][] = [
+    ['Member', ['member']],
+    ['Usher', ['member', 'usher']],
+    ['Deacon', ['member', 'deacon']],
+    ['Care team', ['member', 'care']],
+    ['Treasurer', ['member', 'treasurer']],
+    ['Elder', ['member', 'elder']],
+  ];
+
   async function start() {
     const db = await getDb();
     sync = await syncFor(uid);
@@ -85,6 +130,22 @@
           }))),
         () => {},
       ),
+      ...(admin
+        ? [
+            onSnapshot(
+              query(collection(db, 'errorLog'), orderBy('at', 'desc'), limit(50)),
+              (s) =>
+                (errors = s.docs.map((d) => ({
+                  id: d.id,
+                  message: String(d.get('message') ?? ''),
+                  where: String(d.get('where') ?? ''),
+                  device: String(d.get('device') ?? ''),
+                  at: (d.get('at')?.toMillis?.() as number | undefined) ?? Date.now(),
+                }))),
+              () => {},
+            ),
+          ]
+        : []),
       onSnapshot(
         collection(db, 'pendingAccess'),
         (s) =>
@@ -197,7 +258,11 @@
     <p class="muted">To change someone's roles, open their page in People, then App access.</p>
     <div class="scroll">
       <table>
-        <thead><tr><th>Name</th><th>Roles</th><th>Account</th></tr></thead>
+        <thead>
+          <tr>
+            <th>Name</th><th>Roles</th><th>Account</th>{#if admin}<th></th>{/if}
+          </tr>
+        </thead>
         <tbody>
           {#each accounts as a (a.key)}
             <tr>
@@ -207,6 +272,15 @@
               </td>
               <td>{a.roles.map((r) => ROLE[r] ?? r).join(', ')}</td>
               <td>{a.signedIn ? 'Signed in' : 'Waiting for first sign-in'}</td>
+              {#if admin}
+                <td>
+                  {#if a.signedIn && a.key !== uid}
+                    <button class="btn small" onclick={() => signOutEverywhere(a)}>
+                      {signingOut === a.key ? 'Sure? Sign out' : 'Sign out phones'}
+                    </button>
+                  {/if}
+                </td>
+              {/if}
             </tr>
           {/each}
         </tbody>
@@ -215,6 +289,36 @@
   </section>
 
   {#if admin}
+    <section class="panel" aria-labelledby="va-title">
+      <h3 id="va-title">View as</h3>
+      <p class="muted">See the app as someone with that role sees it: the tabs and screens they have.</p>
+      <div class="viewas">
+        {#each VIEW_AS as [label, r] (label)}
+          <button class="btn small" onclick={() => onviewas(r)}>{label}</button>
+        {/each}
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="err-title">
+      <h3 id="err-title">Error log ({errors.length})</h3>
+      {#if !errors.length}
+        <p class="muted">No problems reported from members' phones.</p>
+      {:else}
+        <ul class="errors">
+          {#each errors as e (e.id)}
+            <li>
+              <button class="err" onclick={() => (openError = openError === e.id ? '' : e.id)}>
+                <span class="muted small">{when(e.at)} · {e.where}</span>
+                <span>{e.message}</span>
+              </button>
+              {#if openError === e.id}<p class="muted small">{e.device}</p>{/if}
+            </li>
+          {/each}
+        </ul>
+        <button class="btn small" onclick={clearErrors}>Clear the log</button>
+      {/if}
+    </section>
+
     <section class="panel" aria-labelledby="mt-title">
       <h3 id="mt-title">Meetings</h3>
       <p class="muted">
@@ -400,5 +504,27 @@
     border-radius: var(--radius);
     background: var(--c-text);
     color: var(--c-bg);
+  }
+  .viewas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .errors {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 0.5rem;
+  }
+  .err {
+    display: grid;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    border-top: 1px solid var(--c-border);
+    background: none;
+    color: inherit;
+    padding: 0.4rem 0;
+    cursor: pointer;
+    overflow-wrap: anywhere;
   }
 </style>

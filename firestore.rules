@@ -595,6 +595,16 @@ service cloud.firestore {
       allow delete: if isElder();
     }
 
+    // Problems on members' phones, for the Admin (Admin → Error log). Never changed.
+    match /errorLog/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if signedIn()
+        && data().keys().hasOnly(['message', 'stack', 'where', 'device', 'by', 'at'])
+        && str(data().message, 500) && data().stack is string && data().stack.size() <= 2000
+        && str(data().where, 100) && str(data().device, 200) && data().by == uid() && data().at == request.time;
+      allow update: if false;
+    }
+
     match /config/{docId} {
       allow read: if isMember();
       // Settings from the Admin screen: the meetings list and the finance categories.

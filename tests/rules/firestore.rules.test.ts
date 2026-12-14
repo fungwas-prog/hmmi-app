@@ -1081,3 +1081,24 @@ describe('duty rota', () => {
     await assertFails(setDoc(doc(elder(), 'duties/not-a-service'), rota('u-elder')));
   });
 });
+
+describe('error log', () => {
+  it('takes reports from anyone signed in; only Admins read them', async () => {
+    const report = (uid: string, extra: Record<string, unknown> = {}) => ({
+      message: 'TypeError: x is undefined',
+      stack: 'at f (app.js:1)',
+      where: '#home',
+      device: 'Android Chrome',
+      by: uid,
+      at: serverTimestamp(),
+      ...extra,
+    });
+    await assertSucceeds(setDoc(doc(member(), 'errorLog/e1'), report('u-ann')));
+    await assertFails(setDoc(doc(member(), 'errorLog/e2'), report('u-other')));
+    await assertFails(setDoc(doc(member(), 'errorLog/e3'), report('u-ann', { email: 'x@y.z' })));
+    await assertFails(getDoc(doc(elder(), 'errorLog/e1')));
+    await assertSucceeds(getDoc(doc(admin(), 'errorLog/e1')));
+    await assertFails(updateDoc(doc(admin(), 'errorLog/e1'), { message: 'x' }));
+    await assertSucceeds(deleteDoc(doc(admin(), 'errorLog/e1')));
+  });
+});

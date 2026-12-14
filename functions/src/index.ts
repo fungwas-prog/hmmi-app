@@ -1,9 +1,9 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
-import { claimsFrom, sessionExpired } from '../../shared/roles.js';
+import { claimsFrom, isAdmin, sessionExpired } from '../../shared/roles.js';
 import { AccessError, applyAccessChange, parseAccessRequest, planAccessChange } from './access.js';
 
 initializeApp();
@@ -94,4 +94,26 @@ export const claimAccess = onCall(async (req) => {
   }
   await pending.ref.update({ appliedTo: req.auth.uid, appliedAt: new Date() });
   return { claimed: true, roles: parsed.request.roles };
+});
+
+/**
+ * Signs an account out on every phone (a lost or stolen phone). Admins for anyone;
+ * anyone for themselves. Revoking stops new sign-in tokens; signedOutAt tells the
+ * app on each phone to wipe its data and sign out as soon as it is online.
+ */
+export const signOutDevices = onCall(async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Please sign in.');
+  const claims = claimsFrom(req.auth.token as Record<string, unknown>);
+  const target = typeof req.data?.uid === 'string' ? req.data.uid : req.auth.uid;
+  if (target !== req.auth.uid && !(claims && isAdmin(claims.roles)))
+    throw new HttpsError('permission-denied', 'Only an Admin can sign out someone else.');
+  const auth = getAuth();
+  await auth.getUser(target).catch(() => {
+    throw new HttpsError('not-found', 'No such account.');
+  });
+  await auth.revokeRefreshTokens(target);
+  await getFirestore()
+    .doc(`users/${target}`)
+    .set({ signedOutAt: FieldValue.serverTimestamp(), signedOutBy: req.auth.uid }, { merge: true });
+  return { ok: true };
 });

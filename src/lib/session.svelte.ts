@@ -87,6 +87,13 @@ export function startSession() {
       doc(db, 'users', user.uid),
       (snap) => {
         if (!snap.exists()) return;
+        // Signed out from every phone (a lost phone): wipe this one once it hears of it.
+        const out = (snap.get('signedOutAt') as { toMillis?: () => number } | undefined)?.toMillis?.();
+        if (out)
+          void user.getIdTokenResult().then((t) => {
+            if (out > Date.parse(t.authTime))
+              void signOutAndWipe('This account was signed out on all phones. Sign in again to continue.');
+          });
         void syncRoles(user, {
           roles: (snap.get('roles') as string[] | undefined) ?? [],
           personId: (snap.get('personId') as string | null) ?? null,

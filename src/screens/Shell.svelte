@@ -1,7 +1,7 @@
 <script lang="ts">
   import TestCopyNotice from '../lib/TestCopyNotice.svelte';
   import type { User } from 'firebase/auth';
-  import { isElder, screensFor, tabsFor, type AccessClaims, type Tab } from '../../shared/roles';
+  import { isElder, screensFor, tabsFor, type AccessClaims, type Role, type Tab } from '../../shared/roles';
   import { signOutAndWipe } from '../lib/auth';
   import SyncDot from '../lib/SyncDot.svelte';
   import { connection } from '../lib/connection.svelte';
@@ -52,13 +52,31 @@
     admin: 'Admin',
   };
 
-  const tabs = $derived(tabsFor(access.roles));
+  // An Admin can see the app as a role sees it (Admin → View as), until they stop.
+  const realAdmin = $derived(access.roles.includes('admin'));
+  let viewAs = $state<Role[] | null>(
+    (() => {
+      try {
+        return JSON.parse(sessionStorage.getItem('hmmi:view-as') ?? 'null');
+      } catch {
+        return null;
+      }
+    })(),
+  );
+  const roles = $derived(realAdmin && viewAs ? viewAs : access.roles);
+  function setViewAs(r: Role[] | null) {
+    viewAs = r;
+    if (r) sessionStorage.setItem('hmmi:view-as', JSON.stringify(r));
+    else sessionStorage.removeItem('hmmi:view-as');
+    go(r ? 'home' : 'admin');
+  }
+  const tabs = $derived(tabsFor(roles));
   // Screens that do not fit in the bar are reached from More.
-  const extra = $derived(screensFor(access.roles).filter((t) => !tabs.includes(t)));
+  const extra = $derived(screensFor(roles).filter((t) => !tabs.includes(t)));
   // Reopen on the tab used last (sign-out clears it), so an usher lands straight on Check-In.
   const saved = localStorage.getItem('hmmi:tab') as Tab | null;
   // svelte-ignore state_referenced_locally
-  let current = $state<Tab>(saved && screensFor(access.roles).includes(saved) ? saved : 'home');
+  let current = $state<Tab>(saved && screensFor(roles).includes(saved) ? saved : 'home');
   function go(tab: Tab) {
     current = tab;
     localStorage.setItem('hmmi:tab', tab);
@@ -72,6 +90,22 @@
   let signingOut = $state(false);
   let warnUnsent = $state(false);
   let showOutbox = $state(false);
+
+  let sureEverywhere = $state(false);
+  async function everywhere() {
+    if (!sureEverywhere) return void (sureEverywhere = true);
+    signingOut = true;
+    try {
+      const [{ httpsCallable }, { getFns }] = await Promise.all([
+        import('firebase/functions'),
+        import('../lib/firebase'),
+      ]);
+      await httpsCallable(await getFns(), 'signOutDevices')({});
+    } catch {
+      /* Offline: this phone signs out now; the others when the change reaches them. */
+    }
+    await signOutAndWipe();
+  }
 
   async function signOut() {
     // As in Version 55: never lose unsent check-ins by signing out without a warning.
@@ -93,17 +127,26 @@
   </header>
 
   <main id="main" tabindex="-1">
+    {#if realAdmin && viewAs}
+      <p class="viewing" role="status">
+        👁 Viewing as {viewAs
+          .filter((r) => r !== 'member')
+          .map((r) => ROLE_LABELS[r])
+          .join(', ') || 'Member'}: the tabs and screens they have.
+        <button class="btn small" onclick={() => setViewAs(null)}>Stop</button>
+      </p>
+    {/if}
     <TestCopyNotice />
     {#if current === 'home'}
       {#await import('./home/Home.svelte') then { default: Home }}
         <Home
           uid={user.uid}
-          elder={isElder(access.roles)}
+          elder={isElder(roles)}
           personId={access.personId}
-          roles={access.roles}
-          roleLabels={access.roles.map((r) => ROLE_LABELS[r]).join(', ')}
+          {roles}
+          roleLabels={roles.map((r) => ROLE_LABELS[r]).join(', ')}
           fallbackName={user.displayName ?? user.email ?? ''}
-          shortcuts={screensFor(access.roles)
+          shortcuts={screensFor(roles)
             .filter((t) => t !== 'home')
             .map((t) => ({ tab: t, label: TAB_LABELS[t], icon: TAB_ICONS[t] }))}
           ongo={go}
@@ -116,7 +159,7 @@
       {/await}
     {:else if current === 'hymns'}
       {#await import('./hymns/HymnsScreen.svelte') then { default: HymnsScreen }}
-        <HymnsScreen uid={user.uid} elder={isElder(access.roles)} />
+        <HymnsScreen uid={user.uid} elder={isElder(roles)} />
       {/await}
     {:else if current === 'bible'}
       {#await import('./bible/BibleScreen.svelte') then { default: BibleScreen }}
@@ -124,11 +167,11 @@
       {/await}
     {:else if current === 'register'}
       {#await import('./register/RegisterScreen.svelte') then { default: RegisterScreen }}
-        <RegisterScreen uid={user.uid} roles={access.roles} />
+        <RegisterScreen uid={user.uid} {roles} />
       {/await}
     {:else if current === 'people'}
       {#await import('./people/PeopleScreen.svelte') then { default: PeopleScreen }}
-        <PeopleScreen uid={user.uid} elder={isElder(access.roles)} admin={access.roles.includes('admin')} />
+        <PeopleScreen uid={user.uid} elder={isElder(roles)} admin={roles.includes('admin')} />
       {/await}
     {:else if current === 'finance'}
       {#await import('./finance/FinanceScreen.svelte') then { default: FinanceScreen }}
@@ -136,34 +179,19 @@
       {/await}
     {:else if current === 'expenses'}
       {#await import('./expenses/ExpensesScreen.svelte') then { default: ExpensesScreen }}
-        <ExpensesScreen
-          uid={user.uid}
-          roles={access.roles}
-          personId={access.personId}
-          name={user.displayName ?? user.email ?? ''}
-        />
+        <ExpensesScreen uid={user.uid} {roles} personId={access.personId} name={user.displayName ?? user.email ?? ''} />
       {/await}
     {:else if current === 'care'}
       {#await import('./care/CareScreen.svelte') then { default: CareScreen }}
-        <CareScreen
-          uid={user.uid}
-          roles={access.roles}
-          personId={access.personId}
-          name={user.displayName ?? user.email ?? ''}
-        />
+        <CareScreen uid={user.uid} {roles} personId={access.personId} name={user.displayName ?? user.email ?? ''} />
       {/await}
     {:else if current === 'deacons'}
       {#await import('./deacons/Deacons.svelte') then { default: Deacons }}
-        <Deacons
-          uid={user.uid}
-          roles={access.roles}
-          personId={access.personId}
-          name={user.displayName ?? user.email ?? ''}
-        />
+        <Deacons uid={user.uid} {roles} personId={access.personId} name={user.displayName ?? user.email ?? ''} />
       {/await}
     {:else if current === 'library'}
       {#await import('./library/Library.svelte') then { default: Library }}
-        <Library uid={user.uid} roles={access.roles} onbible={openBible} />
+        <Library uid={user.uid} {roles} onbible={openBible} />
       {/await}
     {:else if current === 'roles'}
       {#await import('./roles/Roles.svelte') then { default: Roles }}
@@ -175,7 +203,7 @@
       {/await}
     {:else if current === 'admin'}
       {#await import('./admin/AdminScreen.svelte') then { default: AdminScreen }}
-        <AdminScreen uid={user.uid} admin={access.roles.includes('admin')} />
+        <AdminScreen uid={user.uid} admin={roles.includes('admin')} onviewas={setViewAs} />
       {/await}
     {:else if current === 'more'}
       {#if extra.length}
@@ -186,7 +214,7 @@
           </div>
         </section>
       {/if}
-      {#if isElder(access.roles)}
+      {#if isElder(roles)}
         {#await import('./Conflicts.svelte') then { default: Conflicts }}
           <Conflicts uid={user.uid} />
         {/await}
@@ -202,6 +230,12 @@
         <button class="btn" onclick={signOut} disabled={signingOut}>
           {signingOut ? 'Signing out…' : 'Sign out and remove my data from this phone'}
         </button>
+        <p class="muted">
+          Lost a phone? Sign out on every phone; each removes your data the next time it is online.
+          <button class="btn" onclick={everywhere} disabled={signingOut}>
+            {sureEverywhere ? 'Sure? Sign out everywhere' : 'Sign out on all my phones'}
+          </button>
+        </p>
       </section>
     {:else}
       <section class="card">
@@ -382,5 +416,23 @@
       background: var(--c-accent);
       box-shadow: inset 3px 0 0 var(--c-brand);
     }
+  }
+  .viewing {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    margin: 0 0 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius);
+    background: var(--c-accent);
+  }
+  .viewing .small {
+    min-height: 36px;
+    padding: 0 0.8rem;
+  }
+  .muted {
+    color: var(--c-muted);
+    font-size: var(--text-sm);
   }
 </style>
