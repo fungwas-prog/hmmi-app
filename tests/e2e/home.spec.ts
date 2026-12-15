@@ -166,3 +166,15 @@ test('birthdays: day and month for everyone, a greeting for ushers, and members 
     .toMatchObject({ name: 'Mo Member', md: '03-14' });
   expect(Object.keys((await readAll('birthdays')).find((d) => d.id === 'p-mo')!.data)).not.toContain('year');
 });
+
+test('the user guide shows each person their topics first, and searches', async ({ page }) => {
+  await signIn(page, 'mo@example.com');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'Guide' }).click();
+  await expect(page.getByRole('heading', { name: '📘 How to use the app' })).toBeVisible();
+  await page.getByRole('button', { name: /Bible/ }).first().click();
+  await expect(page.getByText(/Tap or click verses to select them/)).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search the guide' }).fill('receipt');
+  await expect(page.getByRole('heading', { name: 'For other roles' })).toBeVisible();
+  await expect(page.getByTestId('guide-topic').filter({ hasText: 'Expense requests' })).toBeVisible();
+});

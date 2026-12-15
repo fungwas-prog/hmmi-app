@@ -1,0 +1,247 @@
+/**
+ * The user guide (More → Guide): how to use each part of the app, step by step.
+ * Topics carry the roles they are for, so each person sees theirs first.
+ */
+import type { Role } from './roles.js';
+
+export interface GuideTopic {
+  id: string;
+  icon: string;
+  title: string;
+  /** Who it is for: everyone, or these roles (Admins see all). */
+  for: 'everyone' | Role[];
+  steps: string[];
+  tips?: string[];
+}
+
+export const GUIDE: GuideTopic[] = [
+  {
+    id: 'start',
+    icon: '👋',
+    title: 'Getting started',
+    for: 'everyone',
+    steps: [
+      'Open the app and tap “Sign in with Google”. Use the Gmail address the church has for you.',
+      'The first time, the app links your account to your name on the church roll. If it says you are not linked yet, ask an Elder to give you app access.',
+      'The tabs at the bottom (on a computer, on the left) open each part of the app. Everything else is under More.',
+      'The dot at the top right shows whether your changes have reached the church’s records: green is sent, orange is waiting for the internet. Tap it to see what is waiting.',
+    ],
+    tips: [
+      'The app works without the internet. What you do is kept on the phone and sent when you are online again.',
+      'To add the app to your phone’s home screen, use the browser’s menu: “Add to Home screen” (Android) or Share → “Add to Home Screen” (iPhone).',
+    ],
+  },
+  {
+    id: 'home',
+    icon: '🏠',
+    title: 'Home',
+    for: 'everyone',
+    steps: [
+      'Home shows today: the service and who is on duty, today’s word (the reading and devotion), service notes, announcements and what is coming up.',
+      'If something is waiting for you (an expense to approve, a visit to make, news on your request), it is listed under “Waiting for you”. Tap a line to go there.',
+      'Tap a Bible reading to open it in the Bible.',
+      'Birthdays coming up are shown. If yours is not there, tell the app your birthday (day and month only).',
+    ],
+  },
+  {
+    id: 'bible',
+    icon: '📖',
+    title: 'Bible',
+    for: 'everyone',
+    steps: [
+      'Choose the translation (KJV or BSB), then the book and chapter, or type a passage such as “John 3:16”.',
+      'Tap or click verses to select them (several at once). Then Copy, Share (WhatsApp and others) or Read from there aloud. Tap a verse again to leave it out; Clear to start again.',
+      'A A changes the text size. 🔊 Read aloud reads verse by verse, into the next chapter.',
+      'Save the Bible on your phone once (on Wi-Fi) to read it with no internet. On Wi-Fi the app does this by itself.',
+    ],
+  },
+  {
+    id: 'hymns',
+    icon: '🎵',
+    title: 'Hymns',
+    for: 'everyone',
+    steps: [
+      'Choose the hymn book, then type the number on the keypad and tap Open, or search by title or words.',
+      '★ keeps a hymn in your favourites. Topics lists hymns by subject.',
+      '▶ plays the tune; Present shows the words large for a projector.',
+      'Save the music on the phone (Music on this phone) to play tunes with no internet.',
+    ],
+  },
+  {
+    id: 'care',
+    icon: '🙏',
+    title: 'Care: prayer, help and visits',
+    for: 'everyone',
+    steps: [
+      'Ask for prayer, practical help or a visit. Write a few words and send.',
+      'Tick “Confidential” on a prayer request to share it with the Elders only.',
+      'You see your requests and what the team has done about them.',
+    ],
+  },
+  {
+    id: 'care-team',
+    icon: '🏠',
+    title: 'Care team: requests and visits',
+    for: ['care', 'elder'],
+    steps: [
+      'Requests: take one (“I’ll handle it”), then mark it done with a short note.',
+      'Visits & calls: “Who to visit” lists those who asked, were sick, are new or have missed weeks. Plan a visit with the day, time and who will go.',
+      'After the visit, tap Done and write how it went. Home reminds you the day before, and of visits not yet recorded.',
+    ],
+  },
+  {
+    id: 'library',
+    icon: '📚',
+    title: 'Library',
+    for: 'everyone',
+    steps: [
+      'Notes: past sermon notes, readings and prayer points; search them.',
+      'Devotions: the theme for the month and each day’s reading and devotion.',
+      'Recordings, Videos and Documents: listen, watch and read what the Elders share.',
+    ],
+  },
+  {
+    id: 'writing',
+    icon: '✍️',
+    title: 'Your writing (and publishing devotions)',
+    for: 'everyone',
+    steps: [
+      'Library → My writing → + New. Choose what you are writing (a devotional, a study…); it starts with an outline.',
+      'Write as in a word processor: headings, bold, lists, quotes. 📖 Insert scripture puts in the verses for you.',
+      'It saves as you type. It is yours alone until you tick “Share with the Elders”.',
+      'Elders: open it in Workspace and tap 📢 Publish to make it a day’s devotion or the month’s theme. Everyone then sees it, with the writer’s name.',
+    ],
+    tips: ['Versions keeps earlier wording; bring any back. Print / PDF and ⬇ Word give a copy to keep.'],
+  },
+  {
+    id: 'planner',
+    icon: '🗓',
+    title: 'Planner: events like the crossover',
+    for: 'everyone',
+    steps: [
+      'An Elder starts a plan (+ New plan) and names the Project lead. The crossover template brings a programme, tasks and a budget to fill in.',
+      'The Project lead opens 👥 Team and adds people with a role: Moderator (the programme), Secretary (tasks), Budget officer, Electrician (their own tasks) or any role with chosen rights.',
+      'The lead decides who sees the plan: the team only, or the whole church, part by part (programme, tasks, budget).',
+      'Tasks: tick yours when done. Budget: each line has an estimate and who buys it; Elders approve; the buyer taps 🧾 Bought and adds the receipt and a photo.',
+      '🔔 Send reminders gives each person their list. 📜 Programme sheet prints the programme with the church’s logo; Elders publish it to Home.',
+    ],
+  },
+  {
+    id: 'checkin',
+    icon: '✔️',
+    title: 'Check-In (ushers)',
+    for: ['usher', 'deacon', 'elder'],
+    steps: [
+      'Choose the meeting, search the name and tap to check them in. Tap again within 10 seconds to undo.',
+      'Family: after one person, tap Family to check in the rest of the household.',
+      'Away: mark someone away with the reason (sick, travelling, funeral…).',
+      '+ Member / Visitor adds someone new, with their details.',
+    ],
+    tips: ['Check-In works with no internet; the dot turns green once everything has been sent.'],
+  },
+  {
+    id: 'register',
+    icon: '📋',
+    title: 'Register',
+    for: ['usher', 'deacon', 'elder'],
+    steps: [
+      'Each column is a week; ✓ came, an icon means away with a reason. Choose the meeting and how many weeks.',
+      'The chart shows how many came each week and the trend. By family groups the household together.',
+      '“Missed the last 3 weeks”: tap Ask visitation team to send a visit request.',
+      'Print or save as PDF for a paper copy.',
+    ],
+  },
+  {
+    id: 'people',
+    icon: '👥',
+    title: 'People and families',
+    for: ['usher', 'deacon', 'elder'],
+    steps: [
+      'Open a person to edit their details, photo and status. History shows every change.',
+      'Families: create a family, add its members and their roles (head, spouse, child…).',
+      '🌳 Family tree: add father, mother, husband or wife and children, across households. “Fill in the family tree from these roles” links a household in one tap.',
+      'Elders: 📱 App access on a person gives them the app: their Google email and roles.',
+    ],
+  },
+  {
+    id: 'finance',
+    icon: '💰',
+    title: 'Finance (Treasury)',
+    for: ['treasurer'],
+    steps: [
+      'Record each gift as a receipt (member or giver, fund, amount, method). The app numbers receipts; send one on WhatsApp.',
+      'Record the service collection by fund, with who counted and who checked it.',
+      'The week shows what came in, what was paid out and the balance; the year view gives each member’s giving.',
+    ],
+  },
+  {
+    id: 'expenses',
+    icon: '📝',
+    title: 'Expense requests',
+    for: ['usher', 'deacon', 'care', 'treasurer', 'elder'],
+    steps: [
+      'Expenses → + New request: what it is for, the amount and when it is needed. Add a photo of the quotation.',
+      'The Treasurer recommends (or turns it down with a reason). Then an Elder approves (not the one who recommended). Then the Treasurer pays and marks it paid.',
+      'You never review your own request. Home shows each step, and the app notifies you.',
+      'Once paid: add the receipt and a photo of what was bought.',
+    ],
+  },
+  {
+    id: 'messages',
+    icon: '✉️',
+    title: 'Messages after a service',
+    for: ['elder'],
+    steps: [
+      'Choose the service and “Thank those who came” or “Check on members who missed”.',
+      'Edit the message; {name} becomes each person’s first name.',
+      'Tap WhatsApp beside each name: it opens with the message ready. A ✓ shows who has had it.',
+    ],
+  },
+  {
+    id: 'elders',
+    icon: '🎖',
+    title: 'Elders: notes, roles and the roster',
+    for: ['elder'],
+    steps: [
+      'Home: + Service notes after each service; + Announcement; set who is on duty for the next service.',
+      'Roles: who serves in which department, and when their term ends. Where the app access a role needs is missing, tap “Give … access”.',
+      'Devotions: set the theme for the month and plan the readings, one line per day.',
+    ],
+  },
+  {
+    id: 'admin',
+    icon: '⚙️',
+    title: 'Admin',
+    for: ['admin'],
+    steps: [
+      'Who has access: everyone with the app and their roles. Sign out phones: for a lost phone.',
+      'View as: see the app as a role sees it.',
+      'On the test copy only: 🧪 Sign in as someone, to test as them (e.g. how the Treasurer approves).',
+      'Error log: problems on members’ phones. Meetings and finance categories are set here.',
+    ],
+  },
+  {
+    id: 'account',
+    icon: '👤',
+    title: 'Notifications, sign-out and a lost phone',
+    for: 'everyone',
+    steps: [
+      'More → 🔔 Notifications → Turn on: announcements and anything waiting for you.',
+      'Sign out and remove my data: before giving your phone to someone else.',
+      'Lost your phone? Sign in on another and tap “Sign out on all my phones”: the lost one removes your data when it next goes online.',
+    ],
+  },
+];
+
+/** Topics for this person: theirs first (by role), then the rest; filtered by a search. */
+export function guideFor(roles: readonly Role[], q = ''): { mine: GuideTopic[]; other: GuideTopic[] } {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const match = (t: GuideTopic) => {
+    const hay = [t.title, ...t.steps, ...(t.tips ?? [])].join(' ').toLowerCase();
+    return words.every((w) => hay.includes(w));
+  };
+  const isMine = (t: GuideTopic) =>
+    t.for === 'everyone' || roles.includes('admin') || t.for.some((r) => roles.includes(r));
+  const found = GUIDE.filter(match);
+  return { mine: found.filter(isMine), other: found.filter((t) => !isMine(t)) };
+}

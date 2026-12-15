@@ -249,3 +249,16 @@ export function readingRefs(text: string): { label: string; ref: Ref | null }[] 
       ref: parseRef(label.replace(/\s*[-–]\s*\d+(?::\d+)?\s*$/, '').replace(/,\s*\d+$/, '')),
     }));
 }
+
+/** Selected verses as a reference: [3, 4, 5, 9] in John 3 → "John 3:3–5, 9". */
+export function versesLabel(book: number, chapter: number, verses: readonly number[]): string {
+  const vs = [...new Set(verses)].sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < vs.length;) {
+    let j = i;
+    while (j + 1 < vs.length && vs[j + 1] === vs[j]! + 1) j++;
+    parts.push(i === j ? `${vs[i]}` : `${vs[i]}–${vs[j]}`);
+    i = j + 1;
+  }
+  return `${BOOKS[book - 1]} ${chapter}:${parts.join(', ')}`;
+}

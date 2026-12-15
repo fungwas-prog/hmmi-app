@@ -59,3 +59,23 @@ test('after saving the KJV once, the Bible works with no network (Phase 2 gate)'
   await expect(page.locator('#v21')).toContainText('The grace of our Lord Jesus Christ');
   await context.setOffline(false);
 });
+
+test('tap verses to select them, then copy, share or read them', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openBible(page);
+  await goTo(page, 'John 3');
+  await page.getByRole('button', { name: 'Verse 16', exact: true }).click();
+  await page.getByRole('button', { name: 'Verse 17', exact: true }).click();
+  const bar = page.getByRole('toolbar', { name: 'Selected verses' });
+  await expect(bar).toContainText('John 3:16–17');
+  await expect(page.getByRole('button', { name: 'Verse 16', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await bar.getByRole('button', { name: '📋 Copy' }).click();
+  await expect(bar.getByRole('status')).toHaveText('Copied');
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toMatch(/^John 3:16–17 \(KJV\)\n16 For God so loved the world/);
+  // Tap again to leave a verse out; Clear empties the selection.
+  await page.getByRole('button', { name: 'Verse 16', exact: true }).click();
+  await expect(bar).toContainText('John 3:17');
+  await bar.getByRole('button', { name: '✕ Clear' }).click();
+  await expect(bar).toHaveCount(0);
+});

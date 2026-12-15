@@ -59,3 +59,11 @@ describe('service readings', () => {
     ]);
   });
 });
+
+describe('selected verses', () => {
+  it('names the verses chosen, joining runs', async () => {
+    const { versesLabel } = await import('../../shared/bible');
+    expect(versesLabel(43, 3, [16])).toBe('John 3:16');
+    expect(versesLabel(43, 3, [5, 3, 4, 9])).toBe('John 3:3–5, 9');
+  });
+});

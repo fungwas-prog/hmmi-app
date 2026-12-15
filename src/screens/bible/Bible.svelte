@@ -6,6 +6,7 @@
     parseRef,
     segments,
     TRANSLATIONS,
+    versesLabel,
     type BibleBook,
     type Translation,
   } from '../../../shared/bible';
@@ -30,6 +31,40 @@
   let red = $state<boolean>(saved.red ?? true);
   let rate = $state<number>(saved.rate ?? 1);
   let verse = $state<number | null>(start?.verse ?? null);
+
+  // Verses chosen by tapping or clicking (several at once): copy, share or read them.
+  let chosen = $state<number[]>([]);
+  let copied = $state('');
+  function choose(n: number) {
+    // A drag to select part of the text is the reader's own selection, not a tap.
+    if ((getSelection()?.toString() ?? '').trim()) return;
+    chosen = chosen.includes(n) ? chosen.filter((x) => x !== n) : [...chosen, n];
+    copied = '';
+  }
+  const chosenText = $derived.by(() => {
+    if (!chosen.length) return '';
+    const vs = [...chosen].sort((a, b) => a - b);
+    const words = vs.map((n) => `${n} ${verses[n - 1] ? plain(verses[n - 1]!) : ''}`).join(' ');
+    return `${versesLabel(bookNo, chapter, vs)} (${tr})\n${words}`;
+  });
+  function plain(v: string): string {
+    return segments(v, undefined)
+      .map((x) => x.text)
+      .join('');
+  }
+  async function copyChosen() {
+    try {
+      await navigator.clipboard.writeText(chosenText);
+      copied = 'Copied';
+    } catch {
+      copied = 'Could not copy: select the text and copy it instead';
+    }
+  }
+  async function shareChosen() {
+    if (navigator.share) {
+      await navigator.share({ text: chosenText }).catch(() => {});
+    } else window.open(`https://wa.me/?text=${encodeURIComponent(chosenText)}`, '_blank', 'noopener');
+  }
 
   let book = $state<BibleBook | null>(null);
   let loading = $state(true);
@@ -76,6 +111,7 @@
   const marks = $derived(red && book?.red ? (book.red[String(chapter)] ?? {}) : {});
 
   function go(b: number, c: number, v: number | null = null) {
+    chosen = [];
     stopReading();
     verse = v;
     if (b !== bookNo) {
@@ -266,7 +302,23 @@
   {:else}
     <div class="text" lang="en">
       {#each verses as v, i (i)}
-        <p id="v{i + 1}" class:here={verse === i + 1 || reading?.verse === i + 1}>
+        <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
+        <p
+          id="v{i + 1}"
+          class:here={verse === i + 1 || reading?.verse === i + 1}
+          class:chosen={chosen.includes(i + 1)}
+          role="button"
+          tabindex="0"
+          aria-pressed={chosen.includes(i + 1)}
+          aria-label="Verse {i + 1}"
+          onclick={() => choose(i + 1)}
+          onkeydown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              choose(i + 1);
+            }
+          }}
+        >
           <sup>{i + 1}</sup>
           {#each segments(v, marks[String(i + 1)]) as s, j (j)}
             {#if s.red && s.italic}<em class="wj">{s.text}</em>{:else if s.red}<span class="wj">
@@ -275,6 +327,17 @@
           {/each}
         </p>
       {/each}
+    </div>
+  {/if}
+
+  {#if chosen.length}
+    <div class="chosenbar" role="toolbar" aria-label="Selected verses">
+      <b>{versesLabel(bookNo, chapter, chosen)}</b>
+      <button class="btn small" onclick={copyChosen}>📋 Copy</button>
+      <button class="btn small" onclick={shareChosen}>↗ Share</button>
+      <button class="btn small" onclick={() => speak(Math.min(...chosen))}>🔊 Read from here</button>
+      <button class="btn small" onclick={() => ((chosen = []), (copied = ''))}>✕ Clear</button>
+      {#if copied}<span role="status">{copied}</span>{/if}
     </div>
   {/if}
 
@@ -421,6 +484,39 @@
   }
   .text p.here {
     background: var(--c-accent);
+  }
+  .text p {
+    cursor: pointer;
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .text p.chosen {
+    background: #fff3c4;
+    box-shadow: inset 3px 0 0 #f0b429;
+    color: #1b1f24;
+  }
+  .text p:focus-visible {
+    outline: 2px solid var(--c-brand);
+  }
+  .chosenbar {
+    position: sticky;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    z-index: 6;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+    margin: 0.5rem 0;
+    padding: 0.5rem 0.75rem;
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+  }
+  .chosenbar .small {
+    min-height: 40px;
+    padding: 0 0.8rem;
   }
   sup {
     font-family: var(--font);
