@@ -2,6 +2,8 @@
   import TestCopyNotice from '../lib/TestCopyNotice.svelte';
   import type { User } from 'firebase/auth';
   import { isElder, screensFor, tabsFor, type AccessClaims, type Role, type Tab } from '../../shared/roles';
+  import type { Ref } from '../../shared/bible';
+  import BiblePeek from '../lib/BiblePeek.svelte';
   import { signOutAndWipe } from '../lib/auth';
   import SyncDot from '../lib/SyncDot.svelte';
   import { connection } from '../lib/connection.svelte';
@@ -91,7 +93,12 @@
   const saved = localStorage.getItem('hmmi:tab') as Tab | null;
   // svelte-ignore state_referenced_locally
   let current = $state<Tab>(saved && screensFor(roles).includes(saved) ? saved : 'home');
+  // The Bible opened from a reading: the passage panel, and the Bible as a layer (below).
+  let bibleAt = $state<Ref | null>(null);
+  let peek = $state<Ref | null>(null);
+  let bibleOver = $state<Ref | null>(null);
   function go(tab: Tab) {
+    if (bibleOver || peek) closeLayer();
     current = tab;
     localStorage.setItem('hmmi:tab', tab);
   }
@@ -121,12 +128,31 @@
       push = pushOn();
     }
   }
-  /** Opens the Bible at a passage (from Home's readings). */
-  let bibleAt = $state<{ book: number; chapter: number; verse?: number } | null>(null);
-  function openBible(ref: { book: number; chapter: number; verse?: number }) {
-    bibleAt = ref;
-    go('bible');
+  /**
+   * A scripture tapped in a reading (a study, notes, a devotion) opens over the page,
+   * so the reader keeps their place: first a panel with the passage, then, if they
+   * want, the whole Bible as a layer with "Back" to the page as they left it.
+   */
+  // The phone's Back closes the panel or the layer (not the app): each is a history entry.
+  function openBible(ref: Ref) {
+    if (!peek && !bibleOver) history.pushState({ hmmiLayer: true }, '');
+    peek = ref;
   }
+  function openFull(ref: Ref) {
+    peek = null;
+    if (current === 'bible') {
+      bibleAt = ref;
+      history.back();
+    } else bibleOver = ref;
+  }
+  function closeLayer() {
+    if (history.state?.hmmiLayer) history.back();
+    else peek = bibleOver = null;
+  }
+  addEventListener('popstate', () => {
+    peek = null;
+    bibleOver = null;
+  });
   let signingOut = $state(false);
   let warnUnsent = $state(false);
   let showOutbox = $state(false);
@@ -311,6 +337,21 @@
       </section>
     {/if}
   </main>
+
+  {#if peek}
+    <BiblePeek at={peek} onclose={closeLayer} onopen={openFull} />
+  {/if}
+
+  {#if bibleOver}
+    <div class="over" role="dialog" aria-modal="true" aria-label="Bible">
+      <div class="overbar">
+        <button class="btn" onclick={closeLayer}>‹ Back to {TAB_LABELS[current]}</button>
+      </div>
+      {#await import('./bible/BibleScreen.svelte') then { default: BibleScreen }}
+        <BibleScreen open={bibleOver} />
+      {/await}
+    </div>
+  {/if}
 
   {#if showOutbox}
     {#await import('../lib/OutboxPanel.svelte') then { default: OutboxPanel }}
@@ -528,5 +569,20 @@
   .muted {
     color: var(--c-muted);
     font-size: var(--text-sm);
+  }
+  .over {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    overflow-y: auto;
+    background: var(--c-bg);
+    padding: 0 0.75rem 6rem;
+  }
+  .overbar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 0.6rem 0;
+    background: var(--c-bg);
   }
 </style>

@@ -77,10 +77,14 @@ test('members do not see leaders-only notes', async ({ page }) => {
   await expect(page.getByText('Prophet Malumo')).toBeVisible();
   await expect(page.getByText('Give us grace')).toBeVisible();
   await expect(page.getByText('Budget for next year')).toHaveCount(0);
-  // The readings open in the Bible.
-  await page.getByRole('button', { name: 'Open Psalms 23:6 in the Bible' }).click();
+  // A reading opens over Home; then, if wanted, the Bible at that verse.
+  await page.getByRole('button', { name: 'Read Psalms 23:6' }).click();
+  await expect(page.getByTestId('bible-peek')).toContainText('Surely goodness and mercy');
+  await page.getByRole('button', { name: 'Open in the Bible' }).click();
   await expect(page.locator('#bb-title')).toHaveText('Psalms 23');
   await expect(page.locator('#v6')).toBeInViewport();
+  await page.getByRole('button', { name: '‹ Back to Home' }).click();
+  await expect(page.getByText('Prophet Malumo')).toBeVisible();
 });
 
 test('an Elder writes service notes, an announcement and a programme; members see them', async ({

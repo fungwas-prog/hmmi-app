@@ -67,3 +67,14 @@ describe('selected verses', () => {
     expect(versesLabel(43, 3, [5, 3, 4, 9])).toBe('John 3:3–5, 9');
   });
 });
+
+describe('reading references with ranges', () => {
+  it('keeps the last verse of a range in the same chapter', async () => {
+    const { readingRefs } = await import('../../shared/bible');
+    expect(readingRefs('John 3:16-18; Psalm 23')).toEqual([
+      { label: 'John 3:16-18', ref: { book: 43, chapter: 3, verse: 16, to: 18 } },
+      { label: 'Psalm 23', ref: { book: 19, chapter: 23 } },
+    ]);
+    expect(readingRefs('Genesis 1:31-2:3')[0]!.ref).toEqual({ book: 1, chapter: 1, verse: 31 });
+  });
+});

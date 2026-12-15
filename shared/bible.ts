@@ -95,6 +95,8 @@ export interface Ref {
   book: number;
   chapter: number;
   verse?: number;
+  /** The last verse of a range in the same chapter ("John 3:16-18" → 18). */
+  to?: number;
 }
 
 const ALIASES: Record<string, number> = {};
@@ -244,10 +246,12 @@ export function readingRefs(text: string): { label: string; ref: Ref | null }[] 
     .split(/[;\n]|,(?!\s*\d)/)
     .map((p) => p.trim())
     .filter(Boolean)
-    .map((label) => ({
-      label,
-      ref: parseRef(label.replace(/\s*[-–]\s*\d+(?::\d+)?\s*$/, '').replace(/,\s*\d+$/, '')),
-    }));
+    .map((label) => {
+      const ref = parseRef(label.replace(/\s*[-–]\s*\d+(?::\d+)?\s*$/, '').replace(/,\s*\d+$/, ''));
+      // A range of verses in the same chapter ("John 3:16-18").
+      const to = label.match(/:\s*\d+\s*[-–]\s*(\d+)\s*$/)?.[1];
+      return { label, ref: ref && ref.verse && to && Number(to) > ref.verse ? { ...ref, to: Number(to) } : ref };
+    });
 }
 
 /** Selected verses as a reference: [3, 4, 5, 9] in John 3 → "John 3:3–5, 9". */

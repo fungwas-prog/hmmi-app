@@ -362,7 +362,7 @@
             <b>Readings:</b>
             {#each readingRefs(n.readings) as r, i (i)}
               {#if r.ref}
-                <button class="link" onclick={() => onbible(r.ref!)} aria-label="Open {r.label} in the Bible">
+                <button class="link" onclick={() => onbible(r.ref!)} aria-label="Read {r.label}">
                   📖 {r.label}
                 </button>
               {:else}<span>{r.label}</span>{/if}

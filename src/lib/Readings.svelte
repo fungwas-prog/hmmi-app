@@ -6,7 +6,7 @@
 
 {#each readingRefs(text) as r, i (i)}
   {#if r.ref}
-    <button class="ref" onclick={() => onbible(r.ref!)} aria-label="Open {r.label} in the Bible">{r.label}</button>
+    <button class="ref" onclick={() => onbible(r.ref!)} aria-label="Read {r.label}">{r.label}</button>
   {:else}
     <span class="ref">{r.label}</span>
   {/if}

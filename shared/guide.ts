@@ -39,7 +39,7 @@ export const GUIDE: GuideTopic[] = [
     steps: [
       'Home shows today: the service and who is on duty, today’s word (the reading and devotion), service notes, announcements and what is coming up.',
       'If something is waiting for you (an expense to approve, a visit to make, news on your request), it is listed under “Waiting for you”. Tap a line to go there.',
-      'Tap a Bible reading to open it in the Bible.',
+      'Tap a Bible reading (on Home, in notes, devotions or a study) to read it in a panel over the page; Close takes you back to where you were. “Open in the Bible” gives the whole chapter, with Back to your page.',
       'Birthdays coming up are shown. If yours is not there, tell the app your birthday (day and month only).',
     ],
   },

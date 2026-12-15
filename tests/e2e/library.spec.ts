@@ -49,8 +49,27 @@ test('members read past sermon notes, search them, and open the readings in the 
   await expect(page.getByTestId('sermon-note')).toHaveCount(1);
   await page.getByRole('button', { name: /hearing God's voice/ }).click();
   await expect(page.getByText('For the youth')).toBeVisible();
-  await page.getByRole('button', { name: 'Open John 10:27 in the Bible' }).click();
+  // The reading opens over the notes; Close returns to them as they were.
+  await page.getByRole('button', { name: 'Read John 10:27' }).click();
+  const peek = page.getByTestId('bible-peek');
+  await expect(peek).toContainText('My sheep hear my voice');
+  await page
+    .getByRole('dialog', { name: /John 10:27/ })
+    .getByRole('button', { name: 'Close' })
+    .click();
+  await expect(page.getByText('For the youth')).toBeVisible();
+  // Or the whole Bible, over the page, with Back to it.
+  await page.getByRole('button', { name: 'Read John 10:27' }).click();
+  await page.getByRole('button', { name: 'Open in the Bible' }).click();
   await expect(page.locator('#bb-title')).toHaveText('John 10');
+  await page.getByRole('button', { name: '‹ Back to Library' }).click();
+  await expect(page.getByText('For the youth')).toBeVisible();
+  // The phone's Back closes the passage too.
+  await page.getByRole('button', { name: 'Read John 10:27' }).click();
+  await expect(peek).toBeVisible();
+  await page.goBack();
+  await expect(peek).toHaveCount(0);
+  await expect(page.getByText('For the youth')).toBeVisible();
 });
 
 test('Elders upload recordings and documents; members play and open them', async ({ page, browser }) => {
@@ -174,8 +193,10 @@ test('Elders plan devotions and add video links; members read today’s word on 
   await mo.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Home' }).click();
   await mo
     .getByTestId('today-word')
-    .getByRole('button', { name: `Open Psalm ${day} in the Bible` })
+    .getByRole('button', { name: `Read Psalm ${day}` })
     .click();
+  await expect(mo.getByTestId('bible-peek')).toBeVisible();
+  await mo.getByRole('button', { name: 'Open in the Bible' }).click();
   await expect(mo.locator('#bb-title')).toHaveText(`Psalms ${day}`);
   await ctx.close();
 });
