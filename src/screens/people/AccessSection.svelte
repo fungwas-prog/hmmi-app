@@ -9,7 +9,17 @@
     familyId,
     email: defaultEmail,
     admin,
-  }: { personId: string; familyId: string | null; email: string; admin: boolean } = $props();
+    want = [],
+    onsaved,
+  }: {
+    personId: string;
+    familyId: string | null;
+    email: string;
+    admin: boolean;
+    /** Roles to tick already (from Roles: the role their department needs). */
+    want?: Role[];
+    onsaved?: (message: string) => void;
+  } = $props();
 
   const LABEL: Record<Role, string> = {
     member: 'Member',
@@ -20,7 +30,7 @@
     elder: 'Elder',
     admin: 'Admin',
   };
-  const grantable = $derived((admin ? ROLES : ELDER_GRANTABLE).filter((r) => r !== 'member'));
+  const grantable = $derived<Role[]>((admin ? ROLES : ELDER_GRANTABLE).filter((r) => r !== 'member'));
 
   let status = $state<'loading' | 'none' | 'linked' | 'waiting'>('loading');
   // svelte-ignore state_referenced_locally
@@ -39,6 +49,7 @@
       email = (user?.get('email') as string) || email;
       roles = ((user?.get('roles') as Role[]) ?? []).filter((r) => r !== 'member');
       status = 'linked';
+      addWanted();
       return;
     }
     const waiting = await getDocs(query(collection(db, 'pendingAccess'), where('personId', '==', personId))).catch(
@@ -50,7 +61,12 @@
       roles = ((w.get('roles') as Role[]) ?? []).filter((r) => r !== 'member');
       status = 'waiting';
     } else status = 'none';
+    addWanted();
   }
+  function addWanted() {
+    for (const r of want) if (grantable.includes(r) && !roles.includes(r)) roles = [...roles, r];
+  }
+  const cannot = $derived(want.filter((r) => !grantable.includes(r)));
   void load();
 
   async function save(remove = false) {
@@ -69,6 +85,7 @@
           ? `Ready. It applies when they first sign in with ${e}.`
           : 'Saved. Their app updates by itself.';
       await load();
+      onsaved?.(message);
     } catch (err) {
       error = (err as Error).message || 'Could not save. Check the internet and try again.';
     } finally {
@@ -77,17 +94,17 @@
   }
 </script>
 
-<details class="more">
-  <summary>App access</summary>
+<section class="access" aria-labelledby="access-title-{personId}">
+  <h3 id="access-title-{personId}">📱 App access</h3>
   {#if status === 'loading'}
     <p class="hint" aria-busy="true">Checking…</p>
   {:else}
-    <p class="hint" data-testid="access-state">
+    <p class="state s-{status}" data-testid="access-state">
       {status === 'linked'
-        ? `Signs in as ${email}.`
+        ? `✓ Signs in as ${email}`
         : status === 'waiting'
-          ? `Waiting for ${email} to sign in for the first time.`
-          : 'No app access yet.'}
+          ? `⏳ Ready: applies when ${email} first signs in`
+          : 'No app access yet. Enter their Google (Gmail) address and choose their roles.'}
     </p>
     <label class="stack">
       Google email
@@ -102,10 +119,15 @@
     </label>
     <fieldset>
       <legend>Roles (everyone is a Member)</legend>
-      {#each grantable as r (r)}
-        <label class="check"><input type="checkbox" bind:group={roles} value={r} /> {LABEL[r]}</label>
-      {/each}
+      <div class="roles">
+        {#each grantable as r (r)}
+          <label class="check"><input type="checkbox" bind:group={roles} value={r} /> {LABEL[r]}</label>
+        {/each}
+      </div>
     </fieldset>
+    {#if cannot.length}
+      <p class="warn">Only an Admin can give {cannot.map((r) => LABEL[r]).join(' or ')} access.</p>
+    {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if message}<p class="hint" role="status">{message}</p>{/if}
     <div class="row">
@@ -113,13 +135,44 @@
         <button type="button" class="btn" onclick={() => save(true)} disabled={busy}>Remove access</button>
       {/if}
       <button type="button" class="btn btn-primary" onclick={() => save()} disabled={busy}>
-        {status === 'none' ? 'Give access' : 'Update access'}
+        {status === 'none' ? 'Give app access' : 'Update access'}
       </button>
     </div>
   {/if}
-</details>
+</section>
 
 <style>
+  .access {
+    margin-top: 0.75rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--c-border);
+    border-left: 4px solid var(--c-brand);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+  }
+  h3 {
+    margin: 0 0 0.3rem;
+    font-size: var(--text-lg);
+  }
+  .state {
+    margin: 0 0 0.5rem;
+    font-weight: 600;
+  }
+  .s-linked {
+    color: var(--c-ok);
+  }
+  .s-none {
+    color: var(--c-muted);
+    font-weight: 400;
+  }
+  .roles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1rem;
+  }
+  .warn {
+    color: var(--c-wait, #b45309);
+  }
   .row {
     display: flex;
     justify-content: flex-end;

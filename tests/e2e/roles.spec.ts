@@ -38,6 +38,15 @@ test('Elders see who serves where, which app access is missing, add, end and rem
 
   const mary = page.getByTestId('roster-entry').filter({ hasText: 'Mary Chiyesu' });
   await expect(mary).toContainText('No Treasurer access in the app yet');
+  // Give it right here: her email and the Treasurer role are filled in.
+  await mary.getByRole('button', { name: 'Give Treasurer access' }).click();
+  const acc = page.getByRole('dialog', { name: 'App access · Mary Chiyesu' });
+  await expect(acc.getByLabel('Treasurer')).toBeChecked();
+  await acc.getByLabel('Google email').fill('mary@example.com');
+  await acc.getByRole('button', { name: 'Give app access' }).click();
+  await expect(acc.getByTestId('access-state')).toHaveText('⏳ Ready: applies when mary@example.com first signs in');
+  await acc.getByRole('button', { name: 'Done' }).click();
+  await expect(mary).not.toContainText('No Treasurer access');
   await expect(page.getByTestId('roster-entry').filter({ hasText: 'Uma Usher' })).not.toContainText('No Usher access');
   await page.getByRole('tab', { name: 'Ending soon (1)' }).click();
   await expect(page.getByTestId('roster-entry')).toContainText('Bo Banda · Secretary · Choir');

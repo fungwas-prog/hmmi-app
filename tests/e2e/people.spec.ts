@@ -92,15 +92,13 @@ test('an Admin gives access before someone first signs in, and it applies when t
   await nav(page).getByRole('button', { name: 'People' }).click();
   await page.getByTestId('person-row').filter({ hasText: 'Daniel Mwale' }).click();
   const d = page.getByRole('dialog');
-  await d.getByText('App access', { exact: true }).click();
-  await expect(d.getByTestId('access-state')).toHaveText('No app access yet.');
+  await expect(d.getByRole('heading', { name: '📱 App access' })).toBeVisible();
+  await expect(d.getByTestId('access-state')).toContainText('No app access yet.');
   await d.getByLabel('Google email').fill('daniel@example.com');
   await d.getByLabel('Usher').check();
-  await d.getByRole('button', { name: 'Give access' }).click();
+  await d.getByRole('button', { name: 'Give app access' }).click();
   await expect(d.getByRole('status')).toContainText('It applies when they first sign in with daniel@example.com');
-  await expect(d.getByTestId('access-state')).toHaveText(
-    'Waiting for daniel@example.com to sign in for the first time.',
-  );
+  await expect(d.getByTestId('access-state')).toHaveText('⏳ Ready: applies when daniel@example.com first signs in');
 
   // Daniel signs in for the first time, on his own phone.
   const phone = await browser.newContext();
@@ -112,6 +110,5 @@ test('an Admin gives access before someone first signs in, and it applies when t
   await page.reload();
   await nav(page).getByRole('button', { name: 'People' }).click();
   await page.getByTestId('person-row').filter({ hasText: 'Daniel Mwale' }).click();
-  await page.getByRole('dialog').getByText('App access', { exact: true }).click();
-  await expect(page.getByRole('dialog').getByTestId('access-state')).toHaveText('Signs in as daniel@example.com.');
+  await expect(page.getByRole('dialog').getByTestId('access-state')).toHaveText('✓ Signs in as daniel@example.com');
 });

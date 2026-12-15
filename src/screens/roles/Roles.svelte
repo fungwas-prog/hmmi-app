@@ -9,7 +9,10 @@
   import { onRoll } from '../../../shared/people';
   import { ROSTER_ROLES, appRoleFor, endingSoon, termState, type RosterEntry } from '../../../shared/roster';
 
-  let { uid }: { uid: string } = $props();
+  import AccessSection from '../people/AccessSection.svelte';
+  import type { Role } from '../../../shared/roles';
+
+  let { uid, admin = false }: { uid: string; admin?: boolean } = $props();
 
   const today = churchDate(Date.now());
   const ROLE_LABEL: Record<string, string> = {
@@ -19,7 +22,23 @@
     treasurer: 'Treasurer',
     elder: 'Elder',
   };
-  let people = $state<{ id: string; name: string }[]>([]);
+  let people = $state<{ id: string; name: string; familyId: string | null }[]>([]);
+  // Giving the app access a role needs, right here.
+  let giving = $state<{ personId: string; name: string; familyId: string | null; email: string; need: Role } | null>(
+    null,
+  );
+  async function give(e: RosterEntry, need: string) {
+    const { getDoc } = await import('firebase/firestore');
+    const profile = await getDoc(doc(await getDb(), 'people', e.personId, 'private', 'profile')).catch(() => null);
+    const p = people.find((x) => x.id === e.personId);
+    giving = {
+      personId: e.personId,
+      name: nameOf(e.personId),
+      familyId: p?.familyId ?? null,
+      email: String(profile?.get('email') ?? ''),
+      need: need as Role,
+    };
+  }
   let depts = $state<{ id: string; name: string }[]>([]);
   let roster = $state<RosterEntry[]>([]);
   let appRoles = $state<Record<string, string[]>>({});
@@ -72,7 +91,11 @@
         if (!rollUsable(snap)) return;
         people = snap.docs
           .filter((d) => !d.get('mergedInto') && onRoll(d.get('status')))
-          .map((d) => ({ id: d.id, name: String(d.get('name') ?? '') }))
+          .map((d) => ({
+            id: d.id,
+            name: String(d.get('name') ?? ''),
+            familyId: (d.get('familyId') as string | null) ?? null,
+          }))
           .sort((a, b) => a.name.localeCompare(b.name));
       }),
       onSnapshot(collection(db, 'departments'), (snap) => {
@@ -171,7 +194,8 @@
     editing = null;
     say('Saved');
     const need = missingAccess(e);
-    if (need) say(`Saved. ${person.name} also needs ${ROLE_LABEL[need]} in People → App access.`);
+    if (need)
+      say(`Saved. ${person.name} also needs ${ROLE_LABEL[need]} access: tap “Give ${ROLE_LABEL[need]} access”.`);
   }
   async function end(e: RosterEntry) {
     await write({ ...e, end: today, active: false }, `End ${e.role} in ${deptName(e.deptId)}`);
@@ -197,7 +221,8 @@
       <span class="tag {st}">{st === 'current' ? 'Current' : st === 'upcoming' ? 'Starts later' : 'Ended'}</span>
       <div class="muted">{dates(e)}{e.notes ? ` · ${e.notes}` : ''}</div>
       {#if need}<div class="warn">
-          ⚠ No {ROLE_LABEL[need]} access in the app yet: give it in People → App access.
+          ⚠ No {ROLE_LABEL[need]} access in the app yet.
+          <button class="btn small" onclick={() => give(e, need)}>Give {ROLE_LABEL[need]} access</button>
         </div>{/if}
     </div>
     <div class="acts">
@@ -287,6 +312,22 @@
 {/if}
 
 {#if toast}<div class="toast" role="status">{toast}</div>{/if}
+
+{#if giving}
+  <Modal title="App access · {giving.name}" onclose={() => (giving = null)}>
+    <AccessSection
+      personId={giving.personId}
+      familyId={giving.familyId}
+      email={giving.email}
+      {admin}
+      want={[giving.need]}
+      onsaved={(m) => say(m)}
+    />
+    <div class="actions">
+      <button class="btn" onclick={() => (giving = null)}>Done</button>
+    </div>
+  </Modal>
+{/if}
 
 <style>
   .roles {

@@ -239,7 +239,7 @@
       {/await}
     {:else if current === 'roles'}
       {#await import('./roles/Roles.svelte') then { default: Roles }}
-        <Roles uid={user.uid} />
+        <Roles uid={user.uid} admin={roles.includes('admin')} />
       {/await}
     {:else if current === 'messages'}
       {#await import('./messages/Messages.svelte') then { default: Messages }}
