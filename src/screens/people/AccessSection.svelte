@@ -11,6 +11,7 @@
     admin,
     want = [],
     onsaved,
+    startOpen = false,
   }: {
     personId: string;
     familyId: string | null;
@@ -19,6 +20,8 @@
     /** Roles to tick already (from Roles: the role their department needs). */
     want?: Role[];
     onsaved?: (message: string) => void;
+    /** Open from the start (from Roles); on a person's page it starts closed. */
+    startOpen?: boolean;
   } = $props();
 
   const LABEL: Record<Role, string> = {
@@ -32,6 +35,8 @@
   };
   const grantable = $derived<Role[]>((admin ? ROLES : ELDER_GRANTABLE).filter((r) => r !== 'member'));
 
+  // svelte-ignore state_referenced_locally
+  let open = $state(startOpen);
   let status = $state<'loading' | 'none' | 'linked' | 'waiting'>('loading');
   // svelte-ignore state_referenced_locally
   let email = $state(defaultEmail);
@@ -95,17 +100,23 @@
 </script>
 
 <section class="access" aria-labelledby="access-title-{personId}">
-  <h3 id="access-title-{personId}">📱 App access</h3>
-  {#if status === 'loading'}
-    <p class="hint" aria-busy="true">Checking…</p>
-  {:else}
-    <p class="state s-{status}" data-testid="access-state">
-      {status === 'linked'
-        ? `✓ Signs in as ${email}`
-        : status === 'waiting'
-          ? `⏳ Ready: applies when ${email} first signs in`
-          : 'No app access yet. Enter their Google (Gmail) address and choose their roles.'}
-    </p>
+  <h3 id="access-title-{personId}">
+    <button type="button" class="toggle" aria-expanded={open} onclick={() => (open = !open)}>
+      <span>📱 App access</span>
+      <span class="state s-{status}" data-testid="access-state">
+        {status === 'loading'
+          ? 'Checking…'
+          : status === 'linked'
+            ? `✓ Signs in as ${email}`
+            : status === 'waiting'
+              ? `⏳ Ready: applies when ${email} first signs in`
+              : 'No app access yet'}
+      </span>
+      <span class="chev" aria-hidden="true">{open ? '▴' : '▾'}</span>
+    </button>
+  </h3>
+  {#if open && status !== 'loading'}
+    {#if status === 'none'}<p class="hint">Enter their Google (Gmail) address and choose their roles.</p>{/if}
     <label class="stack">
       Google email
       <input
@@ -151,11 +162,31 @@
     background: var(--c-surface);
   }
   h3 {
-    margin: 0 0 0.3rem;
+    margin: 0;
     font-size: var(--text-lg);
   }
+  .toggle {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.6rem;
+    align-items: center;
+    min-height: var(--tap);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+  }
+  .chev {
+    margin-left: auto;
+    color: var(--c-muted);
+  }
   .state {
-    margin: 0 0 0.5rem;
+    font-size: var(--text-sm);
     font-weight: 600;
   }
   .s-linked {

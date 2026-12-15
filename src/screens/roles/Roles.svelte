@@ -321,6 +321,7 @@
       email={giving.email}
       {admin}
       want={[giving.need]}
+      startOpen
       onsaved={(m) => say(m)}
     />
     <div class="actions">
