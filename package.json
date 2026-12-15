@@ -61,7 +61,8 @@
     "@tiptap/starter-kit": "^3.35.2",
     "@tonejs/midi": "^2.0.28",
     "dexie": "^4.4.7",
-    "firebase": "^12.19.0"
+    "firebase": "^12.19.0",
+    "lucide": "^1.92.0"
   },
   "engines": {
     "node": ">=24"

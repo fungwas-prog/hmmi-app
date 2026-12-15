@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import { onDestroy } from 'svelte';
   import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, type Unsubscribe } from 'firebase/firestore';
   import { getDb, getFns } from '../../lib/firebase';
@@ -292,7 +293,7 @@
                 <td>
                   {#if a.signedIn && a.key !== uid && testCopy}
                     <button class="btn small btn-primary" onclick={() => becomeThem(a)} disabled={!!becoming}>
-                      {becoming === a.key ? 'Signing in…' : '🧪 Sign in as'}
+                      {#if becoming === a.key}Signing in…{:else}<Icon name="flask" size={18} /> Sign in as{/if}
                     </button>
                   {/if}
                   {#if a.signedIn && a.key !== uid}

@@ -80,12 +80,12 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   await expect(fuel).toContainText('Approved · Pat Admin');
 
   // Publish the programme sheet (logo, church name) to Home's calendar.
-  await pat.getByRole('button', { name: '📜 Programme sheet' }).click();
+  await pat.getByRole('button', { name: 'Programme sheet' }).click();
   const sheet = pat.getByTestId('programme-sheet');
   await expect(sheet.getByRole('img', { name: 'HMMI logo' })).toBeVisible();
   await expect(sheet).toContainText("Heavenly Messengers Ministries Int'l");
   await pat.getByLabel('Theme line (optional)').fill('Crossing over with God');
-  await pat.getByRole('button', { name: '📢 Publish to everyone' }).click();
+  await pat.getByRole('button', { name: 'Publish to everyone' }).click();
   await expect(pat.getByRole('status').filter({ hasText: 'Published' })).toBeVisible();
 
   // Una, the lead: adds Sam as Electrician and opens the plan to the church (budget kept to the team).
@@ -93,7 +93,7 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   await openPlanner(una);
   await una.getByTestId('plan').filter({ hasText: 'Crossover Night Service' }).click();
   await expect(una.getByText('You are on the team: Project lead')).toBeVisible();
-  await una.getByRole('button', { name: /👥 Team/ }).click();
+  await una.getByRole('button', { name: /^Team/ }).click();
   const team = una.getByRole('dialog', { name: /Team/ });
   await pick(team, 'People', 'Sam Sparky');
   await team.getByLabel('Role', { exact: true }).selectOption('Electrician');
@@ -105,7 +105,7 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   await una.keyboard.press('Escape');
 
   // Reminders: Sam has a task and something to buy.
-  await una.getByRole('button', { name: '🔔 Send reminders' }).click();
+  await una.getByRole('button', { name: 'Send reminders' }).click();
   const rem = una.getByRole('dialog', { name: 'Send reminders' });
   await expect(rem.getByTestId('reminder').filter({ hasText: 'Sam Sparky' })).toContainText('1 task · 1 to buy');
   await rem.getByRole('button', { name: /Remind all/ }).click();
@@ -123,7 +123,7 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   await sam.getByTestId('task').filter({ hasText: 'Generator' }).getByRole('checkbox').check();
   await expect(sam.getByRole('heading', { name: 'Tasks (1/8)' })).toBeVisible();
   const sfuel = sam.getByTestId('budget-line').filter({ hasText: 'Fuel for the generator' });
-  await sfuel.getByRole('button', { name: '🧾 Bought' }).click();
+  await sfuel.getByRole('button', { name: 'Bought' }).click();
   await sam
     .getByRole('dialog', { name: /Bought/ })
     .getByLabel('What it cost (K)')
@@ -152,9 +152,9 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   await zed.getByTestId('plan').filter({ hasText: 'Crossover Night Service' }).click();
   await expect(zed.getByTestId('programme-item')).toHaveCount(10);
   await expect(zed.getByTestId('programme-item').last()).toContainText('Holy Communion · Una Usher, The Elders');
-  await expect(zed.getByText('🔒 For the team.')).toHaveCount(2);
+  await expect(zed.getByText('For the team.')).toHaveCount(2);
   await expect(zed.getByRole('button', { name: '+ Programme item' })).toHaveCount(0);
   await zed.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Home' }).click();
-  await zed.getByRole('button', { name: '📜 Programme' }).click();
+  await zed.getByRole('button', { name: 'Programme' }).click();
   await expect(zed.getByTestId('programme-sheet')).toContainText('Crossing over with God');
 });

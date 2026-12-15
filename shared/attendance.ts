@@ -6,18 +6,20 @@
  * so two ushers ticking the same person write the same record.
  */
 
+import type { IconName } from './icons.js';
+
 export type AttendanceState = 'present' | 'absent' | 'away';
 
 /** Away reasons, as in Version 55. */
 export const AWAY_REASONS = ['Sick', 'Out of town', 'Funeral', 'Work/School', 'Other'] as const;
 export type AwayReason = (typeof AWAY_REASONS)[number];
-export const AWAY_ICONS: Record<AwayReason, string> = {
-  Sick: '🤒',
-  'Out of town': '✈️',
-  Funeral: '🕊️',
-  'Work/School': '💼',
-  Other: '📝',
-};
+export const AWAY_ICONS = {
+  Sick: 'sick',
+  'Out of town': 'travel',
+  Funeral: 'funeral',
+  'Work/School': 'work',
+  Other: 'notes',
+} as const satisfies Record<AwayReason, IconName>;
 
 export interface Meeting {
   name: string;

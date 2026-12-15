@@ -41,7 +41,7 @@ test('find a hymn by number, keep it as a favourite, search, present', async ({ 
   await page.getByRole('button', { name: '☆ Add to favourites' }).click();
   await expect(page.getByRole('status')).toHaveText('Added to favourites');
 
-  await page.getByRole('button', { name: '📺 Present' }).click();
+  await page.getByRole('button', { name: 'Present' }).click();
   const slides = page.getByRole('dialog', { name: /Presenting/ });
   await expect(slides.getByText(/^1 \/ \d+$/)).toBeVisible();
   await page.keyboard.press('ArrowRight');
@@ -100,7 +100,7 @@ test('the line being sung lights up while the music plays, and Present follows i
   // A few seconds on, a later line of verse 1 is lit.
   await expect(lit).toHaveText(pew12.verses[0]!.l[1]!, { timeout: 20_000 });
 
-  await page.getByRole('button', { name: '📺 Present' }).click();
+  await page.getByRole('button', { name: 'Present' }).click();
   const slide = page.getByRole('dialog', { name: `Presenting ${pew12.title}` });
   await expect(slide.locator('.ln.on')).toHaveCount(1);
   await slide.getByRole('button', { name: '■ Stop' }).click();
@@ -184,7 +184,7 @@ test('Auto DJ shows what is next, moves on to it and plays it; 👍 is kept with
   await openNumber(page, pew12.num);
   await page.getByRole('button', { name: 'I like this hymn' }).click();
   await expect(page.getByRole('button', { name: 'I like this hymn' })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: '🔀 Auto DJ' }).click();
+  await page.getByRole('button', { name: 'Auto DJ' }).click();
   await page.getByRole('combobox', { name: 'Which hymns' }).selectOption('cis');
   await page.getByRole('button', { name: '▶ Play' }).click();
   const next = page.getByTestId('up-next');
@@ -195,7 +195,7 @@ test('Auto DJ shows what is next, moves on to it and plays it; 👍 is kept with
   // It starts by itself.
   await expect(page.getByRole('button', { name: '■ Stop' })).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: '■ Stop' }).click();
-  await page.getByRole('button', { name: '🔀 Auto DJ' }).click();
+  await page.getByRole('button', { name: 'Auto DJ' }).click();
   await expect
     .poll(
       async () => {

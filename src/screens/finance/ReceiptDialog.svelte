@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import { untrack } from 'svelte';
   import Modal from '../../lib/Modal.svelte';
   import { METHODS, incomeFunds, kwacha, parseAmount, receiptText, type Entry } from '../../../shared/finance';
@@ -88,7 +89,9 @@
     {#if last}
       <p class="saved" role="status">
         Receipt <b>{last.id}</b> for {last.who} saved · {kwacha(last.amount)}. Write the number on the envelope.
-        {#if last.link}<a href={last.link} target="_blank" rel="noopener">🟢 Send on WhatsApp</a>{/if}
+        {#if last.link}<a href={last.link} target="_blank" rel="noopener">
+            <Icon name="chat" size={18} /> Send on WhatsApp
+          </a>{/if}
       </p>
     {/if}
     <label class="stack first">
@@ -98,8 +101,14 @@
       </select>
     </label>
     <div class="chips" role="radiogroup" aria-label="Given by">
-      <label class:on={!asFamily}><input type="radio" bind:group={asFamily} value={false} /> 👤 One person</label>
-      <label class:on={asFamily}><input type="radio" bind:group={asFamily} value={true} /> 👪 Whole family</label>
+      <label class:on={!asFamily}>
+        <input type="radio" bind:group={asFamily} value={false} />
+        <Icon name="account" size={18} /> One person
+      </label>
+      <label class:on={asFamily}>
+        <input type="radio" bind:group={asFamily} value={true} />
+        <Icon name="team" size={18} /> Whole family
+      </label>
     </div>
     <div class="grid">
       {#if asFamily}

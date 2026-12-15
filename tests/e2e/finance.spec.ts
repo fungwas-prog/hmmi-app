@@ -46,7 +46,7 @@ test('the Treasury records receipts and a collection; a second Treasurer approve
   await dlg.getByLabel('Amount (K)').fill('150');
   await press(dlg.getByRole('button', { name: 'Save receipt' }));
   await expect(dlg.getByRole('status')).toContainText(/Receipt R\d{4}-\w{5} for Ann Banda saved · K 150\.00/);
-  await expect(dlg.getByRole('link', { name: '🟢 Send on WhatsApp' })).toHaveAttribute('href', /wa\.me\/260977123456/);
+  await expect(dlg.getByRole('link', { name: 'Send on WhatsApp' })).toHaveAttribute('href', /wa\.me\/260977123456/);
 
   await dlg.getByLabel("Giver (a member, or type a visitor's name)").fill('Visiting Friend');
   await dlg.getByLabel('Category').selectOption('General Offering');
@@ -56,7 +56,7 @@ test('the Treasury records receipts and a collection; a second Treasurer approve
 
   // A family that gives its tithe together.
   await dlg.getByLabel('Category').selectOption('Tithes');
-  await dlg.getByRole('radio', { name: '👪 Whole family' }).check();
+  await dlg.getByRole('radio', { name: 'Whole family' }).check();
   await dlg.getByRole('combobox', { name: 'Family', exact: true }).selectOption({ label: 'Banda family' });
   await dlg.getByLabel('Amount (K)').fill('500');
   await dlg.getByLabel('Amount (K)').press('Enter');
@@ -97,7 +97,7 @@ test('the Treasury records receipts and a collection; a second Treasurer approve
   await expect(pat.getByTestId('income')).toHaveText('K 1,900.50');
 
   // Giving for the year: the family once, the member on her own.
-  await pat.getByRole('button', { name: '👪 Giving by family / person' }).click();
+  await pat.getByRole('button', { name: 'Giving by family / person' }).click();
   await expect(pat.getByRole('row', { name: /Banda family/ })).toContainText('K 500.00');
   await expect(pat.getByRole('row', { name: /Ann Banda/ })).toContainText('K 150.00');
   await expect(pat.getByRole('row', { name: /Visiting Friend/ })).toHaveCount(0);
@@ -106,7 +106,7 @@ test('the Treasury records receipts and a collection; a second Treasurer approve
   await expect(page.getByTestId('income')).toHaveText('K 1,900.50');
   const stored = await readAll('contributions');
   expect(stored.map((d) => d.data.status).sort()).toEqual(['approved', 'pending', 'pending', 'rejected']);
-  await pat.getByRole('button', { name: '👪 Giving by family / person' }).click();
+  await pat.getByRole('button', { name: 'Giving by family / person' }).click();
   await ctx.close();
 });
 

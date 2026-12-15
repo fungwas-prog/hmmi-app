@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   /** One plan: details, programme (order of service), tasks, budget, and reminders to those taking part. */
   import { onDestroy } from 'svelte';
   import { collection, deleteDoc, doc, getDoc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
@@ -433,9 +434,15 @@
   <div class="bar">
     <button class="btn" onclick={onback}>‹ All plans</button>
     <span class="grow"></span>
-    <button class="btn" onclick={() => (teamOpen = true)}>👥 Team ({Object.keys(plan.members).length})</button>
-    {#if canTeam}<button class="btn" onclick={() => (reminding = true)}>🔔 Send reminders</button>{/if}
-    {#if see.programme}<button class="btn" onclick={() => (sheet = true)}>📜 Programme sheet</button>{/if}
+    <button class="btn" onclick={() => (teamOpen = true)}>
+      <Icon name="team" size={18} /> Team ({Object.keys(plan.members).length})
+    </button>
+    {#if canTeam}<button class="btn" onclick={() => (reminding = true)}>
+        <Icon name="bell" size={18} /> Send reminders
+      </button>{/if}
+    {#if see.programme}<button class="btn" onclick={() => (sheet = true)}>
+        <Icon name="programme" size={18} /> Programme sheet
+      </button>{/if}
   </div>
 
   <header class="head">
@@ -454,7 +461,9 @@
     {#if plan.description}<p class="desc">{plan.description}</p>{/if}
     {#if canDetails}
       <div class="acts">
-        <button class="btn small" onclick={() => (editPlan = { ...plan })}>✏️ Details</button>
+        <button class="btn small" onclick={() => (editPlan = { ...plan })}>
+          <Icon name="edit" size={18} /> Details
+        </button>
       </div>
     {/if}
   </header>
@@ -462,7 +471,7 @@
   {#snippet locked(title: string)}
     <section class="card locked">
       <h3>{title}</h3>
-      <p class="muted">🔒 For the team.</p>
+      <p class="muted"><Icon name="lock" size={16} /> For the team.</p>
     </section>
   {/snippet}
 
@@ -486,7 +495,9 @@
                 <button onclick={() => move(p, 1)} disabled={i === sorted.length - 1} aria-label="Move {p.item} down">
                   ▼
                 </button>
-                <button onclick={() => (editProg = { ...p })} aria-label="Edit {p.item}">✏️</button>
+                <button onclick={() => (editProg = { ...p })} aria-label="Edit {p.item}">
+                  <Icon name="edit" size={18} />
+                </button>
                 <button class="x" onclick={() => remove(`programme/${p.id}`, p.id)} aria-label="Remove {p.item}">
                   ✕
                 </button>
@@ -516,7 +527,9 @@
               </span>
             </label>
             {#if canTasks}<span class="tools">
-                <button onclick={() => (editTask = { ...t })} aria-label="Edit {t.title}">✏️</button>
+                <button onclick={() => (editTask = { ...t })} aria-label="Edit {t.title}">
+                  <Icon name="edit" size={18} />
+                </button>
                 <button class="x" onclick={() => remove(`tasks/${t.id}`, t.id)} aria-label="Remove {t.title}">✕</button>
               </span>{/if}
           </li>
@@ -572,7 +585,7 @@
                 onclick={() => (receiptsOf = receiptsOf === l.id ? '' : l.id)}
                 aria-expanded={receiptsOf === l.id}
               >
-                📎 Receipts
+                <Icon name="attach" size={18} /> Receipts
               </button>
               {#if elder && (l.status === 'proposed' || l.status === 'rejected') && l.amount > 0}
                 <button class="btn small ok" onclick={() => decide(l, 'approved')}>✓ Approve</button>
@@ -583,11 +596,11 @@
               {#if l.status === 'approved' && (canBudget || mine(l))}
                 {#if !l.requestId && canBudget}
                   <button class="btn small" onclick={() => askTreasury(l)}>
-                    {sure === `req-${l.id}` ? 'Tap again' : '💵 Ask Treasury'}
+                    {#if sure === `req-${l.id}`}Tap again{:else}<Icon name="cash" size={18} /> Ask Treasury{/if}
                   </button>
                 {/if}
                 <button class="btn small" onclick={() => (spending = { ...l, text: String(l.amount) })}>
-                  🧾 Bought
+                  <Icon name="receipt" size={18} /> Bought
                 </button>
               {/if}
               {#if canBudget}
@@ -595,7 +608,7 @@
                   onclick={() => (editLine = { ...l, text: l.amount ? String(l.amount) : '' })}
                   aria-label="Edit {l.item}"
                 >
-                  ✏️
+                  <Icon name="edit" size={18} />
                 </button>
                 <button class="x" onclick={() => remove(`budget/${l.id}`, l.id)} aria-label="Remove {l.item}">✕</button>
               {/if}
@@ -710,7 +723,9 @@
       <p class="muted">
         Each person gets their own list: unfinished tasks, their parts in the programme and approved items to buy.
       </p>
-      <button class="btn btn-primary" onclick={remindInApp}>🔔 Remind all {reminders.length} in the app</button>
+      <button class="btn btn-primary" onclick={remindInApp}>
+        <Icon name="bell" size={18} /> Remind all {reminders.length} in the app
+      </button>
       {#if remindMsg}<p role="status">{remindMsg}</p>{/if}
       <ul class="remind">
         {#each reminders as r (r.personId)}
@@ -757,7 +772,7 @@
       <label>
         Theme line (optional) <input bind:value={theme} maxlength="300" placeholder="e.g. Crossing over with God" />
       </label>
-      <button class="btn btn-primary" onclick={publish}>📢 Publish to everyone</button>
+      <button class="btn btn-primary" onclick={publish}><Icon name="publish" size={18} /> Publish to everyone</button>
     </div>
   {/if}
 {/if}

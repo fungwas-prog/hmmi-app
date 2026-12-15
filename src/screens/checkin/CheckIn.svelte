@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import { onDestroy } from 'svelte';
   import type { SyncEngine } from '../../lib/sync/engine';
   import type { CheckInData, Person } from '../../lib/data/checkin.svelte';
@@ -63,7 +64,7 @@
   function subtitle(p: Person): string {
     const mark = data.marks.get(p.id);
     if (mark?.state === 'away' && mark.reason) {
-      return `${AWAY_ICONS[mark.reason]} ${mark.reason} today${mark.note ? ` — ${mark.note}` : ''}`;
+      return `${mark.reason} today${mark.note ? ` — ${mark.note}` : ''}`;
     }
     const seen = data.lastSeen.get(p.id);
     const when = seen ? `Last here ${fmtDate(seen)}` : 'Not here in the last 5 weeks';
@@ -88,7 +89,7 @@
     await checkIn(sync, svc, p.id, p.name);
     const offline = !navigator.onLine;
     say(
-      offline ? `⏳ ${p.name} saved on this phone — sent when the signal returns` : `✓ ${p.name} checked in`,
+      offline ? `${p.name} saved on this phone — sent when the signal returns` : `✓ ${p.name} checked in`,
       () => undo(p),
       p,
     );
@@ -200,7 +201,10 @@
         <span class="flag {f}" role="img" aria-label={FLAG_LABEL[f]} title={FLAG_LABEL[f]}></span>
         <div class="who">
           <span class="name">{p.name}</span>
-          <span class="sub" class:awaynote={mark?.state === 'away'}>{subtitle(p)}</span>
+          <span class="sub" class:awaynote={mark?.state === 'away'}>
+            {#if mark?.state === 'away' && mark.reason}<Icon name={AWAY_ICONS[mark.reason]} size={14} />
+            {/if}{subtitle(p)}
+          </span>
         </div>
         {#if mark?.state !== 'present'}
           <button class="btn small" onclick={() => (awayFor = p)}>{mark?.state === 'away' ? 'Change' : 'Away'}</button>
@@ -212,7 +216,10 @@
             onclick={() => tapHere(p)}
             aria-label={armed === p.id ? `Tap again to undo ${p.name}'s check-in` : `${p.name} checked in. Tap to undo`}
           >
-            {armed === p.id ? 'Undo?' : `${mark.pending ? '⏳' : '✓'} ${mark.tapAt ? churchTime(mark.tapAt) : 'Here'}`}
+            {#if armed === p.id}Undo?{:else}{#if mark.pending}<span data-testid="pending" title="Waiting to send">
+                  <Icon name="waiting" size={16} />
+                </span>{:else}✓{/if}
+              {mark.tapAt ? churchTime(mark.tapAt) : 'Here'}{/if}
           </button>
         {/if}
       </li>
@@ -224,7 +231,7 @@
         {#each toCheck as p (p.id)}{@render row(p)}{/each}
       </ul>
     {:else if !q}
-      <p class="muted">Everyone in this list is checked in 🎉</p>
+      <p class="muted">Everyone in this list is checked in <Icon name="celebrate" size={18} /></p>
     {:else}
       <p class="muted">Nobody called “{q}” is waiting to be checked in.</p>
     {/if}

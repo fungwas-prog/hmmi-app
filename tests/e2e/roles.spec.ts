@@ -44,7 +44,7 @@ test('Elders see who serves where, which app access is missing, add, end and rem
   await expect(acc.getByLabel('Treasurer')).toBeChecked();
   await acc.getByLabel('Google email').fill('mary@example.com');
   await acc.getByRole('button', { name: 'Give app access' }).click();
-  await expect(acc.getByTestId('access-state')).toHaveText('⏳ Ready: applies when mary@example.com first signs in');
+  await expect(acc.getByTestId('access-state')).toHaveText('Ready: applies when mary@example.com first signs in');
   await acc.getByRole('button', { name: 'Done' }).click();
   await expect(mary).not.toContainText('No Treasurer access');
   await expect(page.getByTestId('roster-entry').filter({ hasText: 'Uma Usher' })).not.toContainText('No Usher access');

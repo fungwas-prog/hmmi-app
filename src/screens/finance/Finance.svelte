@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import { addDays, churchDate, weekNum, weekStart } from '../../../shared/attendance';
   import { givingByGiver, kwacha, receiptText, summarize, type Entry } from '../../../shared/finance';
   import type { FinanceData } from '../../lib/data/finance.svelte';
@@ -106,7 +107,7 @@
     {#if offset}<button class="btn" onclick={() => (offset = 0)}>This week</button>{/if}
     <span class="grow"></span>
     <button class="btn" onclick={() => (showYear = !showYear)} aria-pressed={showYear}>
-      👪 Giving by family / person
+      <Icon name="team" size={18} /> Giving by family / person
     </button>
     <button class="btn btn-primary" onclick={() => (form = 'receipt')}>+ Receipt</button>
     <button class="btn btn-primary" onclick={() => (form = 'collection')}>+ Collection</button>
@@ -142,7 +143,10 @@
             <tbody>
               {#each giving as g (g.key)}
                 <tr>
-                  <td>{g.isFamily ? '👪 ' : ''}{g.name}</td>
+                  <td>
+                    {#if g.isFamily}<Icon name="team" size={16} />
+                    {/if}{g.name}
+                  </td>
                   <td class="r">{kwacha(g.tithes)}</td>
                   <td class="r">{kwacha(g.other)}</td>
                   <td class="r"><b>{kwacha(g.tithes + g.other)}</b></td>
@@ -223,7 +227,10 @@
           {@const link = e.kind === 'receipt' && e.status !== 'rejected' ? sendLink(e) : null}
           <li class:void={e.status === 'rejected'} data-testid="entry">
             <div class="main">
-              <span class="who">{e.asFamily ? '👪 ' : ''}{data.who(e)}</span>
+              <span class="who">
+                {#if e.asFamily}<Icon name="team" size={16} />
+                {/if}{data.who(e)}
+              </span>
               <span class="amt">{kwacha(e.amount)}</span>
             </div>
             <div class="sub">
@@ -245,7 +252,9 @@
                 </button>
                 <button class="btn small" onclick={() => ((voiding = e), (voidReason = ''))}>Void…</button>
               {/if}
-              {#if link}<a class="btn small" href={link} target="_blank" rel="noopener">🟢 Receipt</a>{/if}
+              {#if link}<a class="btn small" href={link} target="_blank" rel="noopener">
+                  <Icon name="chat" size={18} /> Receipt
+                </a>{/if}
             </div>
           </li>
         {/each}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   /** Home's "Waiting for you": expense steps and care requests for this person's role, and news on their own requests. */
   import { onDestroy, untrack } from 'svelte';
   import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
@@ -130,7 +131,7 @@
               ongo(l.tab);
             }}
           >
-            <span aria-hidden="true">{l.icon}</span>
+            <Icon name={l.icon} size={20} />
             <span>{l.text}</span>
             <span class="go" aria-hidden="true">›</span>
           </button>
@@ -139,7 +140,9 @@
       {#each news as n (n.id)}
         <li class="news" class:bad={n.status === 'rejected'}>
           <button class="line" onclick={() => ongo('expenses')}>
-            <span aria-hidden="true">{n.status === 'rejected' ? '✗' : n.status === 'paid' ? '💵' : '✓'}</span>
+            {#if n.status === 'paid'}<Icon name="cash" size={20} />{:else}<span aria-hidden="true">
+                {n.status === 'rejected' ? '✗' : '✓'}
+              </span>{/if}
             <span>Your request — {n.text}</span>
             <span class="go" aria-hidden="true">›</span>
           </button>

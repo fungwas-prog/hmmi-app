@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import { onDestroy } from 'svelte';
   import { BOOK_TAG, tunePath, type Entry } from '../../../shared/hymns';
   import { hymnsContent } from '../../lib/content/hymns.svelte';
@@ -289,7 +290,7 @@
       {@const mine = dj.likeOf(entry)}
       <div class="dj">
         <button class="btn small" aria-pressed={dj.on} class:on={dj.on} onclick={() => dj.setOn(!dj.on)}>
-          🔀 Auto DJ
+          <Icon name="shuffle" size={18} /> Auto DJ
         </button>
         {#if dj.on}
           <select
@@ -309,7 +310,7 @@
           onclick={() => dj.like(entry, 1)}
           aria-label="I like this hymn"
         >
-          👍
+          <Icon name="like" size={18} />
         </button>
         <button
           class="btn small"
@@ -318,7 +319,7 @@
           onclick={() => dj.like(entry, -1)}
           aria-label="Not for me"
         >
-          👎
+          <Icon name="dislike" size={18} />
         </button>
       </div>
       {#if dj.on && upNext}

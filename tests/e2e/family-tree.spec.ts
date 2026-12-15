@@ -38,7 +38,7 @@ test('an usher builds a family tree from household roles and adds a grandparent'
   await page.getByRole('tab', { name: /Families/ }).click();
   await page.getByTestId('family-row').filter({ hasText: 'Banda family' }).click();
   const fam = page.getByRole('dialog', { name: 'Banda family' });
-  await fam.getByRole('button', { name: '🌳 Fill in the family tree from these roles' }).click();
+  await fam.getByRole('button', { name: 'Fill in the family tree from these roles' }).click();
   await expect(fam.getByRole('status')).toContainText('Linked: 3 people');
 
   // John's tree: his parents; then add Peter's late father, who was not a member.

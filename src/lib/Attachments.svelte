@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   /**
    * Photos and PDFs kept with a record: a list under `collectionPath` in Firestore,
    * the files under `storagePrefix` in Cloud Storage. Pictures show as thumbnails;
@@ -133,7 +134,7 @@
             {#if i.contentType.startsWith('image/') && urls[i.id]}
               <img src={urls[i.id]} alt={i.label ?? i.name} loading="lazy" />
             {:else}
-              <span class="icon">{i.contentType === 'application/pdf' ? '📄' : '🖼️'}</span>
+              <span class="icon"><Icon name={i.contentType === 'application/pdf' ? 'file' : 'image'} size={32} /></span>
             {/if}
           </button>
           <figcaption>
@@ -153,7 +154,10 @@
         </select>
       {/if}
       <button class="btn small" type="button" onclick={() => input?.click()} disabled={progress !== null}>
-        {progress !== null ? `Uploading… ${progress}%` : picturesOnly ? '📷 Add photo' : '📎 Add photo or PDF'}
+        {#if progress !== null}Uploading… {progress}%{:else if picturesOnly}<Icon name="camera" size={18} /> Add photo{:else}<Icon
+            name="attach"
+            size={18}
+          /> Add photo or PDF{/if}
       </button>
       <input
         bind:this={input}

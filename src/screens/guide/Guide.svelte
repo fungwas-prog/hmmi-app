@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   /** The user guide: how to use each part of the app. This person's topics come first. */
   import { guideFor, type GuideTopic } from '../../../shared/guide';
   import type { Role } from '../../../shared/roles';
@@ -12,7 +13,7 @@
 {#snippet topic(t: GuideTopic)}
   <article class="topic" data-testid="guide-topic">
     <button class="head" onclick={() => (open = open === t.id ? null : t.id)} aria-expanded={open === t.id || !!q}>
-      <span class="icon" aria-hidden="true">{t.icon}</span>
+      <span class="icon"><Icon name={t.icon} size={22} /></span>
       <span class="title">{t.title}</span>
       <span class="chev" aria-hidden="true">{open === t.id || q ? '▴' : '▾'}</span>
     </button>
@@ -20,13 +21,13 @@
       <ol>
         {#each t.steps as s, i (i)}<li>{s}</li>{/each}
       </ol>
-      {#each t.tips ?? [] as tip, i (i)}<p class="tip">💡 {tip}</p>{/each}
+      {#each t.tips ?? [] as tip, i (i)}<p class="tip"><Icon name="tip" size={16} /> {tip}</p>{/each}
     {/if}
   </article>
 {/snippet}
 
 <section class="guide" aria-labelledby="guide-title">
-  <h2 id="guide-title">📘 How to use the app</h2>
+  <h2 id="guide-title"><Icon name="guide" size={22} /> How to use the app</h2>
   <input
     type="search"
     bind:value={q}

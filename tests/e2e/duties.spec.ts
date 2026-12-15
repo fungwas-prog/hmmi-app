@@ -41,6 +41,6 @@ test('Elders put people on duty; Home shows today’s service and tells you when
 
   const mo = await as(browser, info.project.use.baseURL, 'mo@example.com');
   const moCard = mo.getByTestId('today-card');
-  await expect(moCard).toContainText('⭐ You are on duty: Ushers');
+  await expect(moCard).toContainText('You are on duty: Ushers');
   await expect(moCard.getByRole('button', { name: /who is on duty/ })).toHaveCount(0);
 });

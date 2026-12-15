@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import type { RegisterData } from '../../lib/data/register.svelte';
   import { addDays, AWAY_ICONS, weekNum, weekStart } from '../../../shared/attendance';
   import { byFamily, missedNote, trendOf, TREND_LABEL, type Trend } from '../../../shared/register';
@@ -88,7 +89,9 @@
       {#if present(w, p.id)}
         <td class="y" class:cur={w === thisWeek} title="{p.name} came, week of {fmt(w)}">✓</td>
       {:else if a}
-        <td class="ab" class:cur={w === thisWeek} title="{p.name}: {a}, week of {fmt(w)}">{AWAY_ICONS[a]}</td>
+        <td class="ab" class:cur={w === thisWeek} title="{p.name}: {a}, week of {fmt(w)}">
+          <Icon name={AWAY_ICONS[a]} size={16} />
+        </td>
       {:else}
         <td class:cur={w === thisWeek}></td>
       {/if}

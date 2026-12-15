@@ -145,7 +145,7 @@ test('check-ins made offline wait on the phone and are sent when the signal retu
   await page.getByPlaceholder('Search name…').fill('Mary Banda 2');
   await row(page, 'Mary Banda 2').getByRole('button', { name: 'Check in Mary Banda 2' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'saved on this phone' })).toBeVisible();
-  await expect(row(page, 'Mary Banda 2')).toContainText('⏳');
+  await expect(row(page, 'Mary Banda 2').getByTestId('pending')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Changes on this phone' })).toContainText('1');
 
   await context.setOffline(false);

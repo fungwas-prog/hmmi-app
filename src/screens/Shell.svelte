@@ -374,8 +374,9 @@
     align-items: center;
     justify-content: space-between;
     padding: calc(0.5rem + env(safe-area-inset-top)) 1rem 0.5rem;
-    background: var(--c-brand);
-    color: var(--c-brand-ink);
+    background: var(--c-header-bg);
+    color: var(--c-header-ink);
+    box-shadow: var(--shadow-sm);
   }
   h1 {
     margin: 0;
@@ -447,8 +448,10 @@
     max-width: 40rem;
     margin: 0 auto 1rem;
     padding: 1rem 1.25rem;
-    border-radius: var(--radius);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-lg);
     background: var(--c-surface);
+    box-shadow: var(--shadow-sm);
   }
   .card h2 {
     margin: 0 0 0.5rem;
@@ -560,7 +563,7 @@
     background: var(--c-accent);
   }
   .viewing .small {
-    min-height: 36px;
+    min-height: var(--tap);
     padding: 0 0.8rem;
   }
   .muted {

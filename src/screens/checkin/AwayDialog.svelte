@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import type { SyncEngine } from '../../lib/sync/engine';
   import type { Mark, Person } from '../../lib/data/checkin.svelte';
   import { AWAY_ICONS, AWAY_REASONS, type AwayReason } from '../../../shared/attendance';
@@ -26,7 +27,7 @@
       return;
     }
     await markAway(sync, svc, person.id, person.name, reason, note);
-    onclose(`${AWAY_ICONS[reason]} ${person.name} marked ${reason.toLowerCase()}${saved()}`);
+    onclose(`${person.name} marked ${reason.toLowerCase()}${saved()}`);
   }
 
   async function clear() {
@@ -42,7 +43,7 @@
       {#each AWAY_REASONS as r (r)}
         <label class="reason" class:on={reason === r}>
           <input type="radio" name="reason" value={r} bind:group={reason} />
-          <span aria-hidden="true">{AWAY_ICONS[r]}</span>
+          <Icon name={AWAY_ICONS[r]} size={20} />
           {r}
         </label>
       {/each}

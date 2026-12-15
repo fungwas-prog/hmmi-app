@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   /** Home's "Today's word": the month's theme and today's reading, devotion and prayer points. */
   import { onDestroy } from 'svelte';
   import { doc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
@@ -57,7 +58,7 @@
 
 {#if day || theme}
   <section class="panel word" aria-labelledby="word-title" data-testid="today-word">
-    <h3 id="word-title">📖 Today's word</h3>
+    <h3 id="word-title"><Icon name="bible" size={20} /> Today's word</h3>
     {#if theme}
       <p class="theme">
         <span>Theme for the month</span>
@@ -80,7 +81,7 @@
         <p class="body">{day.prayer}</p>{/if}
       {#if day.author}<p class="by">By {day.author}</p>{/if}
     {/if}
-    <button class="link" onclick={more}>🙏 Devotions this month</button>
+    <button class="link" onclick={more}><Icon name="care" size={18} /> Devotions this month</button>
   </section>
 {/if}
 

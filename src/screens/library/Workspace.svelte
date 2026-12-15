@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   /**
    * The Elders' workspace: sermons, Bible studies, Sabbath School and devotionals,
    * written here. Saved as you type (offline too); shared with the Elders or kept
@@ -11,6 +12,7 @@
   import Modal from '../../lib/Modal.svelte';
   import DocEditor from '../../lib/editor/DocEditor.svelte';
   import {
+    DOC_ICONS,
     DOC_KINDS,
     TEMPLATES,
     forPublishing,
@@ -427,13 +429,15 @@
         Save version
       </button>
       <button class="btn small" onclick={showVersions}>Versions</button>
-      <button class="btn small" onclick={() => window.print()}>🖨 Print / PDF</button>
-      <button class="btn small" onclick={downloadWord}>⬇ Word</button>
-      {#if elder}<button class="btn small btn-primary" onclick={openPublish}>📢 Publish</button>{/if}
+      <button class="btn small" onclick={() => window.print()}><Icon name="print" size={18} /> Print / PDF</button>
+      <button class="btn small" onclick={downloadWord}><Icon name="download" size={18} /> Word</button>
+      {#if elder}<button class="btn small btn-primary" onclick={openPublish}>
+          <Icon name="publish" size={18} /> Publish
+        </button>{/if}
     </div>
     {#if current.published.length}
       <p class="pub no-print">
-        📢 Published as {current.published
+        <Icon name="publish" size={16} /> Published as {current.published
           .map((p) => (p.to === 'theme' ? `the theme for ${monthName(p.key)}` : `the devotion for ${dayName(p.key)}`))
           .join(', ')}
       </p>
@@ -506,10 +510,10 @@
     {/if}
     {#each shown as d (d.id)}
       <button class="doc" onclick={() => show(d.id)} data-testid="work-doc">
-        <b>{DOC_KINDS[d.kind].split(' ')[0]} {d.title}</b>
+        <b><Icon name={DOC_ICONS[d.kind]} size={18} /> {d.title}</b>
         <span class="muted">
           {d.words} words · {when(d.updatedAt)}{d.updatedByName ? ` · ${d.updatedByName}` : ''}{d.private
-            ? ' · 🔒 only you'
+            ? ' · only you'
             : ''}
         </span>
       </button>
@@ -523,7 +527,11 @@
       <fieldset class="kinds">
         <legend>What are you preparing?</legend>
         {#each Object.entries(DOC_KINDS) as [k, label] (k)}
-          <label class="check"><input type="radio" name="kind" value={k} bind:group={newKind} /> {label}</label>
+          <label class="check">
+            <input type="radio" name="kind" value={k} bind:group={newKind} />
+            <Icon name={DOC_ICONS[k as DocKind]} size={18} />
+            {label}
+          </label>
         {/each}
       </fieldset>
       <p class="muted">It starts with an outline to fill in.</p>
@@ -562,7 +570,7 @@
       </p>
       <div class="actions">
         <button type="button" class="btn" onclick={() => (publishing = null)}>Cancel</button>
-        <button class="btn btn-primary">📢 Publish</button>
+        <button class="btn btn-primary"><Icon name="publish" size={18} /> Publish</button>
       </div>
     </form>
   </Modal>

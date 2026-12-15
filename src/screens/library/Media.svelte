@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import { onDestroy } from 'svelte';
   import { collection, deleteDoc, doc, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
   import { getDb, getFiles } from '../../lib/firebase';
@@ -26,7 +27,7 @@
 
   const today = churchDate(Date.now());
   const WORD = { recording: 'recording', document: 'document', video: 'video' } as const;
-  const ICON = { recording: '📻', document: '📄', video: '🎬' } as const;
+  const ICON = { recording: 'radio', document: 'file', video: 'video' } as const;
   const elder = $derived(isElder(roles));
   let items = $state<Item[]>([]);
   let ready = $state(false);
@@ -251,7 +252,7 @@
   {#each shown as i (i.id)}
     <article class="item" data-testid="library-item">
       <div class="top">
-        <b>{ICON[kind]} {i.title}</b>
+        <b><Icon name={ICON[kind]} size={18} /> {i.title}</b>
         {#if i.leadersOnly}<span class="tag">Leaders only</span>{/if}
       </div>
       <p class="muted">

@@ -37,7 +37,7 @@ test('a Deacon keeps the register, plans a repair, sends it as a cash request an
   const item = dan.getByTestId('asset').filter({ hasText: 'Mixer' });
   await expect(item).toContainText('Needs repair');
   await expect(dan.getByRole('tab', { name: 'Needs attention (1)' })).toBeVisible();
-  await item.getByRole('button', { name: '📷 Photos' }).click();
+  await item.getByRole('button', { name: 'Photos' }).click();
   await item.getByLabel('Photo', { exact: true }).setInputFiles({
     name: 'mixer.png',
     mimeType: 'image/png',
@@ -48,14 +48,14 @@ test('a Deacon keeps the register, plans a repair, sends it as a cash request an
   });
   await expect(item.getByRole('img', { name: 'mixer.png' })).toBeVisible();
 
-  await item.getByRole('button', { name: '🗓 Plan repair / replacement' }).click();
+  await item.getByRole('button', { name: 'Plan repair / replacement' }).click();
   const plan = dan.getByRole('dialog', { name: /Plan for Mixer/ });
   await plan.getByLabel('Estimated cost (K)').fill('450');
   await plan.getByLabel('Note').fill('2 quotes');
   await plan.getByRole('button', { name: 'Save plan' }).dispatchEvent('click');
   await expect(item).toContainText('Repair · K 450.00');
 
-  await item.getByRole('button', { name: '💵 Turn into cash request' }).click();
+  await item.getByRole('button', { name: 'Turn into cash request' }).click();
   await item.getByRole('button', { name: 'Tap again to send' }).click();
   await expect(item).toContainText(/Cash request REQ-\d{4}-\w{5}/);
   await expect
@@ -76,5 +76,5 @@ test('a Deacon keeps the register, plans a repair, sends it as a cash request an
   const eli = await open(browser, info.project.use.baseURL, 'eli@example.com');
   await expect(eli.getByTestId('asset').filter({ hasText: 'Mixer' })).toBeVisible();
   await expect(eli.getByRole('button', { name: '+ Add item' })).toHaveCount(0);
-  await expect(eli.getByRole('button', { name: '✏️ Edit' })).toHaveCount(0);
+  await expect(eli.getByRole('button', { name: 'Edit' })).toHaveCount(0);
 });

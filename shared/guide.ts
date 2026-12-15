@@ -2,11 +2,12 @@
  * The user guide (More → Guide): how to use each part of the app, step by step.
  * Topics carry the roles they are for, so each person sees theirs first.
  */
+import type { IconName } from './icons.js';
 import type { Role } from './roles.js';
 
 export interface GuideTopic {
   id: string;
-  icon: string;
+  icon: IconName;
   title: string;
   /** Who it is for: everyone, or these roles (Admins see all). */
   for: 'everyone' | Role[];
@@ -17,7 +18,7 @@ export interface GuideTopic {
 export const GUIDE: GuideTopic[] = [
   {
     id: 'start',
-    icon: '👋',
+    icon: 'hand',
     title: 'Getting started',
     for: 'everyone',
     steps: [
@@ -33,7 +34,7 @@ export const GUIDE: GuideTopic[] = [
   },
   {
     id: 'home',
-    icon: '🏠',
+    icon: 'home',
     title: 'Home',
     for: 'everyone',
     steps: [
@@ -45,7 +46,7 @@ export const GUIDE: GuideTopic[] = [
   },
   {
     id: 'bible',
-    icon: '📖',
+    icon: 'bible',
     title: 'Bible',
     for: 'everyone',
     steps: [
@@ -57,7 +58,7 @@ export const GUIDE: GuideTopic[] = [
   },
   {
     id: 'hymns',
-    icon: '🎵',
+    icon: 'hymns',
     title: 'Hymns',
     for: 'everyone',
     steps: [
@@ -69,7 +70,7 @@ export const GUIDE: GuideTopic[] = [
   },
   {
     id: 'care',
-    icon: '🙏',
+    icon: 'care',
     title: 'Care: prayer, help and visits',
     for: 'everyone',
     steps: [
@@ -80,7 +81,7 @@ export const GUIDE: GuideTopic[] = [
   },
   {
     id: 'care-team',
-    icon: '🏠',
+    icon: 'home',
     title: 'Care team: requests and visits',
     for: ['care', 'elder'],
     steps: [
@@ -91,7 +92,7 @@ export const GUIDE: GuideTopic[] = [
   },
   {
     id: 'library',
-    icon: '📚',
+    icon: 'library',
     title: 'Library',
     for: 'everyone',
     steps: [
@@ -102,7 +103,7 @@ export const GUIDE: GuideTopic[] = [
   },
   {
     id: 'writing',
-    icon: '✍️',
+    icon: 'writing',
     title: 'Your writing (and publishing devotions)',
     for: 'everyone',
     steps: [
@@ -115,7 +116,7 @@ export const GUIDE: GuideTopic[] = [
   },
   {
     id: 'planner',
-    icon: '🗓',
+    icon: 'planner',
     title: 'Planner: events like the crossover',
     for: 'everyone',
     steps: [
@@ -128,7 +129,7 @@ export const GUIDE: GuideTopic[] = [
   },
   {
     id: 'checkin',
-    icon: '✔️',
+    icon: 'checkin',
     title: 'Check-In (ushers)',
     for: ['usher', 'deacon', 'elder'],
     steps: [
@@ -141,7 +142,7 @@ export const GUIDE: GuideTopic[] = [
   },
   {
     id: 'register',
-    icon: '📋',
+    icon: 'register',
     title: 'Register',
     for: ['usher', 'deacon', 'elder'],
     steps: [
@@ -153,7 +154,7 @@ export const GUIDE: GuideTopic[] = [
   },
   {
     id: 'people',
-    icon: '👥',
+    icon: 'people',
     title: 'People and families',
     for: ['usher', 'deacon', 'elder'],
     steps: [
@@ -165,7 +166,7 @@ export const GUIDE: GuideTopic[] = [
   },
   {
     id: 'finance',
-    icon: '💰',
+    icon: 'finance',
     title: 'Finance (Treasury)',
     for: ['treasurer'],
     steps: [
@@ -176,7 +177,7 @@ export const GUIDE: GuideTopic[] = [
   },
   {
     id: 'expenses',
-    icon: '📝',
+    icon: 'expenses',
     title: 'Expense requests',
     for: ['usher', 'deacon', 'care', 'treasurer', 'elder'],
     steps: [
@@ -188,7 +189,7 @@ export const GUIDE: GuideTopic[] = [
   },
   {
     id: 'messages',
-    icon: '✉️',
+    icon: 'messages',
     title: 'Messages after a service',
     for: ['elder'],
     steps: [
@@ -199,7 +200,7 @@ export const GUIDE: GuideTopic[] = [
   },
   {
     id: 'elders',
-    icon: '🎖',
+    icon: 'roles',
     title: 'Elders: notes, roles and the roster',
     for: ['elder'],
     steps: [
@@ -210,7 +211,7 @@ export const GUIDE: GuideTopic[] = [
   },
   {
     id: 'admin',
-    icon: '⚙️',
+    icon: 'admin',
     title: 'Admin',
     for: ['admin'],
     steps: [
@@ -222,7 +223,7 @@ export const GUIDE: GuideTopic[] = [
   },
   {
     id: 'account',
-    icon: '👤',
+    icon: 'account',
     title: 'Notifications, sign-out and a lost phone',
     for: 'everyone',
     steps: [

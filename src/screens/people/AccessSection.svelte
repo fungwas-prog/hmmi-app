@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
   import { getDb, getFns } from '../../lib/firebase';
   import { ELDER_GRANTABLE, ROLES, type Role } from '../../../shared/roles';
@@ -102,14 +103,14 @@
 <section class="access" aria-labelledby="access-title-{personId}">
   <h3 id="access-title-{personId}">
     <button type="button" class="toggle" aria-expanded={open} onclick={() => (open = !open)}>
-      <span>📱 App access</span>
+      <span><Icon name="phone" size={18} /> App access</span>
       <span class="state s-{status}" data-testid="access-state">
         {status === 'loading'
           ? 'Checking…'
           : status === 'linked'
             ? `✓ Signs in as ${email}`
             : status === 'waiting'
-              ? `⏳ Ready: applies when ${email} first signs in`
+              ? `Ready: applies when ${email} first signs in`
               : 'No app access yet'}
       </span>
       <span class="chev" aria-hidden="true">{open ? '▴' : '▾'}</span>

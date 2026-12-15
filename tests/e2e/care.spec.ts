@@ -24,12 +24,12 @@ async function as(browser: Browser, baseURL: string | undefined, email: string):
     await nav.getByRole('button', { name: 'More' }).click();
     await page.getByRole('button', { name: 'Care', exact: true }).click();
   }
-  await expect(page.getByRole('button', { name: '🙏 Ask for prayer, help or a visit' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ask for prayer, help or a visit' })).toBeVisible();
   return page;
 }
 
 async function ask(page: Page, kind: RegExp, text: string, confidential = false) {
-  await page.getByRole('button', { name: '🙏 Ask for prayer, help or a visit' }).click();
+  await page.getByRole('button', { name: 'Ask for prayer, help or a visit' }).click();
   const dlg = page.getByRole('dialog', { name: 'Ask for prayer, help or a visit' });
   await dlg.getByRole('radio', { name: kind }).check();
   await dlg.getByLabel('Details').fill(text);
@@ -79,7 +79,7 @@ test('the visitation team sees who to visit, plans a visit, and records how it w
   const base = info.project.use.baseURL;
   // Mo asked for a visit in the test above; Cara plans it from "Who to visit".
   const cara = await as(browser, base, 'cara@example.com');
-  await cara.getByRole('tab', { name: '🏠 Visits & calls' }).click();
+  await cara.getByRole('tab', { name: 'Visits & calls' }).click();
   const mo = cara.getByTestId('to-visit').filter({ hasText: 'Mo Member' });
   await expect(mo).toContainText('Asked for a visit');
   await mo.getByRole('button', { name: 'Plan visit / call' }).click();
@@ -98,7 +98,7 @@ test('the visitation team sees who to visit, plans a visit, and records how it w
     .getByTestId('waiting')
     .getByRole('button', { name: /Mo Member — today at 15:00 · Cara and Bo \(you\)/ });
   await remind.click();
-  await expect(cara.getByRole('tab', { name: '🏠 Visits & calls' })).toHaveAttribute('aria-selected', 'true');
+  await expect(cara.getByRole('tab', { name: 'Visits & calls' })).toHaveAttribute('aria-selected', 'true');
 
   await visit.getByRole('button', { name: '✔ Done — record feedback' }).click();
   const fb = cara.getByRole('dialog', { name: /How did it go\?/ });

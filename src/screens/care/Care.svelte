@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import {
     CARE_FILTERS,
     CARE_KINDS,
@@ -73,7 +74,7 @@
         class:on={view === 'requests'}
         onclick={() => (view = 'requests')}
       >
-        🙏 Requests
+        <Icon name="care" size={18} /> Requests
       </button>
       <button
         role="tab"
@@ -81,7 +82,7 @@
         class:on={view === 'visits'}
         onclick={() => (view = 'visits')}
       >
-        🏠 Visits &amp; calls
+        <Icon name="home" size={18} /> Visits &amp; calls
       </button>
     </div>
   {/if}
@@ -92,7 +93,9 @@
     <div class="panel ask">
       <h3>How can we pray with you?</h3>
       <p>Send a prayer request, or ask for help or a visit. Only the team that handles it sees your request.</p>
-      <button class="btn btn-primary" onclick={() => (asking = true)}>🙏 Ask for prayer, help or a visit</button>
+      <button class="btn btn-primary" onclick={() => (asking = true)}>
+        <Icon name="care" size={18} /> Ask for prayer, help or a visit
+      </button>
     </div>
 
     {#if data.kinds.length}
@@ -107,18 +110,18 @@
         {#if data.kinds.length > 1}
           <select bind:value={kindFilter} aria-label="Kind">
             <option value="">All kinds</option>
-            {#each data.kinds as k (k)}<option value={k}>{CARE_KINDS[k].icon} {CARE_KINDS[k].label}</option>{/each}
+            {#each data.kinds as k (k)}<option value={k}>{CARE_KINDS[k].label}</option>{/each}
           </select>
         {/if}
       </div>
       <p class="muted">
-        Your team sees: {data.kinds.map((k) => `${CARE_KINDS[k].icon} ${CARE_KINDS[k].label}`).join(' · ')}.
+        Your team sees: {data.kinds.map((k) => CARE_KINDS[k].label).join(' · ')}.
       </p>
       {#each shown as r (r.id)}
         <article class="req" data-testid="care-request">
           <div class="top">
             <b>{r.name ?? 'A member'}</b>
-            <span class="tag">{CARE_KINDS[r.kind].icon} {CARE_KINDS[r.kind].label}</span>
+            <span class="tag"><Icon name={CARE_KINDS[r.kind].icon} size={16} /> {CARE_KINDS[r.kind].label}</span>
             {#if r.private}<span class="tag bad">Confidential</span>{/if}
             <span class="tag st {r.status}">{STATUS_LABEL[r.status]}</span>
           </div>
@@ -156,7 +159,7 @@
       {#each data.mine as r (r.id)}
         <article class="mine" data-testid="my-request">
           <div class="top">
-            <b>{CARE_KINDS[r.kind].icon} {CARE_KINDS[r.kind].label}</b>
+            <b><Icon name={CARE_KINDS[r.kind].icon} size={18} /> {CARE_KINDS[r.kind].label}</b>
             <span class="tag st {r.status}">{STATUS_LABEL[r.status]}</span>
           </div>
           <p class="body">{r.body}</p>
@@ -181,7 +184,7 @@
         {#each Object.keys(CARE_KINDS) as CareKind[] as k (k)}
           <label class:on={kind === k}>
             <input type="radio" bind:group={kind} value={k} />
-            {CARE_KINDS[k].icon}
+            <Icon name={CARE_KINDS[k].icon} size={18} />
             {CARE_KINDS[k].label}
           </label>
         {/each}

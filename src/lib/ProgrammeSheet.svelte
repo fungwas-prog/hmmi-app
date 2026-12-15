@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   /**
    * A programme (order of service) laid out to print or show: the church's logo and
    * name, the event, and each item with its time and who leads it. Opens over the
@@ -44,7 +45,9 @@
 <div class="sheet-portal" role="dialog" aria-modal="true" aria-label="Programme: {title}">
   <div class="tools">
     <button class="btn" onclick={onclose}>‹ Back</button>
-    <button class="btn btn-primary" onclick={() => window.print()}>🖨 Print or save as PDF</button>
+    <button class="btn btn-primary" onclick={() => window.print()}>
+      <Icon name="print" size={18} /> Print or save as PDF
+    </button>
   </div>
   <article class="sheet" data-testid="programme-sheet">
     <div class="top">

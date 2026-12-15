@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import { onDestroy, tick, untrack } from 'svelte';
   import {
     BOOKS,
@@ -281,7 +282,9 @@
       <button class="btn" onclick={stopReading}>■ Stop</button>
       <span class="hint" aria-live="polite">{reading.paused ? 'Paused' : 'Reading'} verse {reading.verse}…</span>
     {:else}
-      <button class="btn" onclick={() => speak(verse ?? 1)} disabled={!verses.length}>🔊 Read aloud</button>
+      <button class="btn" onclick={() => speak(verse ?? 1)} disabled={!verses.length}>
+        <Icon name="speaker" size={18} /> Read aloud
+      </button>
       <label class="speed">
         <span class="visually-hidden">Reading speed</span>
         <select bind:value={rate} onchange={remember}>
@@ -333,9 +336,11 @@
   {#if chosen.length}
     <div class="chosenbar" role="toolbar" aria-label="Selected verses">
       <b>{versesLabel(bookNo, chapter, chosen)}</b>
-      <button class="btn small" onclick={copyChosen}>📋 Copy</button>
+      <button class="btn small" onclick={copyChosen}><Icon name="copy" size={18} /> Copy</button>
       <button class="btn small" onclick={shareChosen}>↗ Share</button>
-      <button class="btn small" onclick={() => speak(Math.min(...chosen))}>🔊 Read from here</button>
+      <button class="btn small" onclick={() => speak(Math.min(...chosen))}>
+        <Icon name="speaker" size={18} /> Read from here
+      </button>
       <button class="btn small" onclick={() => ((chosen = []), (copied = ''))}>✕ Clear</button>
       {#if copied}<span role="status">{copied}</span>{/if}
     </div>

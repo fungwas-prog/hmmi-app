@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
+  import type { IconName } from '../../../shared/icons';
   import { onDestroy } from 'svelte';
   import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
@@ -17,15 +19,22 @@
     name = '',
   }: { uid: string; roles: Role[]; onbible: (r: Ref) => void; name?: string } = $props();
   type View = 'notes' | 'devotions' | 'recording' | 'video' | 'document' | 'workspace';
-  const VIEWS: [View, string][] = [
-    ['notes', '📝 Notes'],
-    ['devotions', '🙏 Devotions'],
-    ['recording', '📻 Recordings'],
-    ['video', '🎬 Videos'],
-    ['document', '📄 Documents'],
+  const VIEWS: [View, string, IconName][] = [
+    ['notes', 'Notes', 'notes'],
+    ['devotions', 'Devotions', 'care'],
+    ['recording', 'Recordings', 'radio'],
+    ['video', 'Videos', 'video'],
+    ['document', 'Documents', 'file'],
   ];
   // Everyone's own writing; for Elders, also the writing shared with them.
-  const views = $derived([...VIEWS, ['workspace', isElder(roles) ? '🗂 Workspace' : '✍️ My writing'] as [View, string]]);
+  const views = $derived([
+    ...VIEWS,
+    (isElder(roles) ? ['workspace', 'Workspace', 'folder'] : ['workspace', 'My writing', 'writing']) as [
+      View,
+      string,
+      IconName,
+    ],
+  ]);
   // Home's "Devotions this month" opens the Devotions tab.
   const asked = sessionStorage.getItem('hmmi:library-view');
   sessionStorage.removeItem('hmmi:library-view');
@@ -87,8 +96,11 @@
 <section class="library" aria-labelledby="lib-title">
   <h2 id="lib-title" class="visually-hidden">Library</h2>
   <div class="views" role="tablist" aria-label="Library">
-    {#each views as [v, label] (v)}
-      <button role="tab" aria-selected={view === v} class:on={view === v} onclick={() => (view = v)}>{label}</button>
+    {#each views as [v, label, icon] (v)}
+      <button role="tab" aria-selected={view === v} class:on={view === v} onclick={() => (view = v)}>
+        <Icon name={icon} size={18} />
+        {label}
+      </button>
     {/each}
   </div>
   {#if view === 'workspace'}
@@ -131,7 +143,8 @@
                 {#each readingRefs(n.readings) as r, i (i)}
                   {#if r.ref}
                     <button class="link" onclick={() => onbible(r.ref!)} aria-label="Read {r.label}">
-                      📖 {r.label}
+                      <Icon name="bible" size={16} />
+                      {r.label}
                     </button>
                   {:else}<span>{r.label}</span>{/if}
                 {/each}

@@ -84,7 +84,7 @@ test('the Register shows weeks, totals, away reasons and who missed the last thr
   const row = (name: string) => grid.getByRole('row').filter({ has: page.getByRole('rowheader', { name }) });
   await expect(row('Joseph Mwale').getByRole('cell').nth(8)).toHaveText('✓');
   await expect(row('Joseph Mwale').getByRole('cell').nth(7)).toHaveText('✓');
-  await expect(row('Ruth Mwale').getByRole('cell').nth(8)).toHaveText('🤒');
+  await expect(row('Ruth Mwale').getByRole('cell').nth(8)).toHaveAttribute('title', /Sick/);
   await expect(row('Joseph Mwale').getByRole('cell').nth(10)).toHaveText('2/10');
   // Joseph came in the later weeks only: coming more.
   await expect(row('Joseph Mwale').getByRole('cell').last()).toHaveText('↗');

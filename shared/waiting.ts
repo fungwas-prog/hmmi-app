@@ -1,12 +1,13 @@
 /** Home's "Waiting for you": what needs this person now, and news on their own requests. */
 import { kindsHandled, type CareKind, type CareRequest } from './care.js';
 import { STATUS_LABEL, stepsFor, type ExpenseRequest, type RequestStatus } from './expenses.js';
+import type { IconName } from './icons.js';
 import type { Role } from './roles.js';
 
 export interface WaitingLine {
   key: string;
   tab: 'expenses' | 'care';
-  icon: string;
+  icon: IconName;
   text: string;
 }
 
@@ -22,21 +23,21 @@ export function expenseLines(requests: readonly ExpenseRequest[], uid: string, r
     out.push({
       key: 'exp-recommend',
       tab: 'expenses',
-      icon: '💵',
+      icon: 'cash',
       text: `${plural(count.submitted, 'expense request', 'expense requests')} to recommend`,
     });
   if (count.reviewed)
     out.push({
       key: 'exp-approve',
       tab: 'expenses',
-      icon: '💵',
+      icon: 'cash',
       text: `${plural(count.reviewed, 'expense request', 'expense requests')} to approve`,
     });
   if (count.approved)
     out.push({
       key: 'exp-pay',
       tab: 'expenses',
-      icon: '💵',
+      icon: 'cash',
       text: `${plural(count.approved, 'approved request', 'approved requests')} to pay out`,
     });
   return out;
@@ -53,7 +54,7 @@ export function careLines(requests: readonly CareRequest[], uid: string, roles: 
   const kinds = kindsHandled(roles);
   return kinds.flatMap((k): WaitingLine[] => {
     const n = requests.filter((r) => r.kind === k && r.status === 'open' && r.by !== uid).length;
-    return n ? [{ key: `care-${k}`, tab: 'care', icon: '🤝', text: `${plural(n, ...KIND_WORDS[k])} waiting` }] : [];
+    return n ? [{ key: `care-${k}`, tab: 'care', icon: 'help', text: `${plural(n, ...KIND_WORDS[k])} waiting` }] : [];
   });
 }
 
@@ -86,7 +87,13 @@ export interface PlannedVisit {
   followUp: string | null;
 }
 
-const HOW_ICON: Record<string, string> = { home: '🏠', phone: '📞', whatsapp: '🟢', hospital: '🏥', church: '⛪' };
+const HOW_ICON: Record<string, IconName> = {
+  home: 'home',
+  phone: 'call',
+  whatsapp: 'chat',
+  hospital: 'hospital',
+  church: 'church',
+};
 
 /**
  * Reminders for the visitation team: visits today and tomorrow (marked when the person
@@ -112,7 +119,7 @@ export function visitLines(
   const out: WaitingLine[] = soon.slice(0, 6).map((v) => ({
     key: `visit-${v.id}`,
     tab: 'care',
-    icon: HOW_ICON[v.how] ?? '🏠',
+    icon: HOW_ICON[v.how] ?? 'home',
     text: `${v.name} — ${v.date === today ? 'today' : 'tomorrow'}${v.time ? ` at ${v.time}` : ''} · ${v.who}${mine(v) ? ' (you)' : ''}`,
   }));
   const late = planned.filter((v) => v.date < today).length;
@@ -120,7 +127,7 @@ export function visitLines(
     out.push({
       key: 'visit-late',
       tab: 'care',
-      icon: '⏰',
+      icon: 'alarm',
       text: `${plural(late, 'past visit', 'past visits')} to record how it went`,
     });
   const follow = visits.filter((v) => v.status === 'done' && v.followUp && v.followUp <= tomorrow).length;
@@ -128,7 +135,7 @@ export function visitLines(
     out.push({
       key: 'visit-follow',
       tab: 'care',
-      icon: '🔁',
+      icon: 'repeat',
       text: `${plural(follow, 'follow-up', 'follow-ups')} due`,
     });
   return out;

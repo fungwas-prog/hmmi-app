@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   /** Home's Today card: today's service (or the next one this week) and who is on duty. Elders keep the rota. */
   import { onDestroy } from 'svelte';
   import { doc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
@@ -91,7 +92,7 @@
   {#if list.length || elder}
     <section class="today" aria-label="{when(s.date)}: {s.meeting.name}" data-testid="today-card">
       <h2>{when(s.date)} · {s.meeting.name}</h2>
-      {#if mine.length}<p class="mine">⭐ You are on duty: {mine.join(', ')}</p>{/if}
+      {#if mine.length}<p class="mine"><Icon name="star" size={18} /> You are on duty: {mine.join(', ')}</p>{/if}
       {#if list.length}
         <dl>
           {#each list as [role, names] (role)}
@@ -103,7 +104,8 @@
         <p class="muted">Nobody is on the rota yet.</p>
       {/if}
       {#if elder}<button class="link" onclick={() => open(s)}>
-          ✏️ {list.length ? 'Edit' : 'Set'} who is on duty
+          <Icon name="edit" size={18} />
+          {list.length ? 'Edit' : 'Set'} who is on duty
         </button>{/if}
     </section>
   {/if}

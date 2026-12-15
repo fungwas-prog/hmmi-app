@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import { onDestroy } from 'svelte';
   import { collection, deleteDoc, doc, getDoc, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
@@ -330,7 +331,7 @@
   <section class="hero" aria-labelledby="who">
     <h2 id="who">{greeting}, {first}</h2>
     <p class="date">{long(today)}{sabbath ? ` · ${sabbath}` : ''}</p>
-    {#if fasting}<p class="fast">🙏 {fasting}</p>{/if}
+    {#if fasting}<p class="fast"><Icon name="care" size={18} /> {fasting}</p>{/if}
   </section>
 
   <TodayCard {uid} {elder} name={name || fallbackName} />
@@ -363,7 +364,8 @@
             {#each readingRefs(n.readings) as r, i (i)}
               {#if r.ref}
                 <button class="link" onclick={() => onbible(r.ref!)} aria-label="Read {r.label}">
-                  📖 {r.label}
+                  <Icon name="bible" size={16} />
+                  {r.label}
                 </button>
               {:else}<span>{r.label}</span>{/if}
             {/each}
@@ -427,7 +429,9 @@
               </p>
               {#if e.description}<p>{e.description}</p>{/if}
               {#if e.programmeId}
-                <button class="btn small" onclick={() => openProgramme(e.programmeId!)}>📜 Programme</button>
+                <button class="btn small" onclick={() => openProgramme(e.programmeId!)}>
+                  <Icon name="programme" size={18} /> Programme
+                </button>
               {/if}
             </div>
           </article>
@@ -439,17 +443,21 @@
 
     {#if soonBirthdays.length || !mineKnown}
       <section class="panel" aria-labelledby="bd">
-        <h3 id="bd">🎂 Birthdays this week</h3>
+        <h3 id="bd"><Icon name="cake" size={20} /> Birthdays this week</h3>
         {#each soonBirthdays as b (b.personId)}
           {@const link = canGreet ? whatsApp(phones[b.personId] ?? null, birthdayWish(b.name)) : null}
           <div class="bday" data-testid="birthday">
             <span>
               <b>{b.name}</b>
-              {#if b.inDays === 0}<span class="tag">Today 🎉</span>{:else}<span class="muted">
+              {#if b.inDays === 0}<span class="tag">Today <Icon name="celebrate" size={14} /></span>{:else}<span
+                  class="muted"
+                >
                   {b.inDays === 1 ? 'Tomorrow' : short(addDays(today, b.inDays))}
                 </span>{/if}
             </span>
-            {#if link}<a class="btn small" href={link} target="_blank" rel="noopener">🟢 Greet</a>{/if}
+            {#if link}<a class="btn small" href={link} target="_blank" rel="noopener">
+                <Icon name="chat" size={18} /> Greet
+              </a>{/if}
           </div>
         {:else}
           <p class="muted">No birthdays in the coming week.</p>

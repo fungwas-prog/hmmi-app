@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   /**
    * Devotions (as in Version 55): the theme of the month and each day's reading,
    * devotion and prayer points. Elders set the theme, plan a month's readings one line
@@ -224,7 +225,7 @@
     </button>
     {#if elder}
       <span class="grow"></span>
-      <button class="btn" onclick={openPlan}>📅 Plan the readings</button>
+      <button class="btn" onclick={openPlan}><Icon name="calendar" size={18} /> Plan the readings</button>
       <button class="btn btn-primary" onclick={() => openDay(month === today.slice(0, 7) ? today : `${month}-01`)}>
         + Day
       </button>
@@ -242,7 +243,9 @@
         {/await}
       {:else if theme.body}<p>{theme.body}</p>{/if}
       {#if theme.author}<p class="muted">By {theme.author}</p>{/if}
-      {#if elder}<button class="link" onclick={() => (themeEdit = { ...theme! })}>✏️ Edit theme</button>{/if}
+      {#if elder}<button class="link" onclick={() => (themeEdit = { ...theme! })}>
+          <Icon name="edit" size={16} /> Edit theme
+        </button>{/if}
     </section>
   {:else if elder}
     <button class="btn" onclick={() => (themeEdit = { title: '', scripture: '', body: '' })}>
@@ -255,7 +258,7 @@
   {:else if !shown.length}
     <p class="muted">
       {elder
-        ? 'Nothing yet for this month. Tap “📅 Plan the readings” to enter a chapter for every day, or “+ Day” for one devotion.'
+        ? 'Nothing yet for this month. Tap “Plan the readings” to enter a chapter for every day, or “+ Day” for one devotion.'
         : 'No devotions for this month yet.'}
     </p>
   {/if}
@@ -283,7 +286,7 @@
         <p class="body">{d.prayer}</p>{/if}
       {#if elder}
         <div class="acts">
-          <button class="btn small" onclick={() => openDay(d.date)}>✏️ Edit</button>
+          <button class="btn small" onclick={() => openDay(d.date)}><Icon name="edit" size={18} /> Edit</button>
           <button class="btn small no" onclick={() => removeDay(d)}>
             {sure === d.date ? 'Sure? Remove' : 'Remove'}
           </button>

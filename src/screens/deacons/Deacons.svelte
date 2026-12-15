@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { collection, doc, getDoc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
@@ -285,7 +286,7 @@
   </div>
   <input class="search" type="search" bind:value={q} placeholder="Search items, places…" aria-label="Search items" />
   <p class="muted">
-    Practical help people ask of the Deacons (setting up, repairs, transport, cleaning) comes under 🙏 Care.
+    Practical help people ask of the Deacons (setting up, repairs, transport, cleaning) comes under Care.
   </p>
 
   {#if !ready}<p class="muted" aria-busy="true">Opening the register…</p>{/if}
@@ -299,7 +300,7 @@
         {[
           a.no,
           a.category,
-          a.location && `📍 ${a.location}`,
+          a.location && `at ${a.location}`,
           a.value && `${kwacha(a.value)}${a.qty > 1 ? ' each' : ''}`,
           a.acquired && `since ${a.acquired}`,
         ]
@@ -309,11 +310,11 @@
       {#if a.notes}<p>{a.notes}</p>{/if}
       {#if a.planStatus === 'planned' || a.planStatus === 'requested'}
         <p class="plan">
-          🗓 <b>{a.planAction}</b> · {kwacha(a.planCost)}{a.planNeededBy ? ` · by ${a.planNeededBy}` : ''}{a.planNote
-            ? ` — ${a.planNote}`
-            : ''}
+          <Icon name="calendar" size={16} /> <b>{a.planAction}</b> · {kwacha(a.planCost)}{a.planNeededBy
+            ? ` · by ${a.planNeededBy}`
+            : ''}{a.planNote ? ` — ${a.planNote}` : ''}
           {#if a.planStatus === 'requested'}
-            <br />💵 Cash request {a.requestId}{a.requestId && requestStatus[a.requestId]
+            <br /><Icon name="cash" size={16} /> Cash request {a.requestId}{a.requestId && requestStatus[a.requestId]
               ? ` · ${STATUS_LABEL[requestStatus[a.requestId]!]}`
               : ''}
           {/if}
@@ -336,20 +337,21 @@
           onclick={() => (photosOf = photosOf === a.id ? '' : a.id)}
           aria-expanded={photosOf === a.id}
         >
-          📷 Photos
+          <Icon name="camera" size={18} /> Photos
         </button>
       </div>
       {#if can}
         <div class="acts">
-          <button class="btn small" onclick={() => openItem(a)}>✏️ Edit</button>
+          <button class="btn small" onclick={() => openItem(a)}><Icon name="edit" size={18} /> Edit</button>
           {#if a.planStatus !== 'requested'}
             <button class="btn small" onclick={() => openPlan(a)}>
-              🗓 {a.planStatus === 'planned' ? 'Change plan' : 'Plan repair / replacement'}
+              <Icon name="calendar" size={18} />
+              {a.planStatus === 'planned' ? 'Change plan' : 'Plan repair / replacement'}
             </button>
           {/if}
           {#if a.planStatus === 'planned' && a.planCost > 0}
             <button class="btn small btn-primary" onclick={() => toRequest(a)}>
-              {sure === a.id ? 'Tap again to send' : '💵 Turn into cash request'}
+              {#if sure === a.id}Tap again to send{:else}<Icon name="cash" size={18} /> Turn into cash request{/if}
             </button>
           {/if}
           {#if a.planStatus === 'planned' || a.planStatus === 'requested'}

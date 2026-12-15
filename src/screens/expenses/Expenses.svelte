@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import { churchDate } from '../../../shared/attendance';
   import { METHODS, kwacha, parseAmount } from '../../../shared/finance';
   import {
@@ -161,14 +162,19 @@
             </li>
           {/if}
           {#if r.paidName}
-            <li>💵 Paid by {r.paidName} on {short(r.paidDate)} · {r.paidMethod}{r.paidRef ? ` · ${r.paidRef}` : ''}</li>
+            <li>
+              <Icon name="cash" size={16} /> Paid by {r.paidName} on {short(r.paidDate)} · {r.paidMethod}{r.paidRef
+                ? ` · ${r.paidRef}`
+                : ''}
+            </li>
           {/if}
         </ul>
       {/if}
       {#if open === r.id}
         {#if r.status === 'paid' && r.requestedBy === data.uid}
           <p class="bought">
-            🧾 Bought it? Add the receipt and a photo of what was bought, for the Treasury’s records.
+            <Icon name="receipt" size={18} /> Bought it? Add the receipt and a photo of what was bought, for the Treasury’s
+            records.
           </p>
         {/if}
         <Attachments

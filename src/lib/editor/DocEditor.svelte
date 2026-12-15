@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../Icon.svelte';
   /**
    * A rich document editor (Tiptap, on ProseMirror): headings, bold, italic,
    * underline, highlight, lists, quotes, alignment, tables, links, undo, and
@@ -207,10 +208,10 @@
         linking = true;
       }}
     >
-      🔗
+      <Icon name="link" size={18} />
     </button>
     <span class="sep"></span>
-    <button class="wide" onclick={() => (scripture = true)}>📖 Insert scripture</button>
+    <button class="wide" onclick={() => (scripture = true)}><Icon name="bible" size={18} /> Insert scripture</button>
     <span class="sep"></span>
     <button aria-label="Undo" disabled={!can('undo')} onclick={() => chain().undo().run()}> ↶ </button>
     <button aria-label="Redo" disabled={!can('redo')} onclick={() => chain().redo().run()}> ↷ </button>

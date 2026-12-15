@@ -148,8 +148,8 @@ test('birthdays: day and month for everyone, a greeting for ushers, and members 
 }, info) => {
   await signIn(page, 'uma@example.com');
   const ann = page.getByTestId('birthday').filter({ hasText: 'Ann Banda' });
-  await expect(ann).toContainText('Today 🎉');
-  await expect(ann.getByRole('link', { name: '🟢 Greet' })).toHaveAttribute(
+  await expect(ann).toContainText('Today');
+  await expect(ann.getByRole('link', { name: 'Greet' })).toHaveAttribute(
     'href',
     /wa\.me\/260977123456\?text=Happy%20birthday%20Ann/,
   );
@@ -159,8 +159,8 @@ test('birthdays: day and month for everyone, a greeting for ushers, and members 
 
   const mo = await (await browser.newContext({ baseURL: info.project.use.baseURL })).newPage();
   await signIn(mo, 'mo@example.com');
-  await expect(mo.getByTestId('birthday').filter({ hasText: 'Ann Banda' })).toContainText('Today 🎉');
-  await expect(mo.getByRole('link', { name: '🟢 Greet' })).toHaveCount(0);
+  await expect(mo.getByTestId('birthday').filter({ hasText: 'Ann Banda' })).toContainText('Today');
+  await expect(mo.getByRole('link', { name: 'Greet' })).toHaveCount(0);
   await mo.getByRole('combobox', { name: 'Day' }).selectOption('14');
   await mo.getByRole('combobox', { name: 'Month' }).selectOption({ label: 'March' });
   await mo.getByRole('button', { name: 'Save', exact: true }).click();
@@ -175,7 +175,7 @@ test('the user guide shows each person their topics first, and searches', async 
   await signIn(page, 'mo@example.com');
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'More' }).click();
   await page.getByRole('button', { name: 'Guide' }).click();
-  await expect(page.getByRole('heading', { name: '📘 How to use the app' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'How to use the app' })).toBeVisible();
   await page.getByRole('button', { name: /Bible/ }).first().click();
   await expect(page.getByText(/Tap or click verses to select them/)).toBeVisible();
   await page.getByRole('searchbox', { name: 'Search the guide' }).fill('receipt');

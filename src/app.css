@@ -15,6 +15,13 @@
   --c-wait: #e37400; /* V55 --orange */
   --c-bad: #d93025; /* V55 --red */
   --c-focus: #0f3d7a;
+  --c-header-bg: #1a56a8;
+  --c-header-ink: #ffffff;
+  --c-brand-hover: #14468c;
+  --c-surface-hover: #eef2f8;
+  --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.06), 0 1px 3px rgb(15 23 42 / 0.04);
+  --shadow-md: 0 8px 24px rgb(15 23 42 / 0.14);
+  --radius-lg: 14px;
 
   --font: Roboto, 'Segoe UI', Arial, sans-serif;
   --font-hymn: Georgia, 'Times New Roman', serif;
@@ -44,6 +51,12 @@
     --c-accent: #172a44;
     --c-ok-bg: #16301f;
     --c-focus: #c7dcf5;
+    --c-header-bg: #15253a;
+    --c-header-ink: #eef1f5;
+    --c-brand-hover: #b4d0f0;
+    --c-surface-hover: #252c36;
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
+    --shadow-md: 0 10px 28px rgb(0 0 0 / 0.5);
     --c-bg: #111418;
     --c-surface: #1b2027;
     --c-text: #eef1f5;
@@ -98,12 +111,65 @@ button {
   border: 1px solid var(--c-border);
   background: var(--c-surface);
   font-weight: 600;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.08s ease;
+}
+.btn:hover:not(:disabled) {
+  background: var(--c-surface-hover);
+  border-color: color-mix(in srgb, var(--c-border) 60%, var(--c-text));
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
 }
 
 .btn-primary {
   background: var(--c-brand);
   color: var(--c-brand-ink);
   border-color: transparent;
+  box-shadow: var(--shadow-sm);
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--c-brand-hover);
+  border-color: transparent;
+}
+
+/*
+ * Small buttons and text links keep their compact look, but the area that answers a
+ * tap is never under 44 px high: an invisible layer reaches past the visible edge.
+ */
+:where(button.small, a.small, button.link, a.link) {
+  position: relative;
+}
+:where(button.small, a.small, button.link, a.link)::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc((100% - var(--tap)) / 2)) 0;
+}
+
+input:not([type='radio'], [type='checkbox'], [type='file']):focus,
+select:focus,
+textarea:focus {
+  border-color: var(--c-brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-brand) 22%, transparent);
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .visually-hidden {

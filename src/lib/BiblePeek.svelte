@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   /**
    * A passage opened from a reading (a study, notes, a devotion…) in a panel over the
    * page, so the reader keeps their place: Close goes back to exactly where they were.
@@ -76,7 +77,7 @@
           {whole ? 'Just these verses' : 'Whole chapter'}
         </button>
       {/if}
-      <button class="btn small" onclick={copy}>📋 Copy</button>
+      <button class="btn small" onclick={copy}><Icon name="copy" size={18} /> Copy</button>
       {#if copied}<span role="status">{copied}</span>{/if}
     </div>
     {#if missing}

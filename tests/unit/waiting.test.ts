@@ -102,10 +102,10 @@ describe('visit reminders', () => {
       'Mirriam Mukumbi',
     ).map((l) => `${l.icon} ${l.text}`);
     expect(lines).toEqual([
-      '🏠 Ann Banda — today at 17:00 · Mirriam, Joseph (you)',
-      '📞 Joe Mwale — tomorrow at 15:00 · Mirriam, Joseph (you)',
-      '⏰ 1 past visit to record how it went',
-      '🔁 1 follow-up due',
+      'home Ann Banda — today at 17:00 · Mirriam, Joseph (you)',
+      'call Joe Mwale — tomorrow at 15:00 · Mirriam, Joseph (you)',
+      'alarm 1 past visit to record how it went',
+      'repeat 1 follow-up due',
     ]);
     expect(visitLines([v('a', '2026-12-14')], '2026-12-14', '2026-12-15', 'Ann')[0]!.text).not.toContain('(you)');
   });

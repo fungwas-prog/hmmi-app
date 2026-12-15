@@ -1,6 +1,116 @@
 <script module lang="ts">
-  import type { Tab } from '../../shared/roles';
-  export type IconName = Tab | 'account' | 'bell' | 'eye' | 'flask';
+  import type { IconName, LucideName } from '../../shared/icons';
+  import {
+    AlarmClock,
+    Banknote,
+    Briefcase,
+    Cake,
+    Calendar,
+    Camera,
+    Church,
+    Clapperboard,
+    Clock,
+    Copy,
+    Download,
+    Feather,
+    FileText,
+    Folder,
+    Hand,
+    Hospital,
+    Hourglass,
+    Image,
+    Lightbulb,
+    LifeBuoy,
+    Link,
+    Lock,
+    MapPin,
+    Megaphone,
+    MessageCircle,
+    Mic,
+    Monitor,
+    NotebookPen,
+    Paperclip,
+    Pencil,
+    PenLine,
+    Phone,
+    Plane,
+    Printer,
+    Radio,
+    Receipt,
+    Repeat,
+    ScrollText,
+    Share2,
+    Shuffle,
+    Smartphone,
+    Sparkles,
+    Star,
+    Thermometer,
+    ThumbsDown,
+    ThumbsUp,
+    Timer,
+    TreeDeciduous,
+    TriangleAlert,
+    Users,
+    Volume2,
+    type IconNode,
+  } from 'lucide';
+
+  /** Icons from the Lucide set (same grid and stroke), by the names the app uses. */
+  export const LUCIDE = {
+    copy: Copy,
+    share: Share2,
+    speaker: Volume2,
+    print: Printer,
+    download: Download,
+    edit: Pencil,
+    publish: Megaphone,
+    programme: ScrollText,
+    team: Users,
+    tree: TreeDeciduous,
+    receipt: Receipt,
+    attach: Paperclip,
+    camera: Camera,
+    lock: Lock,
+    calendar: Calendar,
+    radio: Radio,
+    video: Clapperboard,
+    writing: PenLine,
+    cake: Cake,
+    phone: Smartphone,
+    call: Phone,
+    hospital: Hospital,
+    church: Church,
+    image: Image,
+    link: Link,
+    folder: Folder,
+    pin: MapPin,
+    star: Star,
+    alert: TriangleAlert,
+    screen: Monitor,
+    shuffle: Shuffle,
+    tip: Lightbulb,
+    alarm: AlarmClock,
+    repeat: Repeat,
+    sick: Thermometer,
+    travel: Plane,
+    funeral: Feather,
+    work: Briefcase,
+    mic: Mic,
+    hand: Hand,
+    like: ThumbsUp,
+    dislike: ThumbsDown,
+    file: FileText,
+    chat: MessageCircle,
+    clock: Clock,
+    cash: Banknote,
+    help: LifeBuoy,
+    celebrate: Sparkles,
+    waiting: Hourglass,
+    notes: NotebookPen,
+    timer: Timer,
+  } satisfies Record<LucideName, IconNode>;
+
+  export type { IconName };
 </script>
 
 <script lang="ts">
@@ -15,7 +125,7 @@
     | { tag: 'circle'; cx: number; cy: number; r: number; tint?: boolean }
     | { tag: 'rect'; x: number; y: number; width: number; height: number; rx?: number; tint?: boolean };
 
-  const ICONS: Record<IconName, Shape[]> = {
+  const ICONS: Record<Exclude<IconName, LucideName>, Shape[]> = {
     home: [{ tag: 'path', d: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z', tint: true }],
     checkin: [
       { tag: 'rect', x: 3.5, y: 3.5, width: 17, height: 17, rx: 3, tint: true },
@@ -115,7 +225,8 @@
     ],
   };
 
-  const shapes = $derived(ICONS[name]);
+  const shapes = $derived(name in LUCIDE ? null : ICONS[name as keyof typeof ICONS]);
+  const lucide = $derived(name in LUCIDE ? LUCIDE[name as keyof typeof LUCIDE] : null);
   const strokeWidth = $derived(active ? 2.2 : 1.75);
   const fill = (s: Shape) => (active && s.tint ? 'currentColor' : 'none');
   const fillOpacity = (s: Shape) => (active && s.tint ? 0.14 : undefined);
@@ -133,7 +244,10 @@
   aria-hidden="true"
   class="svg-icon"
 >
-  {#each shapes as s, i (i)}
+  {#each lucide ?? [] as [tag, attrs], i (i)}
+    <svelte:element this={tag} {...attrs} />
+  {/each}
+  {#each shapes ?? [] as s, i (i)}
     {#if s.tag === 'path'}
       <path d={s.d} fill={fill(s)} fill-opacity={fillOpacity(s)} />
     {:else if s.tag === 'circle'}
@@ -145,8 +259,10 @@
 </svg>
 
 <style>
+  /* Sits in a line of text or a button as a letter would. */
   .svg-icon {
-    display: block;
+    display: inline-block;
+    vertical-align: -0.2em;
     flex-shrink: 0;
   }
 </style>

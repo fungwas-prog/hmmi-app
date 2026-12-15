@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import type { SyncEngine } from '../../lib/sync/engine';
   import type { PeopleData, RollEntry } from '../../lib/data/people.svelte';
   import { FAMILY_ROLES, FAMILY_ROLE_LABEL, byFamilyRole, type FamilyRole } from '../../../shared/people';
@@ -77,7 +78,9 @@
                 {#each FAMILY_ROLES as r (r)}<option value={r}>{FAMILY_ROLE_LABEL[r]}</option>{/each}
               </select>
             </label>
-            <button class="btn" onclick={() => (tree = m.id)} aria-label="Family tree of {m.name}">🌳</button>
+            <button class="btn" onclick={() => (tree = m.id)} aria-label="Family tree of {m.name}">
+              <Icon name="tree" size={18} />
+            </button>
             <button class="btn" onclick={() => remove(m)} aria-label="Remove {m.name} from this family">Remove</button>
           </li>
         {/each}
@@ -88,7 +91,9 @@
       <p class="hint">
         The roles here (head, spouse, children) can fill in the family tree: who is married to whom, and whose children
         they are.
-        <button class="btn" onclick={fillIn}>🌳 Fill in the family tree from these roles</button>
+        <button class="btn" onclick={fillIn}>
+          <Icon name="tree" size={18} /> Fill in the family tree from these roles
+        </button>
       </p>
     {/if}
     {#if filled}<p role="status">{filled}</p>{/if}

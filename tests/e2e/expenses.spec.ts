@@ -96,7 +96,7 @@ test('a deacon asks; the Treasurer recommends; an Elder approves; the Treasurer 
   await t.getByRole('button', { name: 'Mark as paid' }).click();
   // Paid requests leave the Open list, as in Version 55.
   await tina.getByRole('tab', { name: 'Paid (1)' }).click();
-  await expect(t).toContainText('💵 Paid by Tina Treasurer');
+  await expect(t).toContainText('Paid by Tina Treasurer');
   await tina.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Finance' }).click();
   await expect(tina.getByTestId('spent')).toHaveText('K 450.00');
   await expect(tina.getByTestId('net')).toHaveText('K -450.00');

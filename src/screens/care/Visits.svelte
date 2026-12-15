@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import { untrack } from 'svelte';
   import { churchDate, addDays } from '../../../shared/attendance';
   import { HOW, OUTCOME, whoToVisit, type How, type Outcome } from '../../../shared/visits';
@@ -132,14 +133,16 @@
   {@const tel = telOf(v)}
   <article class="visit" class:late={isLate} data-testid="visit">
     <div class="top">
-      <b>{HOW[v.how].icon} {v.name}</b>
+      <b><Icon name={HOW[v.how].icon} size={18} /> {v.name}</b>
       <span class="muted">{short(v.date)}{v.time ? ` · ${v.time}` : ''} · {HOW[v.how].label} · {v.who}</span>
     </div>
     {#if v.reason}<p class="muted">{v.reason}</p>{/if}
     <div class="acts">
       {#if tel}
-        <a class="btn small" href="tel:+260{tel}">📞 Call</a>
-        <a class="btn small" href="https://wa.me/260{tel}" target="_blank" rel="noopener">🟢 WhatsApp</a>
+        <a class="btn small" href="tel:+260{tel}"><Icon name="call" size={18} /> Call</a>
+        <a class="btn small" href="https://wa.me/260{tel}" target="_blank" rel="noopener">
+          <Icon name="chat" size={18} /> WhatsApp
+        </a>
       {/if}
       <button class="btn btn-primary small" onclick={() => openDone(v)}>✔ Done — record feedback</button>
       <button class="btn small" onclick={() => cancel(v)}>
@@ -190,7 +193,7 @@
       {#each done as v (v.id)}
         <div class="row">
           <div>
-            <b>{HOW[v.how].icon} {v.name}</b> · {v.outcome ? OUTCOME[v.outcome] : 'Done'}
+            <b><Icon name={HOW[v.how].icon} size={18} /> {v.name}</b> · {v.outcome ? OUTCOME[v.outcome] : 'Done'}
             {v.doneDate ? short(v.doneDate) : ''}
             {#if v.feedback}<div class="muted">↳ {v.feedback}</div>{/if}
           </div>
@@ -219,7 +222,7 @@
         <label>
           How
           <select bind:value={how}>
-            {#each Object.entries(HOW) as [k, h] (k)}<option value={k}>{h.icon} {h.label}</option>{/each}
+            {#each Object.entries(HOW) as [k, h] (k)}<option value={k}>{h.label}</option>{/each}
           </select>
         </label>
         <label>Date <input type="date" bind:value={date} min={today} required /></label>

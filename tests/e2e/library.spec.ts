@@ -149,14 +149,14 @@ test('Elders plan devotions and add video links; members read today’s word on 
   await expect(page.getByRole('region', { name: 'Theme for the month' })).toContainText('Walking in the Spirit');
 
   // A reading for every day up to today, typed one line per day.
-  await page.getByRole('button', { name: '📅 Plan the readings' }).click();
+  await page.getByRole('button', { name: 'Plan the readings' }).click();
   const plan = page.getByRole('dialog');
   await plan.getByLabel('Readings').fill(Array.from({ length: day }, (_, i) => `Psalm ${i + 1}`).join('\n'));
   await plan.getByRole('button', { name: 'Save plan' }).click();
   await expect(page.getByTestId('devotion')).toHaveCount(day);
   await expect(page.getByTestId('devotion').first()).toContainText(`Psalm ${day}`);
 
-  await page.getByTestId('devotion').first().getByRole('button', { name: '✏️ Edit' }).click();
+  await page.getByTestId('devotion').first().getByRole('button', { name: 'Edit' }).click();
   const ed = page.getByRole('dialog', { name: 'Reading and devotion' });
   await ed.getByLabel('Title').fill('Rest in Him');
   await ed.getByLabel('Devotion').fill('Come to me, all who are weary.');
@@ -184,7 +184,7 @@ test('Elders plan devotions and add video links; members read today’s word on 
   await expect(word).toContainText('Walking in the Spirit');
   await expect(word).toContainText('Rest in Him');
   await expect(word).toContainText('For the sick');
-  await word.getByRole('button', { name: '🙏 Devotions this month' }).click();
+  await word.getByRole('button', { name: 'Devotions this month' }).click();
   await expect(mo.getByRole('tab', { name: /Devotions/ })).toHaveAttribute('aria-selected', 'true');
   await expect(mo.getByRole('button', { name: '+ Day' })).toHaveCount(0);
   await mo.getByRole('tab', { name: /Videos/ }).click();

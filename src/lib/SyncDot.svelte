@@ -23,7 +23,7 @@
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    border: 2px solid var(--c-brand-ink);
+    border: 2px solid var(--c-header-ink, var(--c-brand-ink));
   }
   .ok {
     background: var(--c-ok);

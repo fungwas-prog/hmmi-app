@@ -4,15 +4,23 @@
  * among the Elders (or private to the writer).
  */
 import { BOOKS, parseRef } from './bible.js';
+import type { IconName } from './icons.js';
 
 export const DOC_KINDS = {
-  sermon: '🎤 Sermon',
-  study: '📖 Bible study',
-  sabbath: '📘 Sabbath School',
-  devotional: '🙏 Devotional',
-  other: '📝 Other',
+  sermon: 'Sermon',
+  study: 'Bible study',
+  sabbath: 'Sabbath School',
+  devotional: 'Devotional',
+  other: 'Other',
 } as const;
 export type DocKind = keyof typeof DOC_KINDS;
+export const DOC_ICONS: Record<DocKind, IconName> = {
+  sermon: 'mic',
+  study: 'bible',
+  sabbath: 'guide',
+  devotional: 'care',
+  other: 'notes',
+};
 
 /** Starting outlines (the editor's HTML). */
 export const TEMPLATES: Record<DocKind, string> = {

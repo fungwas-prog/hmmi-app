@@ -64,7 +64,7 @@ test('on the test copy an Admin signs in as someone else to see the app as they 
   const pat = await as(browser, base, 'pat@example.com');
   await openAdmin(pat);
   const row = pat.getByRole('row').filter({ hasText: 'Una Usher' });
-  await row.getByRole('button', { name: '🧪 Sign in as' }).click();
+  await row.getByRole('button', { name: 'Sign in as' }).click();
   await expect(pat.getByRole('status').filter({ hasText: 'Signed in as Una Usher for testing' })).toBeVisible({
     timeout: 20_000,
   });

@@ -95,12 +95,12 @@ test('an Admin gives access before someone first signs in, and it applies when t
   // Closed at first, showing the state; tap to open.
   await expect(d.getByTestId('access-state')).toHaveText('No app access yet');
   await expect(d.getByLabel('Google email')).toHaveCount(0);
-  await d.getByRole('button', { name: /📱 App access/ }).click();
+  await d.getByRole('button', { name: /App access/ }).click();
   await d.getByLabel('Google email').fill('daniel@example.com');
   await d.getByLabel('Usher').check();
   await d.getByRole('button', { name: 'Give app access' }).click();
   await expect(d.getByRole('status')).toContainText('It applies when they first sign in with daniel@example.com');
-  await expect(d.getByTestId('access-state')).toHaveText('⏳ Ready: applies when daniel@example.com first signs in');
+  await expect(d.getByTestId('access-state')).toHaveText('Ready: applies when daniel@example.com first signs in');
 
   // Daniel signs in for the first time, on his own phone.
   const phone = await browser.newContext();

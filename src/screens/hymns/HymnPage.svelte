@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import { onMount } from 'svelte';
   import { BOOK_TAG, stanzas, type Entry } from '../../../shared/hymns';
   import type { HymnPrefs } from '../../lib/content/prefs.svelte';
@@ -99,9 +100,11 @@
     <button class="btn" onclick={() => prefs.setSize(prefs.size - 2)} aria-label="Smaller text">A−</button>
     <button class="btn" onclick={() => prefs.setSize(prefs.size + 2)} aria-label="Larger text">A+</button>
     <button class="btn" onclick={favourite} aria-pressed={fav}>{fav ? '★ Favourite' : '☆ Add to favourites'}</button>
-    {#if parts.length}<button class="btn" onclick={() => (presenting = true)}>📺 Present</button>{/if}
+    {#if parts.length}<button class="btn" onclick={() => (presenting = true)}>
+        <Icon name="screen" size={18} /> Present
+      </button>{/if}
     {#if parts.length}
-      <a class="btn" href={shareUrl} target="_blank" rel="noopener">🟢 Share</a>
+      <a class="btn" href={shareUrl} target="_blank" rel="noopener"><Icon name="chat" size={18} /> Share</a>
       <button class="btn" onclick={copy}>Copy</button>
     {/if}
   </div>
@@ -155,7 +158,7 @@
   {/if}
   {#if alsoIn}
     <button class="link" onclick={() => onopen(alsoInPew ?? alsoIn)}>
-      🎵 Also in Christ in Song No. {alsoInPew ? alsoInPew.num : alsoIn.num}
+      <Icon name="hymns" size={16} /> Also in Christ in Song No. {alsoInPew ? alsoInPew.num : alsoIn.num}
     </button>
   {/if}
 </article>

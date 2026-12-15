@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import type { SyncEngine } from '../../lib/sync/engine';
   import type { HistoryEntry, PeopleData, RollEntry } from '../../lib/data/people.svelte';
   import { emptyDetails, type PersonDetails } from '../checkin/actions';
@@ -174,7 +175,7 @@
       <AccessSection personId={person.id} familyId={roll.familyId} email={details.email} {admin} />
     {/if}
 
-    <button type="button" class="btn" onclick={() => (tree = true)}>🌳 Family tree</button>
+    <button type="button" class="btn" onclick={() => (tree = true)}><Icon name="tree" size={18} /> Family tree</button>
 
     {#if elder}
       <details class="more" ontoggle={(e) => (e.currentTarget as HTMLDetailsElement).open && !history && showHistory()}>

@@ -69,7 +69,7 @@ test('tap verses to select them, then copy, share or read them', async ({ page, 
   const bar = page.getByRole('toolbar', { name: 'Selected verses' });
   await expect(bar).toContainText('John 3:16–17');
   await expect(page.getByRole('button', { name: 'Verse 16', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await bar.getByRole('button', { name: '📋 Copy' }).click();
+  await bar.getByRole('button', { name: 'Copy' }).click();
   await expect(bar.getByRole('status')).toHaveText('Copied');
   const text = await page.evaluate(() => navigator.clipboard.readText());
   expect(text).toMatch(/^John 3:16–17 \(KJV\)\n16 For God so loved the world/);

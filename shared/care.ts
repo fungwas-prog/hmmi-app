@@ -1,13 +1,14 @@
 /** Care requests (Version 55): prayer to the Elders, help to the Deacons, visits to the visitation team. */
+import type { IconName } from './icons.js';
 import { has, isCare, isElder, type Role } from './roles.js';
 
 export type CareKind = 'prayer' | 'help' | 'visit';
 export type CareStatus = 'open' | 'inprogress' | 'done';
 
-export const CARE_KINDS: Record<CareKind, { icon: string; label: string; team: string }> = {
-  prayer: { icon: '🙏', label: 'Prayer request', team: 'Goes to the Elders' },
-  help: { icon: '🤝', label: 'Help (a practical need)', team: 'Goes to the Deacons' },
-  visit: { icon: '🏠', label: 'A visit', team: 'Goes to the visitation team' },
+export const CARE_KINDS: Record<CareKind, { icon: IconName; label: string; team: string }> = {
+  prayer: { icon: 'care', label: 'Prayer request', team: 'Goes to the Elders' },
+  help: { icon: 'help', label: 'Help (a practical need)', team: 'Goes to the Deacons' },
+  visit: { icon: 'home', label: 'A visit', team: 'Goes to the visitation team' },
 };
 
 export const STATUS_LABEL: Record<CareStatus, string> = {

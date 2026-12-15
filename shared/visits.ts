@@ -8,14 +8,15 @@
  * Someone with a visit already planned is left out.
  */
 import { addDays } from './attendance.js';
+import type { IconName } from './icons.js';
 
 export type How = 'home' | 'phone' | 'whatsapp' | 'hospital' | 'church';
-export const HOW: Record<How, { icon: string; label: string }> = {
-  home: { icon: '🏠', label: 'Home visit' },
-  phone: { icon: '📞', label: 'Phone call' },
-  whatsapp: { icon: '🟢', label: 'WhatsApp' },
-  hospital: { icon: '🏥', label: 'Hospital visit' },
-  church: { icon: '⛪', label: 'Meet at church' },
+export const HOW: Record<How, { icon: IconName; label: string }> = {
+  home: { icon: 'home', label: 'Home visit' },
+  phone: { icon: 'call', label: 'Phone call' },
+  whatsapp: { icon: 'chat', label: 'WhatsApp' },
+  hospital: { icon: 'hospital', label: 'Hospital visit' },
+  church: { icon: 'church', label: 'Meet at church' },
 };
 
 export type Outcome = 'visited' | 'called' | 'not-reached';

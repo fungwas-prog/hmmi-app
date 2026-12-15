@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../../lib/Icon.svelte';
   import { onDestroy } from 'svelte';
   import { collection, deleteDoc, doc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
@@ -221,7 +222,7 @@
       <span class="tag {st}">{st === 'current' ? 'Current' : st === 'upcoming' ? 'Starts later' : 'Ended'}</span>
       <div class="muted">{dates(e)}{e.notes ? ` · ${e.notes}` : ''}</div>
       {#if need}<div class="warn">
-          ⚠ No {ROLE_LABEL[need]} access in the app yet.
+          <Icon name="alert" size={18} /> No {ROLE_LABEL[need]} access in the app yet.
           <button class="btn small" onclick={() => give(e, need)}>Give {ROLE_LABEL[need]} access</button>
         </div>{/if}
     </div>
