@@ -4,6 +4,7 @@
   import { isElder, screensFor, tabsFor, type AccessClaims, type Role, type Tab } from '../../shared/roles';
   import type { Ref } from '../../shared/bible';
   import BiblePeek from '../lib/BiblePeek.svelte';
+  import Icon from '../lib/Icon.svelte';
   import { signOutAndWipe } from '../lib/auth';
   import SyncDot from '../lib/SyncDot.svelte';
   import { connection } from '../lib/connection.svelte';
@@ -34,25 +35,6 @@
     planner: 'Planner',
     guide: 'Guide',
     more: 'More',
-  };
-  const TAB_ICONS: Record<Tab, string> = {
-    home: '🏠',
-    checkin: '✔️',
-    register: '📋',
-    finance: '💰',
-    expenses: '📝',
-    admin: '⚙️',
-    messages: '✉️',
-    deacons: '🛠',
-    roles: '🎖',
-    library: '📚',
-    care: '🙏',
-    people: '👥',
-    hymns: '🎵',
-    bible: '📖',
-    planner: '🗓',
-    guide: '📘',
-    more: '☰',
   };
   const ROLE_LABELS: Record<string, string> = {
     member: 'Member',
@@ -195,15 +177,21 @@
   <main id="main" tabindex="-1">
     {#if testingAs}
       <p class="viewing" role="status">
-        🧪 Signed in as {churchName} for testing. Sign out (More) and sign in again to go back to your own account.
+        <Icon name="flask" size={18} />
+        <span>
+          Signed in as {churchName} for testing. Sign out (More) and sign in again to go back to your own account.
+        </span>
       </p>
     {/if}
     {#if realAdmin && viewAs}
       <p class="viewing" role="status">
-        👁 Viewing as {viewAs
-          .filter((r) => r !== 'member')
-          .map((r) => ROLE_LABELS[r])
-          .join(', ') || 'Member'}: the tabs and screens they have.
+        <Icon name="eye" size={18} />
+        <span>
+          Viewing as {viewAs
+            .filter((r) => r !== 'member')
+            .map((r) => ROLE_LABELS[r])
+            .join(', ') || 'Member'}: the tabs and screens they have.
+        </span>
         <button class="btn small" onclick={() => setViewAs(null)}>Stop</button>
       </p>
     {/if}
@@ -288,7 +276,7 @@
           <div class="extra">
             {#each extra as t (t)}
               <button class="tile" onclick={() => go(t)}>
-                <span class="icon" aria-hidden="true">{TAB_ICONS[t]}</span>
+                <span class="tile-icon"><Icon name={t} size={26} /></span>
                 {TAB_LABELS[t]}
               </button>
             {/each}
@@ -302,7 +290,7 @@
       {/if}
       {#if pushSupported()}
         <section class="card" aria-labelledby="push-title">
-          <h2 id="push-title">🔔 Notifications</h2>
+          <h2 id="push-title" class="with-icon"><Icon name="bell" size={20} /> Notifications</h2>
           <p class="muted">
             Announcements, and anything waiting for you: expense requests, care requests, news on your own requests.
           </p>
@@ -366,7 +354,7 @@
         aria-current={current === tab ? 'page' : undefined}
         onclick={() => go(tab)}
       >
-        <span class="icon" aria-hidden="true">{wide && tab === 'more' ? '👤' : TAB_ICONS[tab]}</span>
+        <Icon name={wide && tab === 'more' ? 'account' : tab} size={22} active={current === tab} />
         <span class="label">{wide && tab === 'more' ? 'Account' : TAB_LABELS[tab]}</span>
       </button>
     {/each}
@@ -433,9 +421,19 @@
   .tile:active {
     transform: scale(0.97);
   }
-  .tile .icon {
-    font-size: 1.9rem;
-    line-height: 1;
+  .tile-icon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: var(--c-accent);
+    color: var(--c-brand);
+  }
+  .with-icon {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
   }
   .warn {
     color: var(--c-bad);
@@ -485,10 +483,6 @@
     font-size: var(--text-sm);
     color: var(--c-muted);
   }
-  .icon {
-    font-size: 1.15rem;
-    line-height: 1;
-  }
   .label {
     max-width: 100%;
     overflow: hidden;
@@ -534,12 +528,15 @@
       border-right: 1px solid var(--c-border);
       align-content: start;
       gap: 2px;
+      /* Every screen is listed here: scroll on a short screen. */
+      overflow-y: auto;
+      overscroll-behavior: contain;
     }
     nav button {
       flex-direction: row;
       justify-content: flex-start;
       gap: 0.75rem;
-      min-height: 48px;
+      min-height: 44px;
       padding: 0 0.75rem;
       border-radius: var(--radius);
       font-size: var(--text);
