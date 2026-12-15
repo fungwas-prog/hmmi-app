@@ -53,6 +53,7 @@ export const LUCIDE_NAMES = [
   'waiting',
   'notes',
   'timer',
+  'back',
 ] as const;
 
 export type LucideName = (typeof LUCIDE_NAMES)[number];

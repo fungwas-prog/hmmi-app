@@ -72,10 +72,10 @@ describe('tabsFor', () => {
   });
 
   it('puts Check-In second for ushers, with People', () => {
-    expect(tabsFor(['member', 'usher'])).toEqual(['home', 'checkin', 'register', 'people', 'hymns', 'more']);
+    expect(tabsFor(['member', 'usher'])).toEqual(['home', 'checkin', 'register', 'people', 'more']);
   });
 
   it('shows a member the content tabs and Care', () => {
-    expect(tabsFor(['member'])).toEqual(['home', 'hymns', 'bible', 'care', 'library', 'more']);
+    expect(tabsFor(['member'])).toEqual(['home', 'hymns', 'bible', 'care', 'more']);
   });
 });

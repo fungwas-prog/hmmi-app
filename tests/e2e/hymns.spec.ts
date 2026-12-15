@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { grant, makeAdmin, readAll, seedPeople } from './helpers';
+import { grant, makeAdmin, readAll, seedPeople, openTab } from './helpers';
 import { bookEntries, type Hymnal } from '../../shared/hymns';
 
 const hymnal: Hymnal = {
@@ -23,7 +23,7 @@ async function openHymns(page: Page) {
   await page.evaluate(() =>
     (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('uma@example.com'),
   );
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Hymns' }).click();
+  await openTab(page, 'Hymns');
   await expect(page.getByRole('combobox', { name: 'Hymn book' })).toBeVisible();
 }
 

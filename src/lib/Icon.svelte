@@ -7,6 +7,7 @@
     Cake,
     Calendar,
     Camera,
+    ChevronLeft,
     Church,
     Clapperboard,
     Clock,
@@ -108,6 +109,7 @@
     waiting: Hourglass,
     notes: NotebookPen,
     timer: Timer,
+    back: ChevronLeft,
   } satisfies Record<LucideName, IconNode>;
 
   export type { IconName };

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { grant, makeAdmin, seedPeople } from './helpers';
+import { grant, makeAdmin, seedPeople, openTab } from './helpers';
 
 test.beforeAll(async () => {
   await seedPeople(
@@ -40,7 +40,7 @@ test('members read past sermon notes, search them, and open the readings in the 
   await page.evaluate(() =>
     (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('mo@example.com'),
   );
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click();
+  await openTab(page, 'Library');
   await expect(page.getByTestId('sermon-note')).toHaveCount(2);
   await expect(page.getByTestId('sermon-note').first()).toContainText('Always be happy');
   await expect(page.getByText('Budget')).toHaveCount(0);
@@ -117,7 +117,7 @@ test('Elders upload recordings and documents; members play and open them', async
   await mo.evaluate(() =>
     (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('mo@example.com'),
   );
-  await mo.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click();
+  await openTab(mo, 'Library');
   await mo.getByRole('tab', { name: /Recordings/ }).click();
   await expect(mo.getByTestId('library-item')).toContainText('Apostle Phiri');
   await expect(mo.getByRole('button', { name: 'Upload recording' })).toHaveCount(0);

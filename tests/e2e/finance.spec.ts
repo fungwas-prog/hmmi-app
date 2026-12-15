@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { grant, makeAdmin, readAll, seedPeople } from './helpers';
+import { grant, makeAdmin, readAll, seedPeople, openTab } from './helpers';
 
 test.beforeAll(async () => {
   await seedPeople(
@@ -36,7 +36,7 @@ test('the Treasury records receipts and a collection; a second Treasurer approve
   browser,
 }, info) => {
   await signIn(page, 'tina@example.com');
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Finance' }).click();
+  await openTab(page, 'Finance');
 
   // A member's tithe, then a visitor's offering: the form stays open for the next person.
   await page.getByRole('button', { name: '+ Receipt' }).click();
@@ -85,7 +85,7 @@ test('the Treasury records receipts and a collection; a second Treasurer approve
   const ctx = await browser.newContext({ baseURL: info.project.use.baseURL });
   const pat = await ctx.newPage();
   await signIn(pat, 'pat@example.com');
-  await pat.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Finance' }).click();
+  await openTab(pat, 'Finance');
   await expect(pat.getByText('4 entries are waiting for a second Treasurer to approve.')).toBeVisible();
   await pat.getByTestId('entry').filter({ hasText: 'Ann Banda' }).getByRole('button', { name: '✓ Approve' }).click();
   await expect(pat.getByTestId('entry').filter({ hasText: 'Ann Banda' }).getByText('✓ Approved')).toBeVisible();

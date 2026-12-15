@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { grant, makeAdmin, readAll, seedPeople } from './helpers';
+import { grant, makeAdmin, readAll, seedPeople, openTab } from './helpers';
 
 test.beforeAll(async () => {
   await seedPeople(
@@ -34,7 +34,7 @@ async function signIn(page: Page, email: string) {
 
 test('an usher builds a family tree from household roles and adds a grandparent', async ({ page }) => {
   await signIn(page, 'uma@example.com');
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'People' }).click();
+  await openTab(page, 'People');
   await page.getByRole('tab', { name: /Families/ }).click();
   await page.getByTestId('family-row').filter({ hasText: 'Banda family' }).click();
   const fam = page.getByRole('dialog', { name: 'Banda family' });
@@ -63,7 +63,7 @@ test('an usher builds a family tree from household roles and adds a grandparent'
   // A relative who is not a member stays off Check-In.
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Check-In' }).click();
+  await openTab(page, 'Check-In');
   // Five on the roll (Pat, Uma, Peter, Grace, John): Moses is not counted.
   await expect(page.getByRole('region', { name: 'Check-In' })).toContainText(/\b5\s*members/);
 });

@@ -180,12 +180,17 @@
   }
   .views {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
     border: 1px solid var(--c-border);
     border-radius: var(--radius);
     overflow: hidden;
   }
   .views button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    white-space: nowrap;
     min-height: var(--tap);
     border: 0;
     background: var(--c-surface);

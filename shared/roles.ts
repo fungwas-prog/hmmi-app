@@ -110,5 +110,5 @@ export function screensFor(roles: readonly Role[]): Tab[] {
 }
 
 export function tabsFor(roles: readonly Role[]): Tab[] {
-  return [...screensFor(roles).slice(0, 5), 'more'];
+  return [...screensFor(roles).slice(0, 4), 'more'];
 }

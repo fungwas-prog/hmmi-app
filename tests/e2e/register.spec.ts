@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { grant, makeAdmin, seedPeople } from './helpers';
+import { grant, makeAdmin, seedPeople, openTab } from './helpers';
 import { addDays, churchDate, weekNum, weekStart } from '../../shared/attendance';
 
 const MEETINGS = { meetings: [{ name: 'Test Meeting', slug: 'test-meeting', days: [0, 1, 2, 3, 4, 5, 6] }] };
@@ -72,7 +72,7 @@ async function signInAs(page: Page, email: string) {
 
 test('the Register shows weeks, totals, away reasons and who missed the last three weeks', async ({ page }) => {
   await signInAs(page, 'uma@example.com');
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Register' }).click();
+  await openTab(page, 'Register');
 
   const grid = page.getByRole('table');
   await expect(grid.getByRole('columnheader', { name: String(weekNum(thisWeek)), exact: true })).toBeVisible();
@@ -115,7 +115,7 @@ test('the Register shows weeks, totals, away reasons and who missed the last thr
 
 test('checking in one family member offers the rest of the family', async ({ page }) => {
   await signInAs(page, 'uma@example.com');
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Check-In' }).click();
+  await openTab(page, 'Check-In');
   await page.getByRole('button', { name: 'Check in Joseph Mwale' }).click();
   await page.getByRole('status').getByRole('button', { name: 'Family (2)' }).click();
   const d = page.getByRole('dialog');

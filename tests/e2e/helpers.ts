@@ -105,3 +105,12 @@ export async function readAll(collectionPath: string) {
   await env.cleanup();
   return out;
 }
+
+/** Opens a screen: from the tab bar when it is there, otherwise through More. */
+export async function openTab(page: import('@playwright/test').Page, name: string) {
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  const tab = nav.getByRole('button', { name, exact: true });
+  if (await tab.count()) return tab.click();
+  await nav.getByRole('button', { name: 'More', exact: true }).click();
+  await page.locator('main').getByRole('button', { name, exact: true }).click();
+}

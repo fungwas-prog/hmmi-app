@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { grant, makeAdmin, readAll, roll, seedPeople } from './helpers';
+import { grant, makeAdmin, readAll, roll, seedPeople, openTab } from './helpers';
 
 // A meeting held every day, so the tests do not depend on which weekday they run.
 const MEETINGS = { meetings: [{ name: 'Test Meeting', slug: 'test-meeting', days: [0, 1, 2, 3, 4, 5, 6] }] };
@@ -16,7 +16,7 @@ async function openCheckIn(page: Page) {
   await page.evaluate(() =>
     (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('uma@example.com'),
   );
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Check-In' }).click();
+  await openTab(page, 'Check-In');
   await expect(page.getByTestId('row').first()).toBeVisible();
 }
 
@@ -33,7 +33,7 @@ test('on a slow phone, Check-In after Home never shows a partial roll', async ({
   // Home reads the usher's own record first, so the phone's copy holds one person.
   await page.getByRole('heading', { level: 2 }).waitFor();
   await page.waitForTimeout(1500);
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Check-In' }).click();
+  await openTab(page, 'Check-In');
   const seen: number[] = [];
   for (let i = 0; i < 40; i++) {
     seen.push(await page.getByTestId('row').count());

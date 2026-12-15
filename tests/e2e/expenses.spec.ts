@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { grant, makeAdmin, readAll, seedPeople } from './helpers';
+import { grant, makeAdmin, readAll, seedPeople, openTab } from './helpers';
 
 test.beforeAll(async () => {
   await seedPeople({ 'p-admin': 'Pat Admin', 'p-tina': 'Tina Treasurer', 'p-dan': 'Dan Deacon' });
@@ -97,7 +97,7 @@ test('a deacon asks; the Treasurer recommends; an Elder approves; the Treasurer 
   // Paid requests leave the Open list, as in Version 55.
   await tina.getByRole('tab', { name: 'Paid (1)' }).click();
   await expect(t).toContainText('Paid by Tina Treasurer');
-  await tina.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Finance' }).click();
+  await openTab(tina, 'Finance');
   await expect(tina.getByTestId('spent')).toHaveText('K 450.00');
   await expect(tina.getByTestId('net')).toHaveText('K -450.00');
   await expect(tina.getByText('Expenses paid this week (1)')).toBeVisible();

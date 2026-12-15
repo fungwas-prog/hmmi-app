@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { makeAdmin, readAll, seedPeople } from './helpers';
+import { makeAdmin, readAll, seedPeople, openTab } from './helpers';
 import { addDays, churchDate } from '../../shared/attendance';
 
 const lastWeek = addDays(churchDate(Date.now()), -7);
@@ -37,7 +37,7 @@ test('an Elder merges a duplicate visitor and keeps two different people apart',
   await page.evaluate(() =>
     (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('pat@example.com'),
   );
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'People' }).click();
+  await openTab(page, 'People');
   await page.getByRole('button', { name: /Possible duplicates \(2\)/ }).click();
 
   const d = page.getByRole('dialog');

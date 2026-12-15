@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { grant, makeAdmin, seedPeople } from './helpers';
+import { grant, makeAdmin, seedPeople, openTab } from './helpers';
 
 test.beforeAll(async () => {
   await seedPeople({ 'p-admin': 'Pat Admin', 'p-eli': 'Eli Elder', 'p-mo': 'Mo Member' });
@@ -70,7 +70,7 @@ test('an Elder writes a sermon with scripture; another Elder opens it; members n
 
   // A member sees none of the Elders' writing; they have their own space.
   const mo = await as(browser, base, 'mo@example.com');
-  await mo.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click();
+  await openTab(mo, 'Library');
   await expect(mo.getByRole('tab', { name: 'Workspace' })).toHaveCount(0);
   await mo.getByRole('tab', { name: 'My writing' }).click();
   await expect(mo.getByTestId('work-doc')).toHaveCount(0);
@@ -80,7 +80,7 @@ test('a member writes a devotional and shares it; an Elder publishes it for ever
   const base = info.project.use.baseURL;
   const { churchDate } = await import('../../shared/attendance');
   const mo = await as(browser, base, 'mo@example.com');
-  await mo.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click();
+  await openTab(mo, 'Library');
   await mo.getByRole('tab', { name: 'My writing' }).click();
   await mo.getByRole('button', { name: '+ New' }).click();
   const nd = mo.getByRole('dialog', { name: 'New document' });

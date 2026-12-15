@@ -75,6 +75,11 @@
   const saved = localStorage.getItem('hmmi:tab') as Tab | null;
   // svelte-ignore state_referenced_locally
   let current = $state<Tab>(saved && screensFor(roles).includes(saved) ? saved : 'home');
+  // On a phone, a screen opened from More: the header offers the way back, and More stays lit.
+  const inExtra = $derived(!wide && extra.includes(current));
+  const headerTitle = $derived(
+    current === 'home' ? 'HMMI' : wide && current === 'more' ? 'Account' : TAB_LABELS[current],
+  );
   // The Bible opened from a reading: the passage panel, and the Bible as a layer (below).
   let bibleAt = $state<Ref | null>(null);
   let peek = $state<Ref | null>(null);
@@ -83,6 +88,7 @@
     if (bibleOver || peek) closeLayer();
     current = tab;
     localStorage.setItem('hmmi:tab', tab);
+    window.scrollTo({ top: 0 });
   }
   // A tapped notification opens its screen.
   void onPushTap((t) => {
@@ -166,9 +172,24 @@
   }
 </script>
 
+{#snippet loading()}
+  <section class="card skeleton" aria-busy="true" aria-label="Loading screen">
+    <div class="sk-line sk-title"></div>
+    <div class="sk-line"></div>
+    <div class="sk-line sk-short"></div>
+  </section>
+{/snippet}
+
 <div class="shell">
   <header>
-    <h1>HMMI</h1>
+    <div class="title">
+      {#if inExtra}
+        <button class="back" onclick={() => go('more')} aria-label="Back to More">
+          <Icon name="back" size={22} />
+        </button>
+      {/if}
+      <h1>{headerTitle}</h1>
+    </div>
     <button class="dot" onclick={() => (showOutbox = true)} aria-label="Changes on this phone">
       <SyncDot />{#if connection.pending > 0}<span class="count">{connection.pending}</span>{/if}
     </button>
@@ -197,7 +218,9 @@
     {/if}
     <TestCopyNotice />
     {#if current === 'home'}
-      {#await import('./home/Home.svelte') then { default: Home }}
+      {#await import('./home/Home.svelte')}
+        {@render loading()}
+      {:then { default: Home }}
         <Home
           uid={user.uid}
           elder={isElder(roles)}
@@ -210,63 +233,93 @@
         />
       {/await}
     {:else if current === 'checkin'}
-      {#await import('./checkin/CheckInScreen.svelte') then { default: CheckInScreen }}
+      {#await import('./checkin/CheckInScreen.svelte')}
+        {@render loading()}
+      {:then { default: CheckInScreen }}
         <CheckInScreen uid={user.uid} />
       {/await}
     {:else if current === 'hymns'}
-      {#await import('./hymns/HymnsScreen.svelte') then { default: HymnsScreen }}
+      {#await import('./hymns/HymnsScreen.svelte')}
+        {@render loading()}
+      {:then { default: HymnsScreen }}
         <HymnsScreen uid={user.uid} elder={isElder(roles)} />
       {/await}
     {:else if current === 'bible'}
-      {#await import('./bible/BibleScreen.svelte') then { default: BibleScreen }}
+      {#await import('./bible/BibleScreen.svelte')}
+        {@render loading()}
+      {:then { default: BibleScreen }}
         <BibleScreen open={bibleAt} />
       {/await}
     {:else if current === 'register'}
-      {#await import('./register/RegisterScreen.svelte') then { default: RegisterScreen }}
+      {#await import('./register/RegisterScreen.svelte')}
+        {@render loading()}
+      {:then { default: RegisterScreen }}
         <RegisterScreen uid={user.uid} {roles} />
       {/await}
     {:else if current === 'people'}
-      {#await import('./people/PeopleScreen.svelte') then { default: PeopleScreen }}
+      {#await import('./people/PeopleScreen.svelte')}
+        {@render loading()}
+      {:then { default: PeopleScreen }}
         <PeopleScreen uid={user.uid} elder={isElder(roles)} admin={roles.includes('admin')} />
       {/await}
     {:else if current === 'finance'}
-      {#await import('./finance/FinanceScreen.svelte') then { default: FinanceScreen }}
+      {#await import('./finance/FinanceScreen.svelte')}
+        {@render loading()}
+      {:then { default: FinanceScreen }}
         <FinanceScreen uid={user.uid} />
       {/await}
     {:else if current === 'expenses'}
-      {#await import('./expenses/ExpensesScreen.svelte') then { default: ExpensesScreen }}
+      {#await import('./expenses/ExpensesScreen.svelte')}
+        {@render loading()}
+      {:then { default: ExpensesScreen }}
         <ExpensesScreen uid={user.uid} {roles} personId={access.personId} name={user.displayName ?? user.email ?? ''} />
       {/await}
     {:else if current === 'care'}
-      {#await import('./care/CareScreen.svelte') then { default: CareScreen }}
+      {#await import('./care/CareScreen.svelte')}
+        {@render loading()}
+      {:then { default: CareScreen }}
         <CareScreen uid={user.uid} {roles} personId={access.personId} name={user.displayName ?? user.email ?? ''} />
       {/await}
     {:else if current === 'deacons'}
-      {#await import('./deacons/Deacons.svelte') then { default: Deacons }}
+      {#await import('./deacons/Deacons.svelte')}
+        {@render loading()}
+      {:then { default: Deacons }}
         <Deacons uid={user.uid} {roles} personId={access.personId} name={user.displayName ?? user.email ?? ''} />
       {/await}
     {:else if current === 'library'}
-      {#await import('./library/Library.svelte') then { default: Library }}
+      {#await import('./library/Library.svelte')}
+        {@render loading()}
+      {:then { default: Library }}
         <Library uid={user.uid} {roles} onbible={openBible} name={churchName} />
       {/await}
     {:else if current === 'guide'}
-      {#await import('./guide/Guide.svelte') then { default: Guide }}
+      {#await import('./guide/Guide.svelte')}
+        {@render loading()}
+      {:then { default: Guide }}
         <Guide {roles} />
       {/await}
     {:else if current === 'planner'}
-      {#await import('./planner/Planner.svelte') then { default: Planner }}
+      {#await import('./planner/Planner.svelte')}
+        {@render loading()}
+      {:then { default: Planner }}
         <Planner uid={user.uid} {roles} name={churchName} personId={access.personId} />
       {/await}
     {:else if current === 'roles'}
-      {#await import('./roles/Roles.svelte') then { default: Roles }}
+      {#await import('./roles/Roles.svelte')}
+        {@render loading()}
+      {:then { default: Roles }}
         <Roles uid={user.uid} admin={roles.includes('admin')} />
       {/await}
     {:else if current === 'messages'}
-      {#await import('./messages/Messages.svelte') then { default: Messages }}
+      {#await import('./messages/Messages.svelte')}
+        {@render loading()}
+      {:then { default: Messages }}
         <Messages uid={user.uid} />
       {/await}
     {:else if current === 'admin'}
-      {#await import('./admin/AdminScreen.svelte') then { default: AdminScreen }}
+      {#await import('./admin/AdminScreen.svelte')}
+        {@render loading()}
+      {:then { default: AdminScreen }}
         <AdminScreen uid={user.uid} admin={roles.includes('admin')} onviewas={setViewAs} />
       {/await}
     {:else if current === 'more'}
@@ -335,7 +388,9 @@
       <div class="overbar">
         <button class="btn" onclick={closeLayer}>‹ Back to {TAB_LABELS[current]}</button>
       </div>
-      {#await import('./bible/BibleScreen.svelte') then { default: BibleScreen }}
+      {#await import('./bible/BibleScreen.svelte')}
+        {@render loading()}
+      {:then { default: BibleScreen }}
         <BibleScreen open={bibleOver} />
       {/await}
     </div>
@@ -349,12 +404,9 @@
 
   <nav aria-label="Main">
     {#each tabs as tab (tab)}
-      <button
-        class:active={current === tab}
-        aria-current={current === tab ? 'page' : undefined}
-        onclick={() => go(tab)}
-      >
-        <Icon name={wide && tab === 'more' ? 'account' : tab} size={22} active={current === tab} />
+      {@const isActive = current === tab || (tab === 'more' && inExtra)}
+      <button class:active={isActive} aria-current={current === tab ? 'page' : undefined} onclick={() => go(tab)}>
+        <Icon name={wide && tab === 'more' ? 'account' : tab} size={22} active={isActive} />
         <span class="label">{wide && tab === 'more' ? 'Account' : TAB_LABELS[tab]}</span>
       </button>
     {/each}
@@ -381,6 +433,57 @@
   h1 {
     margin: 0;
     font-size: var(--text-lg);
+  }
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+  .title h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: -0.5rem;
+    background: none;
+    border: 0;
+    color: inherit;
+    border-radius: var(--radius);
+  }
+  .back:hover {
+    background: rgb(255 255 255 / 0.14);
+  }
+  .skeleton {
+    display: grid;
+    gap: 0.75rem;
+  }
+  .sk-line {
+    height: 0.95rem;
+    border-radius: 6px;
+    background: var(--c-border);
+    opacity: 0.6;
+    animation: sk-pulse 1.2s ease-in-out infinite;
+  }
+  .sk-title {
+    height: 1.35rem;
+    width: 45%;
+  }
+  .sk-short {
+    width: 68%;
+  }
+  @keyframes sk-pulse {
+    0%,
+    100% {
+      opacity: 0.45;
+    }
+    50% {
+      opacity: 0.85;
+    }
   }
   .dot {
     display: inline-flex;
@@ -497,10 +600,10 @@
     font-weight: 700;
     box-shadow: inset 0 3px 0 var(--c-brand);
   }
-  /* Small phones: six tabs in 360 px. */
+  /* Small phones: five tabs in 360 px. */
   @media (max-width: 420px) {
     nav button {
-      font-size: 0.75rem;
+      font-size: 0.8125rem;
     }
   }
   /* Laptops and large tablets in landscape: the tabs become a side menu. */
@@ -573,7 +676,8 @@
   .over {
     position: fixed;
     inset: 0;
-    z-index: 30;
+    /* Above the tab bar (30). */
+    z-index: 50;
     overflow-y: auto;
     background: var(--c-bg);
     padding: 0 0.75rem 6rem;
