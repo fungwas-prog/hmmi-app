@@ -157,6 +157,7 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   await openPlanner(zed);
   await zed.getByTestId('plan').filter({ hasText: 'Crossover Night Service' }).click();
   await expect(zed.getByTestId('programme-item')).toHaveCount(10);
+  await expect(zed.getByTestId('run-sheet')).toHaveCount(0);
   await expect(zed.getByTestId('programme-item').last()).toContainText('Holy Communion · Una Usher, The Elders');
   await expect(zed.getByText('For the team.')).toHaveCount(2);
   await expect(zed.getByRole('button', { name: '+ Programme item' })).toHaveCount(0);
@@ -311,10 +312,15 @@ test('the overnight programme: moderators confirm who is ready, then tick it off
   await expect(sam.getByTestId('programme-item')).toHaveCount(9);
   await expect(sheet).toHaveText('2 of 9 confirmed ready · 1 done');
 
-  // Una sees it as it happens; it is saved.
+  // Una and Zed (both on the team) see the run sheet and the moderators' notes as it happens; it is saved.
   await expect(
     una.getByTestId('programme-item').filter({ hasText: 'Start: opening prayer' }).getByRole('checkbox'),
   ).toBeChecked();
+  await zed.getByRole('tab', { name: 'Programme' }).click();
+  await expect(zed.getByTestId('run-sheet')).toHaveText('2 of 9 confirmed ready · 1 done');
+  const zInter = zed.getByTestId('programme-item').filter({ hasText: 'Intercession' });
+  await expect(zInter).toContainText('Ready');
+  await expect(zInter).toContainText('Martin stood in for Mike');
   await expect
     .poll(async () => {
       const plan = (await readAll('plans')).find((p) => p.data.title === 'Overnight Prayer Programme');

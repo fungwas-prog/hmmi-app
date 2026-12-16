@@ -10,7 +10,7 @@
   import ProgrammeSheet from '../../lib/ProgrammeSheet.svelte';
   import TeamSheet from './TeamSheet.svelte';
   import Attachments from '../../lib/Attachments.svelte';
-  import { addDays, churchDate } from '../../../shared/attendance';
+  import { addDays, churchDate, churchTime } from '../../../shared/attendance';
   import { kwacha, parseAmount } from '../../../shared/finance';
   import { requestNumber, STATUS_LABEL, type RequestStatus } from '../../../shared/expenses';
   import { whatsApp } from '../../../shared/messages';
@@ -60,6 +60,8 @@
   const canLines = $derived(my.has('lines'));
   const ownLine = (l: BudgetLine) => canBudget || (canLines && mine(l) && l.status !== 'bought');
   const canTeam = $derived(my.has('team'));
+  // The run sheet's workings (ready, counts, moderators' notes) stay with the team and Elders.
+  const onTeam = $derived(elder || Boolean(plan.members[personId]));
   // The Treasury sees a project's budget (to check requests against it), not its other parts.
   const treasury = $derived(isTreasurer(roles));
   const treasuryView = $derived(treasury && plan.kind === 'project');
@@ -343,7 +345,8 @@
   }
   // The moderators' run sheet: confirmed ready before the day, ticked off as it happens.
   const sheetNow = $derived(runSheet(programme));
-  const clock = () => new Date().toTimeString().slice(0, 5);
+  // Church time (Lusaka), whatever the phone's own clock zone.
+  const clock = () => churchTime(Date.now());
   async function setReady(p: ProgrammeItem) {
     await put(`programme/${p.id}`, itemData(p, { ready: !p.ready }), `Ready: ${p.item}`);
   }
@@ -629,22 +632,26 @@
     {#if !see.programme}{@render locked('Programme')}{:else}
       <section class="card part-programme" aria-labelledby="prog-title">
         <h3 id="prog-title">Programme</h3>
-        {#if sorted.length}
+        {#if !sorted.length}
+          <p class="muted">No items yet.</p>
+        {:else if onTeam}
           <p class="muted" data-testid="run-sheet">
             {sheetNow.ready} of {sheetNow.total} confirmed ready · {sheetNow.done} done
           </p>
-        {:else}<p class="muted">No items yet.</p>{/if}
+        {/if}
         <ol class="prog">
           {#each sorted as p, i (p.id)}
             <li data-testid="programme-item" class:done={p.done}>
               {#if canProg}
-                <input
-                  type="checkbox"
-                  class="tick"
-                  checked={p.done}
-                  onchange={() => setDone(p)}
-                  aria-label="{p.item}: done"
-                />
+                <label class="tick-hit">
+                  <input
+                    type="checkbox"
+                    class="tick"
+                    checked={p.done}
+                    onchange={() => setDone(p)}
+                    aria-label="{p.item}: done"
+                  />
+                </label>
               {:else if p.done}<span class="tick-done" aria-label="Done">✓</span>{/if}
               <span class="time">{p.time ?? ''}</span>
               <span class="what">
@@ -656,8 +663,8 @@
                     onclick={() => setReady(p)}
                   >
                     {p.ready ? '✓ Ready' : 'Not confirmed'}
-                  </button>{:else if p.ready}<span class="badge">Ready</span>{/if}
-                {#if p.notes}<br /><span class="muted note">{p.notes}</span>{/if}
+                  </button>{:else if onTeam && p.ready}<span class="badge">Ready</span>{/if}
+                {#if onTeam && p.notes}<br /><span class="muted note">{p.notes}</span>{/if}
               </span>
               {#if canProg}<span class="tools">
                   <button onclick={() => move(p, -1)} disabled={i === 0} aria-label="Move {p.item} up">▲</button>
@@ -809,7 +816,7 @@
                   >
                     <Icon name="edit" size={18} />
                   </button>
-                  {#if canBudget || l.status === 'proposed'}<button
+                  {#if elder || l.status === 'proposed'}<button
                       class="x"
                       onclick={() => remove(`budget/${l.id}`, l.id)}
                       aria-label="Remove {l.item}"
@@ -1277,7 +1284,17 @@
   .remind li {
     justify-content: space-between;
   }
-  /* The run sheet: a big tick to mark an item done as it happens. */
+  /* The run sheet: a 44×44 tap target around the tick, for use on a phone during the night. */
+  .tick-hit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    margin: -0.5rem -0.35rem -0.5rem -0.5rem;
+    flex: none;
+    cursor: pointer;
+  }
   .tick {
     width: 1.5rem;
     height: 1.5rem;
