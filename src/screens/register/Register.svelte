@@ -37,16 +37,27 @@
   const years = $derived([...new Set(weeks.map((w) => addDays(w, 6).slice(0, 4)))].join('–'));
   const present = (w: string, id: string) => data.weeks.get(w)?.present.has(id) ?? false;
   const away = (w: string, id: string) => data.weeks.get(w)?.away.get(id);
-  const came = (id: string) => weeks.filter((w) => w <= thisWeek && present(w, id)).length;
-  const pastWeeks = $derived(weeks.filter((w) => w <= thisWeek).length);
+  // Only weeks when attendance was taken count: a week with nothing recorded (no
+  // service, or nobody took the register) is nobody's absence.
+  const recorded = (w: string) => data.weeks.has(w);
+  const held = $derived(weeks.filter((w) => w <= thisWeek && recorded(w)));
+  const came = (id: string) => held.filter((w) => present(w, id)).length;
+  const pastWeeks = $derived(held.length);
+  const unrecorded = $derived(weeks.filter((w) => w < thisWeek && !recorded(w)));
 
-  // Active members not present in any of the last three completed weeks (only when viewing up to now).
-  const lastThree = $derived([1, 2, 3].map((i) => addDays(thisWeek, -7 * i)));
-  const missed = $derived(offset === 0 ? activeMembers.filter((p) => lastThree.every((w) => !present(w, p.id))) : []);
+  // Active members not present in any of the last three weeks with a register (only when viewing up to now).
+  const lastThree = $derived(held.filter((w) => w < thisWeek).slice(-3));
+  const missed = $derived(
+    offset === 0 && lastThree.length === 3
+      ? activeMembers.filter((p) => lastThree.every((w) => !present(w, p.id)))
+      : [],
+  );
 
-  // The weeks so far, oldest first, for trends.
+  // The weeks so far, oldest first, for trends (weeks with a register only).
   const past = $derived(weeks.filter((w) => w <= thisWeek));
-  const trend = (id: string): Trend | null => trendOf(past.map((w) => present(w, id)));
+  const trend = (id: string): Trend | null => trendOf(held.map((w) => present(w, id)));
+  // Visitors who came each week (the totals count members).
+  const visitorsIn = (w: string) => data.people.filter((p) => p.kind === 'visitor' && present(w, p.id)).length;
   const lastSeen = (id: string) => [...past].reverse().find((w) => present(w, id)) ?? null;
   const groups = $derived(byFamily(shown, data.families));
   const familyRate = (ps: RegisterPerson[]) => {
@@ -56,16 +67,17 @@
 
   // Weekly totals for the chart: active members present each week so far.
   const totals = $derived(past.map((w) => ({ w, n: activeMembers.filter((p) => present(w, p.id)).length })));
+  const heldTotals = $derived(totals.filter((t) => recorded(t.w)));
   const avg = $derived.by(() => {
-    const a = totals.length ? totals.reduce((t, x) => t + x.n, 0) / totals.length : 0;
+    const a = heldTotals.length ? heldTotals.reduce((t, x) => t + x.n, 0) / heldTotals.length : 0;
     return a < 10 ? Math.round(a * 10) / 10 : Math.round(a);
   });
   // Whole-church trend: the later half of the weeks against the earlier half, 10 points or more.
   const overall = $derived.by((): Trend | null => {
-    if (totals.length < 4) return null;
-    const half = Math.floor(totals.length / 2);
+    if (heldTotals.length < 4) return null;
+    const half = Math.floor(heldTotals.length / 2);
     const mean = (xs: { n: number }[]) => xs.reduce((t, x) => t + x.n, 0) / xs.length / peak;
-    const diff = mean(totals.slice(-half)) - mean(totals.slice(0, half));
+    const diff = mean(heldTotals.slice(-half)) - mean(heldTotals.slice(0, half));
     return diff >= 0.1 ? 'up' : diff <= -0.1 ? 'down' : 'steady';
   });
   const peak = $derived(Math.max(1, activeMembers.length));
@@ -229,8 +241,8 @@
         <span>{fmt(totals[0]!.w)}</span>
         <span class="axis-mid">
           {hover !== null
-            ? `Wk ${weekNum(totals[hover]!.w)} (${fmt(totals[hover]!.w)}): ${totals[hover]!.n} of ${activeMembers.length}`
-            : `This week: ${totals[totals.length - 1]!.n} of ${activeMembers.length}`}
+            ? `Wk ${weekNum(totals[hover]!.w)} (${fmt(totals[hover]!.w)}): ${recorded(totals[hover]!.w) ? `${totals[hover]!.n} of ${activeMembers.length}${visitorsIn(totals[hover]!.w) ? ` + ${visitorsIn(totals[hover]!.w)} visitors` : ''}` : 'no register taken'}`
+            : `This week: ${totals[totals.length - 1]!.n} of ${activeMembers.length}${visitorsIn(thisWeek) ? ` + ${visitorsIn(thisWeek)} visitors` : ''}`}
         </span>
         <span>{fmt(totals[totals.length - 1]!.w)}</span>
       </div>
@@ -261,6 +273,14 @@
         {/each}
       </ul>
     </details>
+  {/if}
+
+  {#if unrecorded.length && data.ready}
+    <p class="gaps no-print" data-testid="unrecorded">
+      No register for {meeting.name} in the week{unrecorded.length > 1 ? 's' : ''} of {unrecorded
+        .map((w) => fmt(w))
+        .join(', ')}: those weeks count against nobody. If it was held, an Elder can still add who came.
+    </p>
   {/if}
 
   <div class="toolbar no-print">
@@ -349,7 +369,8 @@
     </div>
     <p class="hint no-print">
       Each column is a week. ✓ means they came to {meeting.name} that week; an icon means they were marked away. The current
-      week is shaded. Grey names are visitors. Scroll sideways on a small screen.
+      week is shaded. Grey names are visitors. “Came” counts only the weeks when the register was taken. Scroll sideways on
+      a small screen.
     </p>
   {/if}
 </section>
@@ -475,6 +496,13 @@
   .axis-mid {
     font-weight: 600;
     color: var(--c-text);
+  }
+  .gaps {
+    margin: 0 0 0.6rem;
+    padding: 0.45rem 0.7rem;
+    border-radius: var(--radius);
+    background: var(--c-band, var(--c-accent));
+    font-size: var(--text-sm);
   }
   .toolbar {
     display: flex;

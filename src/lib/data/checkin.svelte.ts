@@ -4,7 +4,7 @@
  * then kept up to date. After the first visit only changed records travel.
  */
 import { collection, doc, onSnapshot, query, where, type Firestore, type Unsubscribe } from 'firebase/firestore';
-import { onRoll } from '../../../shared/people';
+import { mergeTargets, onRoll } from '../../../shared/people';
 import {
   addDays,
   DEFAULT_MEETINGS,
@@ -50,6 +50,19 @@ export class CheckInData {
 
   private stops: Unsubscribe[] = [];
   private serviceStop: Unsubscribe | null = null;
+  // A merged duplicate's attendance counts for the record it was merged into.
+  private merged = new Map<string, string>();
+  private seenRaw: { personId: string; date: string }[] = [];
+  private ws = '';
+  private rebuildSeen() {
+    const seen = new Map<string, string>();
+    for (const r of this.seenRaw) {
+      if (r.date >= this.ws) continue;
+      const p = this.merged.get(r.personId) ?? r.personId;
+      if (!seen.has(p) || seen.get(p)! < r.date) seen.set(p, r.date);
+    }
+    this.lastSeen = seen;
+  }
 
   constructor(private readonly db: Firestore) {}
 
@@ -58,6 +71,10 @@ export class CheckInData {
     this.stops.push(
       onSnapshot(collection(this.db, 'people'), { includeMetadataChanges: true }, (snap) => {
         if (!rollUsable(snap)) return;
+        this.merged = mergeTargets(
+          new Map(snap.docs.filter((d) => d.get('mergedInto')).map((d) => [d.id, String(d.get('mergedInto'))])),
+        );
+        this.rebuildSeen();
         this.people = snap.docs
           .filter((d) => !d.get('mergedInto') && onRoll(d.get('status')))
           .map((d): Person => ({
@@ -95,14 +112,11 @@ export class CheckInData {
     const from = addDays(ws, -28);
     this.stops.push(
       onSnapshot(query(collection(this.db, 'attendance'), where('serviceDate', '>=', from)), (snap) => {
-        const seen = new Map<string, string>();
-        for (const d of snap.docs) {
-          const date = d.get('serviceDate') as string;
-          if (d.get('state') !== 'present' || date >= ws) continue;
-          const p = d.get('personId') as string;
-          if (!seen.has(p) || seen.get(p)! < date) seen.set(p, date);
-        }
-        this.lastSeen = seen;
+        this.ws = ws;
+        this.seenRaw = snap.docs
+          .filter((d) => d.get('state') === 'present')
+          .map((d) => ({ personId: String(d.get('personId')), date: String(d.get('serviceDate')) }));
+        this.rebuildSeen();
       }),
     );
   }

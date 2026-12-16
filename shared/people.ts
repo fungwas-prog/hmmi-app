@@ -45,3 +45,21 @@ export function byFamilyRole<T extends { familyRole: FamilyRole | null; name: st
   const rank = (r: FamilyRole | null) => (r ? FAMILY_ROLES.indexOf(r) : FAMILY_ROLES.length);
   return rank(a.familyRole) - rank(b.familyRole) || a.name.localeCompare(b.name);
 }
+
+/**
+ * Where each merged record's attendance belongs: duplicate id -> the record it was
+ * merged into (following a chain, A -> B -> C, to the end; a loop stops where it began).
+ */
+export function mergeTargets(merged: ReadonlyMap<string, string>): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const id of merged.keys()) {
+    let to = merged.get(id)!;
+    const seen = new Set([id]);
+    while (merged.has(to) && !seen.has(to)) {
+      seen.add(to);
+      to = merged.get(to)!;
+    }
+    out.set(id, to);
+  }
+  return out;
+}

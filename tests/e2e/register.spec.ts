@@ -42,6 +42,7 @@ test.beforeAll(async () => {
       ...mark('p1', weeksAgo(2), 'present'),
       ...mark('p2', weeksAgo(1), 'away', 'Sick'),
       ...mark('p3', weeksAgo(3), 'present'),
+      ...mark('p3', weeksAgo(4), 'present'),
     },
   );
   // Put the Mwales in one family (seedPeople writes plain roll records).
@@ -85,7 +86,9 @@ test('the Register shows weeks, totals, away reasons and who missed the last thr
   await expect(row('Joseph Mwale').getByRole('cell').nth(8)).toHaveText('✓');
   await expect(row('Joseph Mwale').getByRole('cell').nth(7)).toHaveText('✓');
   await expect(row('Ruth Mwale').getByRole('cell').nth(8)).toHaveAttribute('title', /Sick/);
-  await expect(row('Joseph Mwale').getByRole('cell').nth(10)).toHaveText('2/10');
+  // Only weeks with a register count: four of the ten.
+  await expect(row('Joseph Mwale').getByRole('cell').nth(10)).toHaveText('2/4');
+  await expect(page.getByTestId('unrecorded')).toContainText('No register for');
   // Joseph came in the later weeks only: coming more.
   await expect(row('Joseph Mwale').getByRole('cell').last()).toHaveText('↗');
   await expect(page.getByRole('img', { name: 'Members present each week' })).toBeVisible();
@@ -100,7 +103,7 @@ test('the Register shows weeks, totals, away reasons and who missed the last thr
 
   // By family: the Mwales together, with how often the family came.
   await page.getByRole('tab', { name: 'By family' }).click();
-  await expect(grid.getByRole('rowheader', { name: /Mwale family · 3 · came 10% of the time/ })).toBeVisible();
+  await expect(grid.getByRole('rowheader', { name: /Mwale family · 3 · came 33% of the time/ })).toBeVisible();
   await page.getByRole('tab', { name: 'By name' }).click();
 
   // The grid scrolls inside its box; the page itself never becomes wider than the phone.

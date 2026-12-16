@@ -5,7 +5,7 @@
  */
 import { collection, doc, onSnapshot, query, where, type Firestore, type Unsubscribe } from 'firebase/firestore';
 import { DEFAULT_MEETINGS, weekStart, type AwayReason, type Meeting } from '../../../shared/attendance';
-import { onRoll } from '../../../shared/people';
+import { mergeTargets, onRoll } from '../../../shared/people';
 import { toActivity } from '../../../shared/activities';
 import { isElder, type Role } from '../../../shared/roles';
 import type { SyncEngine } from '../sync/engine';
@@ -39,6 +39,10 @@ export class RegisterData {
   asked = $state<Set<string>>(new Set());
   private stops: Unsubscribe[] = [];
   private rangeStop: Unsubscribe | null = null;
+  // A merged duplicate's attendance counts for the record it was merged into.
+  private merged = new Map<string, string>();
+  private raw: { slug: string; date: string; personId: string; state: string; reason: AwayReason | null }[] = [];
+  private slug = '';
 
   constructor(
     private readonly db: Firestore,
@@ -50,6 +54,10 @@ export class RegisterData {
   start() {
     this.stops.push(
       onSnapshot(collection(this.db, 'people'), (snap) => {
+        this.merged = mergeTargets(
+          new Map(snap.docs.filter((d) => d.get('mergedInto')).map((d) => [d.id, String(d.get('mergedInto'))])),
+        );
+        this.rebuild();
         this.people = snap.docs
           .filter((d) => !d.get('mergedInto') && onRoll(d.get('status')))
           .map((d) => ({
@@ -105,20 +113,36 @@ export class RegisterData {
     this.rangeStop = onSnapshot(
       query(collection(this.db, 'attendance'), where('serviceDate', '>=', from), where('serviceDate', '<=', to)),
       (snap) => {
-        const weeks = new Map<string, WeekMarks>();
-        for (const d of snap.docs) {
-          const svc = String(d.get('serviceId') ?? '');
-          if (!svc.endsWith(`~${meetingSlug}`)) continue;
-          const w = weekStart(d.get('serviceDate'));
-          if (!weeks.has(w)) weeks.set(w, { present: new Set(), away: new Map() });
-          const marks = weeks.get(w)!;
-          const p = d.get('personId') as string;
-          if (d.get('state') === 'present') marks.present.add(p);
-          else if (d.get('state') === 'away' && d.get('reason')) marks.away.set(p, d.get('reason'));
-        }
-        this.weeks = weeks;
+        this.slug = meetingSlug;
+        this.raw = snap.docs
+          .filter((d) => String(d.get('serviceId') ?? '').endsWith(`~${meetingSlug}`))
+          .map((d) => ({
+            slug: meetingSlug,
+            date: String(d.get('serviceDate')),
+            personId: String(d.get('personId')),
+            state: String(d.get('state')),
+            reason: (d.get('reason') as AwayReason | null) ?? null,
+          }));
+        this.rebuild();
       },
     );
+  }
+
+  /** The weeks' marks from the records (a merged duplicate's under the record it joined). */
+  private rebuild() {
+    const weeks = new Map<string, WeekMarks>();
+    for (const r of this.raw) {
+      if (r.slug !== this.slug) continue;
+      const w = weekStart(r.date);
+      if (!weeks.has(w)) weeks.set(w, { present: new Set(), away: new Map() });
+      const marks = weeks.get(w)!;
+      const p = this.merged.get(r.personId) ?? r.personId;
+      if (r.state === 'present') {
+        marks.present.add(p);
+        marks.away.delete(p);
+      } else if (r.state === 'away' && r.reason && !marks.present.has(p)) marks.away.set(p, r.reason);
+    }
+    this.weeks = weeks;
   }
 
   /** Asks the visitation team to call or visit someone who has stopped coming. */
