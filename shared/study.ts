@@ -24,6 +24,8 @@ export interface Section {
   kind: 'notes' | 'point' | 'programme';
   title: string;
   blocks: Block[];
+  /** "Pray: …" lines in this part, for a Pause and pray after it. */
+  prayer?: Piece[][];
 }
 
 export interface Study {
@@ -238,6 +240,13 @@ export function studyOf(note: SermonNote): Study {
       programme.push(item);
       continue;
     }
+    // "Pray: …" (or "Let us pray: …") in a part: a prayer to pause for after it.
+    const pray = mode === 'text' && line.match(/^(?:pray|prayer|let\s+us\s+pray)\s*[:–-]\s*(.+)$/i);
+    if (pray) {
+      const s = section ?? open('Notes', 'notes');
+      (s.prayer ??= []).push(linkRefs(pray[1]!.trim()));
+      continue;
+    }
     const quote = line.match(/^>\s*(.+)$/) ?? line.match(/^["“](.+)["”]\s*(?:[-–—]\s*.+)?$/);
     if (quote) {
       add({ kind: 'quote', pieces: linkRefs(quote[0].startsWith('>') ? quote[1]! : line) });
@@ -252,7 +261,7 @@ export function studyOf(note: SermonNote): Study {
     add({ kind: 'p', pieces: linkRefs(line) });
   }
 
-  const kept = sections.filter((s) => s.blocks.length);
+  const kept = sections.filter((s) => s.blocks.length || s.prayer?.length);
   if (programme.length)
     kept.push({
       id: `s${++seq}`,
@@ -280,3 +289,43 @@ export const hasStudy = (note: SermonNote) => !!(note.notes?.trim() || note.bigI
 
 /** Plain text of pieces (for reading aloud). */
 export const plain = (pieces: Piece[]) => pieces.map((p) => p.text).join('');
+
+export interface LeadStep {
+  id: string;
+  label: string;
+  /** The part of the study to show for it. */
+  part: string;
+  minutes: number;
+}
+
+/**
+ * A plan for leading the study in a set time (Sabbath School, Bible study): opening, each
+ * part (longer parts get more time), the takeaways, and prayer to close.
+ */
+export function leaderPlan(study: Study, total = 45): LeadStep[] {
+  const parts = study.sections.filter((s) => s.kind !== 'programme');
+  const ends = 5 + 5 + (study.takeaways.length ? 5 : 0);
+  const words = (s: Section) =>
+    s.blocks.reduce(
+      (n, b) => n + (b.kind === 'list' ? b.items.map(plain) : [plain(b.pieces)]).join(' ').split(/\s+/).length,
+      0,
+    ) + 20;
+  const all = parts.reduce((n, s) => n + words(s), 0) || 1;
+  const room = Math.max(parts.length * 3, total - ends);
+  const steps: LeadStep[] = [{ id: 'open', label: 'Welcome and opening prayer', part: 'overview', minutes: 5 }];
+  let given = 0;
+  parts.forEach((s, i) => {
+    const m = i === parts.length - 1 ? room - given : Math.max(3, Math.round((room * words(s)) / all));
+    given += m;
+    steps.push({ id: s.id, label: s.title, part: s.id, minutes: Math.max(3, m) });
+  });
+  if (study.takeaways.length)
+    steps.push({ id: 'apply', label: 'Living it out (takeaways)', part: 'takeaways', minutes: 5 });
+  steps.push({
+    id: 'close',
+    label: 'Pause and pray, and close',
+    part: study.prayerPoints.length ? 'prayer' : steps.at(-1)!.part,
+    minutes: 5,
+  });
+  return steps;
+}

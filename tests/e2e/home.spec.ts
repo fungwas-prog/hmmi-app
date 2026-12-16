@@ -29,11 +29,13 @@ test.beforeAll(async () => {
           '18:05 - Song 214',
           '1. The lamp and the oil',
           'Everyone carried a lamp, as in Matthew 25:1-4.',
+          'Pray: Lord, fill our lamps with your Spirit.',
           '- The lamp is what others see',
           '- The oil is daily time with God',
           'TAKEAWAYS',
           '- Guard your quiet time',
         ].join('\n'),
+        prayerPoints: 'Keep our lamps burning\nGive us oil for the delay',
         leadersOnly: false,
       },
       [`serviceNotes/${addDays(today, -1)}~church-board`]: {
@@ -239,4 +241,42 @@ test('service notes open as a study: sections, a verse to read, and Back returns
   await page.keyboard.press('Escape');
   await expect(study).toHaveCount(0);
   await expect(card).toBeVisible();
+});
+
+test('a study to pray through, lead in 30 minutes, and reflect on privately', async ({ page }) => {
+  await signIn(page, 'mo@example.com');
+  const card = page.getByRole('region', { name: 'Service notes' }).filter({ hasText: 'Faith that waits' });
+  await card.getByRole('button', { name: 'Read the study' }).click();
+  const study = page.getByTestId('study-reader');
+
+  // Pause and pray: after the part with a "Pray:" line, and at the end (short or full).
+  const prayers = study.getByTestId('pray-card');
+  await expect(prayers.first()).toContainText('Lord, fill our lamps with your Spirit.');
+  const end = prayers.last();
+  await expect(end).toContainText('Keep our lamps burning');
+  await expect(end).not.toContainText('Give us oil for the delay');
+  await expect(end).toContainText('1 more in Full.');
+  await study.getByRole('button', { name: 'Full' }).click();
+  await expect(end).toContainText('Give us oil for the delay');
+
+  // Lead it in 30 minutes: a plan, then a timer for each step.
+  await study.getByRole('button', { name: 'Lead this study' }).click();
+  const plan = page.getByRole('dialog', { name: 'Lead this study' });
+  await plan.getByLabel('Time for the study').selectOption('30');
+  await expect(plan).toContainText('30 minutes in all.');
+  await expect(plan.getByRole('listitem').first()).toContainText('Welcome and opening prayer');
+  await plan.getByRole('button', { name: 'Start' }).click();
+  const bar = study.getByRole('group', { name: 'Leading the study' });
+  await expect(bar).toContainText('1. Welcome and opening prayer');
+  await expect(bar.getByTestId('lead-clock')).toHaveText(/^4:5\d|5:00$/);
+  await bar.getByRole('button', { name: 'Next' }).click();
+  await expect(bar).toContainText('2. 1. The lamp and the oil');
+
+  // My reflections: kept on this phone, there again when the study is reopened.
+  await study.getByLabel('What is God saying to me through this?').fill('To keep my oil topped up daily.');
+  await study.getByRole('button', { name: 'Close the study' }).click();
+  await card.getByRole('button', { name: 'Read the study' }).click();
+  await expect(study.getByLabel('What is God saying to me through this?')).toHaveValue(
+    'To keep my oil topped up daily.',
+  );
 });

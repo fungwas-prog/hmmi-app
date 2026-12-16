@@ -11,8 +11,9 @@
   import Icon from './Icon.svelte';
   import type { Ref } from '../../shared/bible';
   import type { SermonNote } from '../../shared/library';
-  import { plain, studyOf, type Block, type Piece } from '../../shared/study';
-  import { canSpeak, loadVoices, prepare, say, type Reading } from './speech.svelte';
+  import Modal from './Modal.svelte';
+  import { leaderPlan, plain, studyOf, type Block, type Piece } from '../../shared/study';
+  import { canSpeak, loadVoices, pause as wait, prepare, say, type Reading } from './speech.svelte';
 
   let { note, onbible, onclose }: { note: SermonNote; onbible: (r: Ref) => void; onclose: () => void } = $props();
 
@@ -44,7 +45,8 @@
     { id: 'overview', label: 'Overview' },
     ...study.sections.map((s) => ({ id: s.id, label: s.title.length > 28 ? `${s.title.slice(0, 26)}…` : s.title })),
     ...(study.takeaways.length ? [{ id: 'takeaways', label: 'Takeaways' }] : []),
-    ...(study.prayerPoints.length ? [{ id: 'prayer', label: 'Prayer' }] : []),
+    ...(study.prayerPoints.length ? [{ id: 'prayer', label: 'Pause and pray' }] : []),
+    { id: 'journal', label: 'My reflections' },
   ]);
 
   let scroller = $state<HTMLElement>();
@@ -66,6 +68,18 @@
       .split(/(?<=[.!?;])\s+|\n+/)
       .map((s) => s.trim())
       .filter(Boolean);
+  // Pause and pray: short (the first point) or full (every point), remembered on this phone.
+  let prayFull = $state(localStorage.getItem('hmmi:pray-mode') === 'full');
+  function setPrayFull(full: boolean) {
+    prayFull = full;
+    localStorage.setItem('hmmi:pray-mode', full ? 'full' : 'short');
+  }
+  const prayerLines = (list: Piece[][], full: boolean) => [
+    'Let us pray.',
+    ...(full ? list : list.slice(0, 1)).map(plain),
+    'In Jesus’ name, amen.',
+  ];
+
   const queue = $derived.by(() => {
     const q: { part: string; text: string }[] = [];
     const push = (part: string, text: string) => sentences(text).forEach((t) => q.push({ part, text: t }));
@@ -74,15 +88,13 @@
     for (const s of study.sections) {
       push(s.id, `${s.title}.`);
       for (const b of s.blocks) push(s.id, blockText(b));
+      if (s.prayer?.length) prayerLines(s.prayer, true).forEach((t) => push(s.id, t));
     }
     if (study.takeaways.length) {
       push('takeaways', 'Key takeaways.');
       study.takeaways.forEach((t) => push('takeaways', plain(t)));
     }
-    if (study.prayerPoints.length) {
-      push('prayer', 'Prayer points.');
-      study.prayerPoints.forEach((t) => push('prayer', plain(t)));
-    }
+    if (study.prayerPoints.length) prayerLines(study.prayerPoints, prayFull).forEach((t) => push('prayer', t));
     return q;
   });
   loadVoices();
@@ -118,7 +130,9 @@
       }
       return;
     }
-    void read(i + 1, token);
+    // A short breath between sentences, a longer one between parts.
+    await wait(queue[i + 1]?.part !== queue[i]!.part ? 700 : 150);
+    if (token === run) void read(i + 1, token);
   }
   function halt() {
     run++;
@@ -150,6 +164,150 @@
     void read(i, run);
   }
 
+  /** Prays a card aloud, with a moment of silence after each line. */
+  let praying = $state('');
+  async function prayAloud(id: string, list: Piece[][], full: boolean) {
+    if (praying === id) {
+      halt();
+      praying = '';
+      return;
+    }
+    halt();
+    playing = false;
+    at = -1;
+    praying = id;
+    const token = run;
+    for (const line of prayerLines(list, full)) {
+      current = say(line, rate * 0.92);
+      try {
+        await current.done;
+      } catch {
+        break;
+      }
+      if (token !== run) return;
+      await wait(1400);
+      if (token !== run) return;
+    }
+    praying = '';
+  }
+
+  // My reflections: kept only on this phone (sign-out removes them, with all personal data).
+  // The reader opens anew for each study, so its id is fixed.
+  // svelte-ignore state_referenced_locally
+  const JOURNAL = `hmmi:journal:${note.id}`;
+  let journal = $state<Record<string, string>>(
+    (() => {
+      try {
+        return JSON.parse(localStorage.getItem(JOURNAL) ?? '{}');
+      } catch {
+        return {};
+      }
+    })(),
+  );
+  function keep(key: string, value: string) {
+    journal = { ...journal, [key]: value };
+    localStorage.setItem(JOURNAL, JSON.stringify(journal));
+  }
+  let copied = $state('');
+  async function copyJournal() {
+    const lines = [
+      title,
+      ...study.takeaways.map((t, i) => (journal[`t${i}`] ? `${plain(t)}\n${journal[`t${i}`]}` : '')),
+      journal.own ?? '',
+    ].filter(Boolean);
+    await navigator.clipboard?.writeText(lines.join('\n\n')).catch(() => {});
+    copied = 'Copied';
+  }
+
+  // Leading the study (Sabbath School, Bible study): a plan in minutes, and a timer per step.
+  // The reader opens anew for each study, so its id is fixed.
+  // svelte-ignore state_referenced_locally
+  const LEAD = `hmmi:lead:${note.id}`;
+  const led = (() => {
+    try {
+      return JSON.parse(localStorage.getItem(LEAD) ?? '{}') as { total?: number; minutes?: Record<string, number> };
+    } catch {
+      return {};
+    }
+  })();
+  let total = $state(led.total ?? 45);
+  let minutes = $state<Record<string, number>>(led.minutes ?? {});
+  const plan = $derived(leaderPlan(study, total).map((p) => ({ ...p, minutes: minutes[p.id] ?? p.minutes })));
+  const planned = $derived(plan.reduce((n, p) => n + p.minutes, 0));
+  function savePlan() {
+    localStorage.setItem(LEAD, JSON.stringify({ total, minutes }));
+  }
+  function setTotal(t: number) {
+    total = t;
+    minutes = {};
+    savePlan();
+  }
+  function adjust(id: string, by: number) {
+    const now = plan.find((p) => p.id === id)!.minutes;
+    minutes = { ...minutes, [id]: Math.max(1, now + by) };
+    savePlan();
+  }
+  let planning = $state(false);
+  let leading = $state(false);
+  let step = $state(0);
+  let left = $state(0);
+  let ticking = $state(false);
+  let clock: ReturnType<typeof setInterval> | undefined;
+  function go(i: number) {
+    step = i;
+    left = plan[i]!.minutes * 60;
+    jump(plan[i]!.part);
+  }
+  function run1s() {
+    clearInterval(clock);
+    if (!ticking) return;
+    clock = setInterval(() => {
+      left -= 1;
+      if (left === 0) chime();
+    }, 1000);
+  }
+  function startLeading() {
+    planning = false;
+    leading = true;
+    ticking = true;
+    go(0);
+    run1s();
+  }
+  function toggleClock() {
+    ticking = !ticking;
+    run1s();
+  }
+  function nextStep() {
+    if (step < plan.length - 1) go(step + 1);
+    else endLeading();
+  }
+  function endLeading() {
+    leading = false;
+    ticking = false;
+    clearInterval(clock);
+  }
+  /** Time is up: a soft tone, and a buzz on phones. */
+  function chime() {
+    navigator.vibrate?.([200, 100, 200]);
+    try {
+      const ctx = new AudioContext();
+      const tone = ctx.createOscillator();
+      const gain = ctx.createGain();
+      tone.frequency.value = 660;
+      gain.gain.setValueAtTime(0.2, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.2);
+      tone.connect(gain).connect(ctx.destination);
+      tone.start();
+      tone.stop(ctx.currentTime + 1.2);
+    } catch {
+      /* no sound here */
+    }
+  }
+  const clockText = (s: number) => {
+    const a = Math.abs(s);
+    return `${s < 0 ? '+' : ''}${Math.floor(a / 60)}:${String(a % 60).padStart(2, '0')}`;
+  };
+
   // Phone Back closes the study (a history entry of its own), as for the Bible layer.
   let back: HTMLButtonElement | undefined = $state();
   const opener = document.activeElement as HTMLElement | null;
@@ -172,6 +330,7 @@
     back?.focus();
   });
   onDestroy(() => {
+    clearInterval(clock);
     stop();
     removeEventListener('popstate', onpop);
     removeEventListener('keydown', onkey);
@@ -193,6 +352,22 @@
         {p.text}
       </a>{:else}{p.text}{/if}{/each}{/snippet}
 
+{#snippet prayCard(id: string, list: Piece[][], full: boolean)}
+  <div class="praycard" data-testid="pray-card">
+    {#if id !== 'prayer'}<span class="label">Pause and pray</span>{/if}
+    <ul>
+      {#each full ? list : list.slice(0, 1) as t, i (i)}<li>{@render text(t)}</li>{/each}
+    </ul>
+    {#if !full && list.length > 1}<p class="private">{list.length - 1} more in Full.</p>{/if}
+    {#if canSpeak()}
+      <button class="btn small" onclick={() => prayAloud(id, list, full)}>
+        <Icon name={praying === id ? 'pause' : 'play'} size={18} />
+        {praying === id ? 'Stop' : 'Pray aloud'}
+      </button>
+    {/if}
+  </div>
+{/snippet}
+
 <div
   class="reader"
   role="dialog"
@@ -208,6 +383,9 @@
       </button>
       <span class="where">{note.service}</span>
       <span class="grow"></span>
+      <button class="icon lead" onclick={() => (planning = true)} aria-label="Lead this study">
+        <Icon name="timer" size={20} /><span>Lead</span>
+      </button>
       <button class="icon aa" onclick={() => resize(-1)} disabled={size === SIZES[0]} aria-label="Smaller text">
         A−
       </button>
@@ -226,6 +404,16 @@
           <button class:on={speakingPart === p.id} onclick={() => jump(p.id)}>{p.label}</button>
         {/each}
       </nav>
+    {/if}
+    {#if leading}
+      <div class="leadbar" role="group" aria-label="Leading the study">
+        <span class="now"><b>{step + 1}. {plan[step]?.label}</b></span>
+        <span class="clock" class:over={left < 0} aria-live="polite" data-testid="lead-clock">{clockText(left)}</span>
+        <button class="icon" onclick={toggleClock} aria-label={ticking ? 'Pause the timer' : 'Start the timer'}>
+          <Icon name={ticking ? 'pause' : 'play'} size={18} />
+        </button>
+        <button class="btn small" onclick={nextStep}>{step < plan.length - 1 ? 'Next' : 'Finish'}</button>
+      </div>
     {/if}
     <div class="track" aria-hidden="true"><div class="fill" style:width="{progress}%"></div></div>
   </div>
@@ -289,6 +477,9 @@
                 <p>{@render text(b.pieces)}</p>
               {/if}
             {/each}
+            {#if s.prayer?.length}
+              {@render prayCard(`${s.id}-pray`, s.prayer, true)}
+            {/if}
           </section>
         {/each}
 
@@ -302,12 +493,36 @@
         {/if}
         {#if study.prayerPoints.length}
           <section class="part pray" class:speaking={speakingPart === 'prayer'} data-part="prayer">
-            <h3>Prayer points</h3>
-            <ul>
-              {#each study.prayerPoints as t, i (i)}<li>{@render text(t)}</li>{/each}
-            </ul>
+            <div class="pray-head">
+              <h3>Pause and pray</h3>
+              <div class="seg" role="group" aria-label="How long">
+                <button class:on={!prayFull} aria-pressed={!prayFull} onclick={() => setPrayFull(false)}>Short</button>
+                <button class:on={prayFull} aria-pressed={prayFull} onclick={() => setPrayFull(true)}>Full</button>
+              </div>
+            </div>
+            {@render prayCard('prayer', study.prayerPoints, prayFull)}
           </section>
         {/if}
+
+        <section class="part journal" data-part="journal" aria-labelledby="journal-title">
+          <h3 id="journal-title">My reflections</h3>
+          <p class="private">Kept only on this phone, and removed when you sign out.</p>
+          {#each study.takeaways as t, i (i)}
+            <label class="stack">
+              <span>{plain(t)} — how will I live this out?</span>
+              <textarea rows="2" value={journal[`t${i}`] ?? ''} oninput={(e) => keep(`t${i}`, e.currentTarget.value)}
+              ></textarea>
+            </label>
+          {/each}
+          <label class="stack">
+            <span>What is God saying to me through this?</span>
+            <textarea rows="3" value={journal.own ?? ''} oninput={(e) => keep('own', e.currentTarget.value)}></textarea>
+          </label>
+          {#if Object.values(journal).some(Boolean)}
+            <button class="btn small" onclick={copyJournal}><Icon name="copy" size={18} /> Copy my reflections</button>
+            {#if copied}<span role="status" class="private">{copied}</span>{/if}
+          {/if}
+        </section>
       </article>
     </div>
   </div>
@@ -337,6 +552,41 @@
     {/if}
   {/if}
 </div>
+
+{#if planning}
+  <Modal title="Lead this study" onclose={() => (planning = false)}>
+    <div class="form">
+      <label class="stack">
+        Time for the study
+        <select value={total} onchange={(e) => setTotal(Number(e.currentTarget.value))}>
+          {#each [30, 45, 60, 90] as t (t)}<option value={t}>{t} minutes</option>{/each}
+        </select>
+      </label>
+      <ol class="plan">
+        {#each plan as p (p.id)}
+          <li>
+            <span>{p.label}</span>
+            <span class="mins">
+              <button class="icon" onclick={() => adjust(p.id, -1)} aria-label="One minute less for {p.label}">
+                −
+              </button>
+              <b>{p.minutes} min</b>
+              <button class="icon" onclick={() => adjust(p.id, 1)} aria-label="One minute more for {p.label}">+</button>
+            </span>
+          </li>
+        {/each}
+      </ol>
+      <p class="hint">{planned} minutes in all. The timer chimes when a step’s time is up; Next moves on.</p>
+      <div class="actions">
+        <button class="btn" onclick={() => (planning = false)}>Close</button>
+        <button class="btn btn-primary" onclick={startLeading}>
+          <Icon name="timer" size={18} />
+          {leading ? 'Start again' : 'Start'}
+        </button>
+      </div>
+    </div>
+  </Modal>
+{/if}
 
 <style>
   .reader {
@@ -644,6 +894,127 @@
     color: var(--c-bg);
     font-size: var(--text-sm);
     text-align: center;
+  }
+  .lead {
+    gap: 0.3rem;
+    padding: 0 0.6rem;
+    font-size: var(--text-sm);
+  }
+  .leadbar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.35rem 0.75rem 0.5rem;
+  }
+  .leadbar .now {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .clock {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    font-size: 1.15rem;
+    color: var(--c-brand);
+  }
+  .clock.over {
+    color: var(--c-wait);
+  }
+  .praycard {
+    display: grid;
+    gap: 0.4rem;
+    margin-top: 0.75rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--c-wait) 10%, var(--c-surface));
+  }
+  .praycard ul {
+    margin: 0;
+  }
+  .praycard .btn {
+    justify-self: start;
+  }
+  .pray-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .pray-head h3 {
+    margin: 0;
+  }
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--c-border);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .seg button {
+    min-height: 36px;
+    padding: 0 0.85rem;
+    border: 0;
+    background: none;
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .seg button.on {
+    background: var(--c-brand);
+    color: var(--c-brand-ink);
+  }
+  .journal {
+    display: grid;
+    gap: 0.6rem;
+  }
+  .journal h3 {
+    margin: 0;
+  }
+  .journal .stack {
+    display: grid;
+    gap: 0.3rem;
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .journal textarea {
+    min-height: var(--tap);
+    padding: 0.5rem 0.7rem;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-bg);
+    font: inherit;
+    font-weight: 400;
+  }
+  .journal .btn {
+    justify-self: start;
+  }
+  .private {
+    margin: 0;
+    color: var(--c-muted);
+    font-size: var(--text-sm);
+  }
+  .plan {
+    display: grid;
+    gap: 0.35rem;
+    margin: 0;
+    padding-left: 1.3rem;
+  }
+  .plan li {
+    padding: 0.1rem 0;
+  }
+  .plan li > span:first-child {
+    display: inline-block;
+    width: calc(100% - 8.5rem);
+    vertical-align: middle;
+  }
+  .mins {
+    float: right;
+  }
+  .mins {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
   }
   .dock .btn {
     border-radius: 999px;

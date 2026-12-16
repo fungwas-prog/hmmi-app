@@ -7,7 +7,7 @@
  * Text is read a short piece at a time, so no phone stops a long sentence early.
  */
 import { Capacitor } from '@capacitor/core';
-import { rankVoices, speechPieces, voiceLabel } from '../../shared/speech';
+import { isNatural, rankVoices, respell, speechPieces, voiceLabel } from '../../shared/speech';
 import { storedVoices, synthesize, voiceManifest, type PiperVoice } from './voice/piper';
 
 const KEY = 'hmmi:voice';
@@ -22,6 +22,8 @@ export interface VoiceOption {
 export const speech = $state({
   /** '' = the best voice available. */
   choice: localStorage.getItem(KEY) ?? '',
+  /** A second voice for the words of Christ in the KJV; '' = the same voice (off). */
+  christ: localStorage.getItem(`${KEY}-christ`) ?? '',
   options: [] as VoiceOption[],
   /** Downloadable voices on offer, and those on this phone. */
   offered: [] as PiperVoice[],
@@ -54,6 +56,7 @@ export async function refreshDownloaded() {
   speech.offered = (await voiceManifest())?.voices ?? [];
   speech.stored = await storedVoices();
   if (speech.choice.startsWith('piper:') && !speech.stored.includes(speech.choice.slice(6))) setVoice('');
+  if (speech.christ.startsWith('piper:') && !speech.stored.includes(speech.christ.slice(6))) setChristVoice('');
   rebuild();
 }
 
@@ -88,6 +91,12 @@ export function setVoice(key: string) {
   else localStorage.removeItem(KEY);
 }
 
+export function setChristVoice(key: string) {
+  speech.christ = key;
+  if (key) localStorage.setItem(`${KEY}-christ`, key);
+  else localStorage.removeItem(`${KEY}-christ`);
+}
+
 /** Whether anything here can read aloud. */
 export const canSpeak = () => native || 'speechSynthesis' in window || speech.stored.length > 0;
 
@@ -105,7 +114,8 @@ function make(id: string, text: string): Promise<Blob> {
   }
   return p;
 }
-const piperId = () => (speech.choice.startsWith('piper:') ? speech.choice.slice(6) : null);
+const piperOf = (key: string) => (key.startsWith('piper:') ? key.slice(6) : null);
+const piperId = () => piperOf(speech.choice);
 
 /** Gets the next text ready while the current one is read (downloaded voices only). */
 export function prepare(text: string) {
@@ -120,12 +130,22 @@ export interface Reading {
   stop(): void;
 }
 
-/** Reads text aloud at a rate (0.8 slow – 1.2 fast) with the chosen voice. */
-export function say(text: string, rate: number): Reading {
-  const pieces = speechPieces(text);
+/** Waits, unless the reading is stopped first. */
+export const pause = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
+
+/**
+ * Reads text aloud at a rate (0.8 slow – 1.2 fast) with the chosen voice, or with `voice`
+ * (a key from the options, e.g. for the words of Christ).
+ */
+export function say(text: string, rate: number, voiceKey = speech.choice): Reading {
   let stopped = false;
   let halt = () => {};
-  const id = piperId();
+  const id = piperOf(voiceKey);
+  // Plain (robotic) browser voices get hard names spelt as they sound; natural, Google,
+  // phone and downloaded voices say them well already.
+  const webVoice = webVoices.find((v) => `web:${v.voiceURI}` === voiceKey) ?? webVoices[0];
+  const plainVoice = !id && !native && !!webVoice && !isNatural(webVoice) && !/^google/i.test(webVoice.name);
+  const pieces = speechPieces(plainVoice ? respell(text) : text);
   const done = (async () => {
     if (!pieces.length) return;
     if (id) {
@@ -137,14 +157,14 @@ export function say(text: string, rate: number): Reading {
       }
     } else if (native) {
       const { TextToSpeech } = await import('@capacitor-community/text-to-speech');
-      const voice = speech.choice.startsWith('phone:') ? Number(speech.choice.slice(6)) : phoneVoices[0]?.index;
+      const voice = voiceKey.startsWith('phone:') ? Number(voiceKey.slice(6)) : phoneVoices[0]?.index;
       halt = () => void TextToSpeech.stop().catch(() => {});
       for (const text of pieces) {
         if (stopped) return;
         await TextToSpeech.speak({ text, lang: 'en-GB', rate, voice });
       }
     } else if ('speechSynthesis' in window) {
-      const uri = speech.choice.startsWith('web:') ? speech.choice.slice(4) : null;
+      const uri = voiceKey.startsWith('web:') ? voiceKey.slice(4) : null;
       const voice = webVoices.find((v) => v.voiceURI === uri) ?? webVoices[0] ?? null;
       halt = () => speechSynthesis.cancel();
       for (const text of pieces) {

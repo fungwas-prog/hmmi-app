@@ -92,3 +92,18 @@ export function speechPieces(text: string, max = 190): string[] {
   }
   return out;
 }
+
+/**
+ * Bible names that plain (robotic) voices say badly, spelt as they sound. Only for those
+ * voices: natural and downloaded voices say them well already, and respelling would make
+ * them sound choppy.
+ */
+const SOUNDS: [RegExp, string][] = [
+  [/\bUz\b/g, 'Uzz'],
+  [/\bSabeans\b/g, 'Sabeeans'],
+  [/\bChaldeans\b/g, 'Kal deeans'],
+  [/\beschewed\b/gi, 'eschood'],
+  [/\bnought\b/gi, 'nawt'],
+  [/\bshe asses\b/gi, 'she-asses'],
+];
+export const respell = (text: string) => SOUNDS.reduce((t, [re, to]) => t.replace(re, to), text);

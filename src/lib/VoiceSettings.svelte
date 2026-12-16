@@ -12,12 +12,14 @@
     native,
     refreshDownloaded,
     say,
+    setChristVoice,
     setVoice,
     speech,
     type Reading,
   } from './speech.svelte';
 
-  let { rate = 1 }: { rate?: number } = $props();
+  /** christ: also offer a second voice for the words of Christ (the Bible, KJV). */
+  let { rate = 1, christ = false }: { rate?: number; christ?: boolean } = $props();
   loadVoices();
 
   let busy = $state<{ id: string; pct: number } | null>(null);
@@ -84,6 +86,22 @@
       </label>
       <button type="button" class="btn small" onclick={tryIt}>Try it</button>
     </div>
+    {#if christ}
+      <label class="christ">
+        Words of Christ (KJV, in red)
+        <select value={speech.christ} onchange={(e) => setChristVoice(e.currentTarget.value)}>
+          <option value="">The same voice</option>
+          {#each ['Downloaded', 'This phone', 'This browser'] as group (group)}
+            {@const list = speech.options.filter((o) => o.group === group && o.key !== speech.choice)}
+            {#if list.length}
+              <optgroup label={group}>
+                {#each list as o (o.key)}<option value={o.key}>{o.label}</option>{/each}
+              </optgroup>
+            {/if}
+          {/each}
+        </select>
+      </label>
+    {/if}
   {:else}
     <p class="hint">This browser cannot read aloud. Download a voice below.</p>
   {/if}
@@ -142,6 +160,11 @@
     flex-wrap: wrap;
     align-items: end;
     gap: 0.5rem;
+  }
+  .christ {
+    display: grid;
+    gap: 0.25rem;
+    font-weight: 600;
   }
   .pick label {
     display: grid;

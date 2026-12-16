@@ -44,3 +44,13 @@ describe('text for the ear', () => {
     expect(speechPieces('  ')).toEqual([]);
   });
 });
+
+describe('names for plain voices', () => {
+  it('spells hard Bible names as they sound', async () => {
+    const { respell } = await import('../../shared/speech');
+    expect(respell('a man in the land of Uz; the Sabeans and the Chaldeans')).toBe(
+      'a man in the land of Uzz; the Sabeeans and the Kal deeans',
+    );
+    expect(respell('Uzziah')).toBe('Uzziah');
+  });
+});

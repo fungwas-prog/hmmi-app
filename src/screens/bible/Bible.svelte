@@ -13,7 +13,7 @@
   } from '../../../shared/bible';
   import { bibleContent } from '../../lib/content/bible.svelte';
   import VoiceSettings from '../../lib/VoiceSettings.svelte';
-  import { canSpeak, loadVoices, prepare, say, type Reading } from '../../lib/speech.svelte';
+  import { canSpeak, loadVoices, pause as wait, prepare, say, speech, type Reading } from '../../lib/speech.svelte';
 
   /** A passage to open at (from Home's readings); otherwise where the reader left off. */
   let { open = null }: { open?: { book: number; chapter: number; verse?: number } | null } = $props();
@@ -169,9 +169,20 @@
       reading = { verse: i, paused: false };
       document.getElementById(`v${i}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
       if (verses[i]) prepare(verses[i]);
-      current = say(verses[i - 1]!, rate);
+      // In the KJV, the words of Christ can have a voice of their own (Reading voice).
+      const mark = tr === 'KJV' && speech.christ ? book?.red?.[String(chapter)]?.[String(i)] : undefined;
+      const parts: { text: string; christ: boolean }[] = [];
+      for (const seg of mark ? segments(verses[i - 1]!, mark) : [{ text: verses[i - 1]!, red: false }]) {
+        const last = parts.at(-1);
+        if (last && last.christ === !!seg.red) last.text += seg.text;
+        else parts.push({ text: seg.text, christ: !!seg.red });
+      }
       try {
-        await current.done;
+        for (const part of parts) {
+          current = say(part.text, rate, part.christ ? speech.christ : undefined);
+          await current.done;
+          if (token !== run || reading?.paused) return;
+        }
       } catch {
         if (token === run) {
           stopReading();
@@ -179,6 +190,8 @@
         }
         return;
       }
+      // A breath between verses.
+      await wait(350);
       void next(i + 1);
     };
     reading = { verse: from, paused: false };
@@ -377,7 +390,7 @@
 
   <details class="offline">
     <summary>Reading voice</summary>
-    <VoiceSettings {rate} />
+    <VoiceSettings {rate} christ />
   </details>
 </section>
 

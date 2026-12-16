@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHAPTERS } from '../../shared/bible';
 import type { SermonNote } from '../../shared/library';
-import { hasStudy, linkRefs, plain, studyOf, type Block } from '../../shared/study';
+import { hasStudy, leaderPlan, linkRefs, plain, studyOf, type Block } from '../../shared/study';
 
 const note = (over: Partial<SermonNote> = {}): SermonNote => ({
   id: 'n1',
@@ -104,5 +104,32 @@ describe('notes as a study', () => {
     expect(hasStudy(note({ notes: 'x' }))).toBe(true);
     expect(hasStudy(note({ takeaways: 'x' }))).toBe(true);
     expect(studyOf(note()).minutes).toBe(1);
+  });
+});
+
+describe('pausing to pray, and leading the study', () => {
+  const notes = [
+    '1. The lamp and the oil',
+    'Everyone carried a lamp.',
+    'Pray: Lord, fill us with your Spirit.',
+    '2. When the bridegroom tarries',
+    'They all slept, and the wait was long. The cry came at midnight.',
+    'Let us pray: Keep us ready.',
+  ].join('\n');
+  it('keeps "Pray:" lines as a prayer after their part', () => {
+    const s = studyOf(note({ notes }));
+    expect(s.sections.map((x) => x.prayer?.map(plain))).toEqual([
+      ['Lord, fill us with your Spirit.'],
+      ['Keep us ready.'],
+    ]);
+    expect(s.sections[0]!.blocks.map(textOf)).toEqual(['Everyone carried a lamp.']);
+  });
+  it('plans 45 minutes: opening, the parts, takeaways and prayer', () => {
+    const s = studyOf(note({ notes, takeaways: 'Stay ready' }));
+    const plan = leaderPlan(s);
+    expect(plan.map((p) => p.id)).toEqual(['open', 's1', 's2', 'apply', 'close']);
+    expect(plan.reduce((n, p) => n + p.minutes, 0)).toBe(45);
+    expect(plan[2]!.minutes).toBeGreaterThanOrEqual(plan[1]!.minutes);
+    expect(leaderPlan(s, 30).reduce((n, p) => n + p.minutes, 0)).toBe(30);
   });
 });
