@@ -59,6 +59,12 @@ for (const tr of ['KJV', 'BSB']) {
     const book = JSON.parse(readFileSync(join(SRC, 'bible', tr, f), 'utf8'));
     // The words-of-Christ file counts books from 0 (Matthew = 39).
     if (tr === 'KJV' && red[String(n - 1)]) book.red = red[String(n - 1)];
+    // The BSB marks speech with quotation marks; which verses hold the words of Christ comes
+    // from the KJV's red letters, so his words can have their own voice (shared/cast.ts).
+    if (tr === 'BSB' && red[String(n - 1)])
+      book.christ = Object.fromEntries(
+        Object.entries(red[String(n - 1)]).map(([chapter, verses]) => [chapter, Object.keys(verses).map(Number)]),
+      );
     const text = JSON.stringify(book);
     writeFileSync(join(OUT, 'bible', tr, f), text);
     h.update(text);

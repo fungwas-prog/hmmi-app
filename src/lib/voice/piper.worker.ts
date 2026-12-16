@@ -18,6 +18,7 @@ interface VoiceConfig {
   espeak: { voice: string };
   inference: { noise_scale: number; length_scale: number; noise_w: number };
   phoneme_id_map: Record<string, number[]>;
+  speaker_id_map?: Record<string, number>;
 }
 interface Phonemizer {
   callMain(args: string[]): void;
@@ -83,7 +84,8 @@ function wav(pcm: Float32Array, rate: number): ArrayBuffer {
   return view.buffer;
 }
 
-async function speak(id: string, text: string): Promise<ArrayBuffer> {
+/** `sid`: which speaker, in a voice with many (the character voices). */
+async function speak(id: string, text: string, sid = 0): Promise<ArrayBuffer> {
   const v = await load(id);
   const ids = await soundIds(text, v.config);
   const { noise_scale, length_scale, noise_w } = v.config.inference;
@@ -92,16 +94,19 @@ async function speak(id: string, text: string): Promise<ArrayBuffer> {
     input: new ort.Tensor('int64', BigInt64Array.from(ids, BigInt), [1, ids.length]),
     input_lengths: new ort.Tensor('int64', BigInt64Array.from([BigInt(ids.length)]), [1]),
     scales: new ort.Tensor('float32', Float32Array.from([noise_scale, length_scale, noise_w]), [3]),
+    ...(Object.keys(v.config.speaker_id_map ?? {}).length
+      ? { sid: new ort.Tensor('int64', BigInt64Array.from([BigInt(sid)]), [1]) }
+      : {}),
   });
   return wav(result.output!.data as Float32Array, v.config.audio.sample_rate);
 }
 
-// One request at a time, in order: { n, id, text } → { n, wav } or { n, error }.
+// One request at a time, in order: { n, id, text, sid } → { n, wav } or { n, error }.
 let queue = Promise.resolve();
-self.onmessage = (e: MessageEvent<{ n: number; id: string; text: string }>) => {
-  const { n, id, text } = e.data;
+self.onmessage = (e: MessageEvent<{ n: number; id: string; text: string; sid?: number }>) => {
+  const { n, id, text, sid } = e.data;
   queue = queue.then(() =>
-    speak(id, text).then(
+    speak(id, text, sid).then(
       (audio) => self.postMessage({ n, wav: audio }, [audio]),
       (err: unknown) => self.postMessage({ n, error: String(err) }),
     ),

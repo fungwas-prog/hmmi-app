@@ -113,3 +113,47 @@ test('download a reading voice from our own site; it reads the Bible, also with 
 
   expect(elsewhere, 'no voice file comes from another site').toEqual([]);
 });
+
+test('character voices: in the BSB the narrator, the serpent and God each have their own voice', async ({ page }) => {
+  test.setTimeout(180_000);
+  await withPolicy(page);
+  // Notes which speaker each sentence is made with (the character voices have 109).
+  await page.addInitScript(() => {
+    const w = window as unknown as { __sids: number[] };
+    w.__sids = [];
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, msg: unknown, ...rest: unknown[]) {
+      const sid = (msg as { sid?: number })?.sid;
+      if (typeof sid === 'number') w.__sids.push(sid);
+      return (post as (m: unknown, ...r: unknown[]) => void).call(this, msg, ...rest);
+    };
+  });
+  await openBible(page);
+  await page.waitForFunction(async () => !!(await navigator.serviceWorker?.ready));
+  await page.getByText('Reading voice', { exact: true }).click();
+  const voices = page.getByTestId('voice-settings');
+  const cast = voices.getByRole('listitem').filter({ hasText: 'Character voices' });
+  await cast.getByRole('button', { name: /^Download/ }).click();
+  await cast.getByRole('button', { name: /^Tap again/ }).click();
+  await expect(voices.getByText(/each person who speaks now has their own voice/)).toBeVisible({ timeout: 120_000 });
+  await expect(voices.getByRole('checkbox', { name: /Character voices \(BSB\)/ })).toBeChecked();
+  await expect(cast.getByText('Ready')).toBeVisible();
+
+  await page.getByRole('combobox', { name: 'Translation' }).selectOption('BSB');
+  await page.getByRole('button', { name: /▾$/ }).click();
+  await page.getByPlaceholder('Type e.g. John 3:16, Ps 23, 1 Cor 13').fill('Gen 3');
+  await page.getByRole('button', { name: 'Go' }).click();
+  await expect(page.locator('#v1')).toContainText('serpent');
+  await page.getByRole('button', { name: 'Read aloud' }).click();
+  // Verse 1: the narrator (95), the serpent (a man, 60), and God quoted in his words (81).
+  await expect
+    .poll(
+      async () => [...new Set(await page.evaluate(() => (window as unknown as { __sids: number[] }).__sids))].sort(),
+      {
+        timeout: 90_000,
+      },
+    )
+    .toEqual(expect.arrayContaining([60, 81, 95]));
+  await expect.poll(async () => (await plays(page)).length, { timeout: 60_000 }).toBeGreaterThan(2);
+  await page.getByRole('button', { name: '■ Stop' }).click();
+});

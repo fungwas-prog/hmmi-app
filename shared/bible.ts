@@ -95,6 +95,8 @@ export interface BibleBook {
   c: string[][];
   /** Words of Christ for this book, if any. */
   red?: RedMarks;
+  /** BSB: the verses (by chapter) that hold words of Christ. */
+  christ?: Record<string, number[]>;
 }
 
 export interface Ref {

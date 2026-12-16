@@ -8,6 +8,7 @@
  */
 import { Capacitor } from '@capacitor/core';
 import { isNatural, rankVoices, respell, speechPieces, voiceLabel } from '../../shared/speech';
+import { CAST, PITCH, type Role } from '../../shared/cast';
 import { storedVoices, synthesize, voiceManifest, type PiperVoice } from './voice/piper';
 
 const KEY = 'hmmi:voice';
@@ -24,6 +25,8 @@ export const speech = $state({
   choice: localStorage.getItem(KEY) ?? '',
   /** A second voice for the words of Christ in the KJV; '' = the same voice (off). */
   christ: localStorage.getItem(`${KEY}-christ`) ?? '',
+  /** Character voices in the BSB: who speaks gets their own voice. */
+  cast: localStorage.getItem(`${KEY}-cast`) === 'on',
   options: [] as VoiceOption[],
   /** Downloadable voices on offer, and those on this phone. */
   offered: [] as PiperVoice[],
@@ -35,7 +38,7 @@ let phoneVoices: { index: number; name: string; lang: string }[] = [];
 
 function rebuild() {
   const piper = speech.offered
-    .filter((v) => speech.stored.includes(v.id))
+    .filter((v) => speech.stored.includes(v.id) && !v.cast)
     .map((v): VoiceOption => ({ key: `piper:${v.id}`, label: `${v.label} (downloaded)`, group: 'Downloaded' }));
   const phone = phoneVoices.map((v): VoiceOption => ({
     key: `phone:${v.index}`,
@@ -97,6 +100,37 @@ export function setChristVoice(key: string) {
   else localStorage.removeItem(`${KEY}-christ`);
 }
 
+export function setCast(on: boolean) {
+  speech.cast = on;
+  if (on) localStorage.setItem(`${KEY}-cast`, 'on');
+  else localStorage.removeItem(`${KEY}-cast`);
+}
+
+const WOMAN_VOICE = /female|woman|zira|susan|hazel|libby|sonia|serena|karen|samantha|moira|tessa|fiona|victoria|kate/i;
+const MAN_VOICE = /\bmale|david|george|ryan|daniel|thomas|alex|fred|oliver|james|arthur|mark/i;
+/**
+ * The voice for a speaker in the BSB: from the character voices when downloaded; else the
+ * reading voice for the narrator, the Words of Christ voice for Jesus, a man's or woman's
+ * voice on this phone when one is named so, or the same voice higher or lower.
+ */
+export function castVoice(role: Role): { key: string; pitch: number } {
+  const many = speech.offered.find((v) => v.cast && speech.stored.includes(v.id));
+  if (many) return { key: `piper:${many.id}#${CAST[role]}`, pitch: 1 };
+  if (role === 'narrator') return { key: speech.choice, pitch: 1 };
+  if (role === 'jesus' && speech.christ) return { key: speech.christ, pitch: 1 };
+  const want = role === 'woman' || role === 'innerWoman' ? WOMAN_VOICE : role === 'jesus' ? null : MAN_VOICE;
+  const named = want
+    ? [
+        ...webVoices.map((v) => ({ key: `web:${v.voiceURI}`, name: v.name })),
+        ...phoneVoices.map((v) => ({ key: `phone:${v.index}`, name: v.name })),
+      ].filter((v) => v.key !== speech.choice && want.test(v.name) && !(want === MAN_VOICE && WOMAN_VOICE.test(v.name)))
+    : [];
+  const pick = named[role.startsWith('inner') ? 1 % Math.max(1, named.length) : 0];
+  // A downloaded reading voice cannot change its pitch: then the phone's voice is used.
+  const base = speech.choice.startsWith('piper:') ? '' : speech.choice;
+  return pick ? { key: pick.key, pitch: 1 } : { key: base, pitch: PITCH[role] };
+}
+
 /** Whether anything here can read aloud. */
 export const canSpeak = () => native || 'speechSynthesis' in window || speech.stored.length > 0;
 
@@ -107,7 +141,8 @@ function make(id: string, text: string): Promise<Blob> {
   const key = `${id}|${text}`;
   let p = made.get(key);
   if (!p) {
-    p = synthesize(id, text);
+    const { voice, sid } = split(id);
+    p = synthesize(voice, text, sid);
     p.catch(() => made.delete(key));
     made.set(key, p);
     while (made.size > 8) made.delete(made.keys().next().value!);
@@ -115,11 +150,16 @@ function make(id: string, text: string): Promise<Blob> {
   return p;
 }
 const piperOf = (key: string) => (key.startsWith('piper:') ? key.slice(6) : null);
+/** 'en_GB-vctk-medium#95' → the voice and its speaker. */
+const split = (id: string) => {
+  const [voice, sid] = id.split('#');
+  return { voice: voice!, sid: sid ? Number(sid) : undefined };
+};
 const piperId = () => piperOf(speech.choice);
 
 /** Gets the next text ready while the current one is read (downloaded voices only). */
-export function prepare(text: string) {
-  const id = piperId();
+export function prepare(text: string, voiceKey = speech.choice) {
+  const id = piperOf(voiceKey);
   const first = speechPieces(text)[0];
   if (id && first) void make(id, first).catch(() => {});
 }
@@ -137,7 +177,7 @@ export const pause = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms
  * Reads text aloud at a rate (0.8 slow – 1.2 fast) with the chosen voice, or with `voice`
  * (a key from the options, e.g. for the words of Christ).
  */
-export function say(text: string, rate: number, voiceKey = speech.choice): Reading {
+export function say(text: string, rate: number, voiceKey = speech.choice, pitch = 1): Reading {
   let stopped = false;
   let halt = () => {};
   const id = piperOf(voiceKey);
@@ -161,7 +201,7 @@ export function say(text: string, rate: number, voiceKey = speech.choice): Readi
       halt = () => void TextToSpeech.stop().catch(() => {});
       for (const text of pieces) {
         if (stopped) return;
-        await TextToSpeech.speak({ text, lang: 'en-GB', rate, voice });
+        await TextToSpeech.speak({ text, lang: 'en-GB', rate, pitch, voice });
       }
     } else if ('speechSynthesis' in window) {
       const uri = voiceKey.startsWith('web:') ? voiceKey.slice(4) : null;
@@ -169,7 +209,7 @@ export function say(text: string, rate: number, voiceKey = speech.choice): Readi
       halt = () => speechSynthesis.cancel();
       for (const text of pieces) {
         if (stopped) return;
-        await utter(text, rate, voice);
+        await utter(text, rate, voice, pitch);
       }
     } else throw new Error('Reading aloud is not available here');
   })();
@@ -205,10 +245,11 @@ function play(blob: Blob, rate: number, onhalt: (h: () => void) => void): Promis
 }
 
 /** One piece with the browser's voice. Some phones never say they finished: a watchdog does. */
-function utter(text: string, rate: number, voice: SpeechSynthesisVoice | null): Promise<void> {
+function utter(text: string, rate: number, voice: SpeechSynthesisVoice | null, pitch = 1): Promise<void> {
   return new Promise((resolve) => {
     const u = new SpeechSynthesisUtterance(text);
     u.rate = rate;
+    u.pitch = pitch;
     u.lang = voice?.lang ?? 'en-GB';
     if (voice) u.voice = voice;
     let over = false;

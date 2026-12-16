@@ -39,6 +39,17 @@ const VOICES = [
     credit:
       'Crowdsourced UK and Ireland English Dialect speech data (OpenSLR 83, Google), CC BY-SA 4.0; Piper voice by the Open Home Foundation.',
   },
+  {
+    // 109 speakers in one model: the Bible's characters (BSB), see shared/cast.ts.
+    id: 'en_GB-vctk-medium',
+    path: 'en/en_GB/vctk/medium',
+    sha256: 'fc3d92d266b1a6c03af2a38215e0eee430ca7fb360f641d7c3dcb17c7670c0f3',
+    label: 'Character voices',
+    about: 'a voice for each speaker in the Bible (BSB)',
+    cast: true,
+    credit:
+      'CSTR VCTK Corpus (University of Edinburgh, 109 speakers of English), CC BY 4.0; Piper voice by the Open Home Foundation.',
+  },
 ];
 
 const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');

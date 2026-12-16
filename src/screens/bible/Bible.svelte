@@ -13,7 +13,17 @@
   } from '../../../shared/bible';
   import { bibleContent } from '../../lib/content/bible.svelte';
   import VoiceSettings from '../../lib/VoiceSettings.svelte';
-  import { canSpeak, loadVoices, pause as wait, prepare, say, speech, type Reading } from '../../lib/speech.svelte';
+  import {
+    canSpeak,
+    castVoice,
+    loadVoices,
+    pause as wait,
+    prepare,
+    say,
+    speech,
+    type Reading,
+  } from '../../lib/speech.svelte';
+  import { castChapter } from '../../../shared/cast';
 
   /** A passage to open at (from Home's readings); otherwise where the reader left off. */
   let { open = null }: { open?: { book: number; chapter: number; verse?: number } | null } = $props();
@@ -168,18 +178,15 @@
       }
       reading = { verse: i, paused: false };
       document.getElementById(`v${i}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      if (verses[i]) prepare(verses[i]);
-      // In the KJV, the words of Christ can have a voice of their own (Reading voice).
-      const mark = tr === 'KJV' && speech.christ ? book?.red?.[String(chapter)]?.[String(i)] : undefined;
-      const parts: { text: string; christ: boolean }[] = [];
-      for (const seg of mark ? segments(verses[i - 1]!, mark) : [{ text: verses[i - 1]!, red: false }]) {
-        const last = parts.at(-1);
-        if (last && last.christ === !!seg.red) last.text += seg.text;
-        else parts.push({ text: seg.text, christ: !!seg.red });
-      }
+      const parts = voicesFor(i);
+      const coming = cast ? voicesFor(i + 1)[0] : null;
+      if (verses[i]) prepare(coming?.text ?? verses[i]!, coming?.key);
       try {
-        for (const part of parts) {
-          current = say(part.text, rate, part.christ ? speech.christ : undefined);
+        for (const [k, part] of parts.entries()) {
+          // A moment when someone else starts to speak.
+          if (k > 0) await wait(200);
+          if (token !== run || reading?.paused) return;
+          current = say(part.text, rate, part.key, part.pitch);
           await current.done;
           if (token !== run || reading?.paused) return;
         }
@@ -196,6 +203,27 @@
     };
     reading = { verse: from, paused: false };
     void next(from);
+  }
+  // Character voices (BSB): who speaks, from the quotation marks (shared/cast.ts).
+  const cast = $derived(
+    tr === 'BSB' && speech.cast && book ? castChapter(verses, new Set(book.christ?.[String(chapter)] ?? [])) : null,
+  );
+  /** A verse in the voices that read it: by speaker (BSB), or the words of Christ (KJV). */
+  function voicesFor(i: number): { text: string; key?: string; pitch?: number }[] {
+    const verse = verses[i - 1];
+    if (!verse) return [];
+    // (A closing ” alone is not read.)
+    if (cast?.[i - 1])
+      return cast[i - 1]!.filter((s) => /[\p{L}\d]/u.test(s.text)).map((s) => ({ text: s.text, ...castVoice(s.role) }));
+    const mark = tr === 'KJV' && speech.christ ? book?.red?.[String(chapter)]?.[String(i)] : undefined;
+    const parts: { text: string; key?: string }[] = [];
+    for (const seg of mark ? segments(verse, mark) : [{ text: verse, red: false }]) {
+      const key = seg.red ? speech.christ : undefined;
+      const last = parts.at(-1);
+      if (last && last.key === key) last.text += seg.text;
+      else parts.push({ text: seg.text, key });
+    }
+    return parts;
   }
   function pause() {
     if (!reading) return;
@@ -390,7 +418,7 @@
 
   <details class="offline">
     <summary>Reading voice</summary>
-    <VoiceSettings {rate} christ />
+    <VoiceSettings {rate} christ cast />
   </details>
 </section>
 

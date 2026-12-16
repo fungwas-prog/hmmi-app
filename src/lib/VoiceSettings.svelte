@@ -12,6 +12,7 @@
     native,
     refreshDownloaded,
     say,
+    setCast,
     setChristVoice,
     setVoice,
     speech,
@@ -19,7 +20,9 @@
   } from './speech.svelte';
 
   /** christ: also offer a second voice for the words of Christ (the Bible, KJV). */
-  let { rate = 1, christ = false }: { rate?: number; christ?: boolean } = $props();
+  /** cast: also offer character voices (the Bible, BSB). */
+  let { rate = 1, christ = false, cast = false }: { rate?: number; christ?: boolean; cast?: boolean } = $props();
+  const hasCast = $derived(speech.offered.some((v) => v.cast && speech.stored.includes(v.id)));
   loadVoices();
 
   let busy = $state<{ id: string; pct: number } | null>(null);
@@ -45,8 +48,13 @@
     try {
       await downloadVoice(id, (pct) => (busy = { id, pct }));
       await refreshDownloaded();
-      setVoice(`piper:${id}`);
-      message = 'Downloaded. It now reads the Bible and studies, even with no signal.';
+      if (speech.offered.find((v) => v.id === id)?.cast) {
+        setCast(true);
+        message = 'Downloaded. In the BSB, each person who speaks now has their own voice, even with no signal.';
+      } else {
+        setVoice(`piper:${id}`);
+        message = 'Downloaded. It now reads the Bible and studies, even with no signal.';
+      }
     } catch {
       message = 'The download stopped. Check the signal and try again; what was saved is kept.';
     } finally {
@@ -102,6 +110,17 @@
         </select>
       </label>
     {/if}
+    {#if cast}
+      <label class="check">
+        <input type="checkbox" checked={speech.cast} onchange={(e) => setCast(e.currentTarget.checked)} />
+        <span>
+          <b>Character voices (BSB)</b> — the narrator, Jesus and each person who speaks in their own voice.
+          {#if !native && !hasCast && speech.offered.some((v) => v.cast)}
+            Download “Character voices” below for 109 natural voices; until then, this phone’s voices are used.
+          {/if}
+        </span>
+      </label>
+    {/if}
   {:else}
     <p class="hint">This browser cannot read aloud. Download a voice below.</p>
   {/if}
@@ -125,7 +144,8 @@
             <span class="hint" aria-live="polite">Downloading… {busy.pct}%</span>
           {:else if here}
             <span class="acts">
-              {#if speech.choice !== `piper:${v.id}`}
+              {#if v.cast}<span class="tag">Ready</span>
+              {:else if speech.choice !== `piper:${v.id}`}
                 <button type="button" class="btn small" onclick={() => setVoice(`piper:${v.id}`)}>Use</button>
               {:else}<span class="tag">In use</span>{/if}
               <button type="button" class="btn small" onclick={() => remove(v.id)}>Remove</button>
@@ -160,6 +180,18 @@
     flex-wrap: wrap;
     align-items: end;
     gap: 0.5rem;
+  }
+  .check {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    font-size: var(--text-sm);
+  }
+  .check input {
+    width: 1.25rem;
+    height: 1.25rem;
+    margin-top: 0.15rem;
+    flex: none;
   }
   .christ {
     display: grid;

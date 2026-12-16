@@ -14,6 +14,8 @@ export interface PiperVoice {
   credit: string;
   files: string[];
   bytes: number;
+  /** Many speakers in one (the character voices), not a reading voice of its own. */
+  cast?: boolean;
 }
 export interface VoiceManifest {
   engine: { files: string[]; bytes: number };
@@ -117,11 +119,11 @@ function engine(): Worker {
   return worker;
 }
 
-/** Speech for a sentence, as a WAV file. */
-export function synthesize(id: string, text: string): Promise<Blob> {
+/** Speech for a sentence, as a WAV file (`sid`: the speaker, in the character voices). */
+export function synthesize(id: string, text: string, sid?: number): Promise<Blob> {
   const n = ++seq;
   return new Promise((ok, fail) => {
     waiting.set(n, { ok, fail });
-    engine().postMessage({ n, id, text });
+    engine().postMessage({ n, id, text, sid });
   });
 }

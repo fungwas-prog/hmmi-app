@@ -55,6 +55,7 @@ export const GUIDE: GuideTopic[] = [
       'Tap or click verses to select them (several at once). Then Copy, Share (WhatsApp and others) or Read from there aloud. Tap a verse again to leave it out; Clear to start again.',
       'A A changes the text size. Read aloud reads verse by verse, into the next chapter; Pause and Resume start the verse again.',
       'Reading voice (at the bottom of the Bible) chooses the voice for the Bible and for studies. On the web you can download a more natural voice (Cori or Northern English), once, on Wi-Fi: it then reads even with no signal. In the Android app, more voices can be added in the phone’s settings under Text-to-speech.',
+      'Character voices (Reading voice, BSB): the narrator, Jesus and each person who speaks are read in their own voice, worked out from the quotation marks. Download “Character voices” on the web for 109 natural voices; in the KJV, the words of Christ can have their own voice.',
       'Save the Bible on your phone once (on Wi-Fi) to read it with no internet. On Wi-Fi the app does this by itself.',
     ],
   },
