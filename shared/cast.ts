@@ -10,27 +10,31 @@
  * after punctuation.
  */
 
-export type Role = 'narrator' | 'jesus' | 'man' | 'woman' | 'innerMan' | 'innerWoman';
+export type Role = 'narrator' | 'jesus' | 'god' | 'man' | 'woman' | 'innerMan' | 'innerWoman';
 export interface Spoken {
   text: string;
   role: Role;
 }
 
 const WOMAN =
-  /\b(she|her|woman|women|wife|mother|daughters?|sisters?|virgins|maid(en)?s?|queen|widow|Mary|Martha|Sarah|Sarai|Rebekah|Rachel|Leah|Ruth|Naomi|Hannah|Deborah|Esther|Elizabeth|Anna|Miriam|Abigail|Bathsheba|Jezebel|Delilah|Hagar|Eve|Lydia|Priscilla|Dorcas|Tamar|Rahab|Orpah|Zipporah)\b/;
+  /\b(she|woman|women|wife|mother|daughters?|sisters?|virgins|maid(en)?s?|queen|widow|Mary|Martha|Sarah|Sarai|Rebekah|Rachel|Leah|Ruth|Naomi|Hannah|Deborah|Esther|Elizabeth|Anna|Miriam|Abigail|Bathsheba|Jezebel|Delilah|Hagar|Eve|Lydia|Priscilla|Dorcas|Tamar|Rahab|Orpah|Zipporah)\b/;
 const MAN =
-  /\b(he|He|him|his|man|men|king|father|son|brothers?|servants?|disciples|prophet|priest|angel|serpent|Lord|LORD|God|Gabriel|Satan|devil|Peter|Simon|Paul|Moses|David|Abraham|Isaac|Jacob|Joseph|John|Pilate|Herod|Elijah|Elisha|Samuel|Saul|Solomon|Aaron|Noah|Adam|Boaz|Pharaoh|Nathan|Thomas|Philip|Andrew|Judas|Nicodemus)\b/;
+  /\b(he|He|man|men|kings?|father|sons?|brothers?|servants?|disciples|prophets?|priests?|angels?|serpent|elders|people|Israelites|Lord|LORD|God|Gabriel|Satan|devil|Peter|Simon|Paul|Moses|David|Abraham|Isaac|Jacob|Joseph|John|Pilate|Herod|Elijah|Elisha|Samuel|Saul|Solomon|Aaron|Noah|Adam|Boaz|Pharaoh|Nathan|Thomas|Philip|Andrew|Judas|Nicodemus)\b/;
 const JESUS = /\bJesus\b/;
+// God speaking: "the LORD said", "God said" (BSB); "the Lord God", "the Lord said unto Moses" (KJV).
+const GOD = /\bLORD\b|\bGod\b|\bthe Lord (God|said|spake|called|answered)\b/;
 
-type Who = 'jesus' | 'man' | 'woman';
+type Who = 'jesus' | 'god' | 'man' | 'woman';
 /** Who the first person mentioned is: the subject of "X said…". */
 function first(text: string): Who | null {
   const j = text.search(JESUS);
+  const g = text.search(GOD);
   const w = text.search(WOMAN);
   const m = text.search(MAN);
   const hits = (
     [
       [j, 'jesus'],
+      [g, 'god'],
       [w, 'woman'],
       [m, 'man'],
     ] as [number, Who][]
@@ -52,7 +56,7 @@ function lastMentioned(text: string): Who | null {
   return hits[0]?.[1] ?? null;
 }
 
-const SAYS = /\b(said|says|say|asked|answered|replied|told|cried|called|shouted|spoke|declared|prayed|commanded)\b/g;
+const SAYS = /\b(said|says|say|saying|asked|answered|replied|told|cried|called|shouted|spoke|declared|prayed|commanded)\b/g;
 const ONLY_LINKS = /^[\s,;:]*(and|then|so|but|now|again|also|later)?[\s,;:]*$/i;
 
 /**
@@ -86,12 +90,33 @@ interface Piece {
 }
 
 /** Splits a chapter's verses into who says what, verse by verse. */
-export function castChapter(verses: readonly string[], christVerses: ReadonlySet<number> = new Set()): Spoken[][] {
-  let depth = 0; // 0 narration, 1 “speech”, 2 ‘speech within it’
-  let outer: Who = 'man';
-  let inner: Who = 'man';
-  let context = '';
-  return verses.map((verse, vi) => {
+/** Where reading has got to: a speech can run on into the next chapter (Leviticus, Ezekiel…). */
+export interface CastState {
+  depth: number; // 0 narration, 1 “speech”, 2 ‘speech within it’
+  outer: Who;
+  inner: Who;
+  context: string;
+  /** The previous verse's closing narration ("…spoke to him, saying,"): who speaks next. */
+  lead: string;
+}
+export const freshState = (): CastState => ({ depth: 0, outer: 'man', inner: 'man', context: '', lead: '' });
+
+/** Every chapter of a book, a speech carrying on from one chapter into the next. */
+export function castBook(
+  chapters: readonly (readonly string[])[],
+  christ: Record<string, number[]> = {},
+): Spoken[][][] {
+  const state = freshState();
+  return chapters.map((verses, i) => castChapter(verses, new Set(christ[String(i + 1)] ?? []), state));
+}
+
+export function castChapter(
+  verses: readonly string[],
+  christVerses: ReadonlySet<number> = new Set(),
+  state: CastState = freshState(),
+): Spoken[][] {
+  let { depth, outer, inner, context, lead } = state;
+  const result = verses.map((verse, vi): Spoken[] => {
     // 1. The verse in pieces, by how deep in quotation marks each is.
     const pieces: Piece[] = [];
     let buf = '';
@@ -130,15 +155,18 @@ export function castChapter(verses: readonly string[], christVerses: ReadonlySet
     const out: Spoken[] = [];
     pieces.forEach((p, k) => {
       if (p.opens) {
+        // The narration since the last quotation at this depth (or from the verse's start).
+        const prevQuote = pieces.slice(0, k).findLastIndex((x) => x.depth >= p.depth);
         const before = pieces
-          .slice(0, k)
+          .slice(prevQuote + 1, k)
           .filter((x) => x.depth === p.depth - 1)
           .map((x) => x.text)
           .join('');
         const after = pieces.slice(k + 1).find((x) => x.depth < p.depth)?.text ?? '';
-        // “…,” said the woman. “…”: a quotation that picks up again is the same speaker.
-        const resumes = pieces.slice(0, k).some((x) => x.depth === p.depth);
-        const told = speakerBefore(before) ?? (resumes ? null : speakerAfter(after));
+        // “…,” said the woman. “…”: a quotation that picks up again is the same speaker,
+        // unless the words between say otherwise (“Moses, Moses!” “Here I am,” he answered).
+        const resumes = prevQuote >= 0 && pieces[prevQuote]!.depth === p.depth;
+        const told = speakerBefore(before || (p.depth === 1 && k === 0 ? lead : '')) ?? speakerAfter(after);
         const g: Who =
           told ??
           (resumes ? (p.depth === 1 ? outer : inner) : null) ??
@@ -149,14 +177,26 @@ export function castChapter(verses: readonly string[], christVerses: ReadonlySet
         else inner = g === 'jesus' ? 'man' : g;
       } else if (p.depth === 1 && k === 0 && christ && outer !== 'woman') outer = 'jesus';
       const role: Role =
-        p.depth === 0 ? 'narrator' : p.depth === 1 ? outer : inner === 'woman' ? 'innerWoman' : 'innerMan';
+        p.depth === 0
+          ? 'narrator'
+          : p.depth === 1
+            ? outer
+            : inner === 'woman'
+              ? 'innerWoman'
+              : inner === 'god'
+                ? 'god' // God quoted in someone's words: still his voice
+                : 'innerMan';
       const last = out.at(-1);
       if (last && last.role === role) last.text += p.text;
       else out.push({ text: p.text, role });
     });
     context = (context + ' ' + verse).slice(-400);
+    const tail = pieces.at(-1);
+    lead = tail && tail.depth === 0 && /[,:]\s*$/.test(tail.text) ? tail.text : '';
     return out.length ? out : [{ text: verse, role: 'narrator' }];
   });
+  Object.assign(state, { depth, outer, inner, context, lead });
+  return result;
 }
 
 /**
@@ -167,6 +207,7 @@ export function castChapter(verses: readonly string[], christVerses: ReadonlySet
 export const CAST: Record<Role, number> = {
   narrator: 95, // p226, English man
   jesus: 10, // p274, man, lower and slower
+  god: 76, // p254, the deepest voice
   man: 60, // p232, man
   woman: 90, // p228, woman
   innerMan: 81, // p243, man
@@ -177,6 +218,7 @@ export const CAST: Record<Role, number> = {
 export const PITCH: Record<Role, number> = {
   narrator: 1,
   jesus: 0.85,
+  god: 0.78,
   man: 0.92,
   woman: 1.3,
   innerMan: 1.05,

@@ -33,6 +33,14 @@ for (const book of ['cis', 'sdah', 'elder']) {
 
 // Bible: content/bible/<TR>/<NN>.json -> public/content/bible/<TR>/<NN>.json, KJV with words of Christ.
 const bible = {};
+// Who speaks in the KJV, verse by verse (scripts/kjv-voices.ts, reviewed by hand where unsure).
+const kjvVoices = (() => {
+  try {
+    return JSON.parse(readFileSync(join(SRC, 'bible/KJV-voices.json'), 'utf8'));
+  } catch {
+    return {};
+  }
+})();
 const red = (() => {
   try {
     return JSON.parse(readFileSync(join(SRC, 'bible/KJV-words-of-christ.json'), 'utf8'));
@@ -59,6 +67,7 @@ for (const tr of ['KJV', 'BSB']) {
     const book = JSON.parse(readFileSync(join(SRC, 'bible', tr, f), 'utf8'));
     // The words-of-Christ file counts books from 0 (Matthew = 39).
     if (tr === 'KJV' && red[String(n - 1)]) book.red = red[String(n - 1)];
+    if (tr === 'KJV' && kjvVoices[String(n)]) book.voices = kjvVoices[String(n)];
     // The BSB marks speech with quotation marks; which verses hold the words of Christ comes
     // from the KJV's red letters, so his words can have their own voice (shared/cast.ts).
     if (tr === 'BSB' && red[String(n - 1)])

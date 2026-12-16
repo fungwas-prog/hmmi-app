@@ -14,11 +14,11 @@ describe('who speaks in a chapter (BSB)', () => {
     expect(roles(v[0]!)).toEqual([
       'narrator: Now the serpent was more crafty than any beast of the field that the LORD God had made. And he said to the woman,',
       'man: “Did God really say,',
-      'innerMan: ‘You must not eat from any tree in the garden?’',
+      'god: ‘You must not eat from any tree in the garden?’',
       'man: ”',
     ]);
     expect(v[1]!.map((s) => s.role)).toEqual(['narrator', 'woman']);
-    expect(v[2]!.map((s) => s.role)).toEqual(['woman', 'innerMan', 'woman']);
+    expect(v[2]!.map((s) => s.role)).toEqual(['woman', 'god', 'woman']);
     // The serpent again: told after the quotation.
     expect(v[3]!.map((s) => s.role)).toEqual(['man', 'narrator']);
   });
@@ -71,5 +71,20 @@ describe('real chapters (BSB text, KJV red letters)', async () => {
     const v = chapter(42, 1);
     expect(v[27]).toEqual(['man']); // The angel appeared to her and said
     expect(v[37]).toEqual(['woman', 'woman']); // “I am the Lord’s servant,” Mary answered. “May it…”
+  });
+});
+
+describe('God speaking', () => {
+  it('the LORD and God have their own voice', () => {
+    const v = castChapter([
+      'Then the LORD said to Moses, “Go to Pharaoh.”',
+      'Moses said to the LORD, “Who am I?”',
+      'And God said, “Let there be light.”',
+    ]);
+    expect(v.map((x) => x.filter((s) => s.role !== 'narrator').map((s) => s.role))).toEqual([
+      ['god'],
+      ['man'],
+      ['god'],
+    ]);
   });
 });

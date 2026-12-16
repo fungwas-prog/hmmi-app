@@ -136,7 +136,7 @@ test('character voices: in the BSB the narrator, the serpent and God each have t
   await cast.getByRole('button', { name: /^Download/ }).click();
   await cast.getByRole('button', { name: /^Tap again/ }).click();
   await expect(voices.getByText(/each person who speaks now has their own voice/)).toBeVisible({ timeout: 120_000 });
-  await expect(voices.getByRole('checkbox', { name: /Character voices \(BSB\)/ })).toBeChecked();
+  await expect(voices.getByRole('checkbox', { name: /Character voices — the narrator/ })).toBeChecked();
   await expect(cast.getByText('Ready')).toBeVisible();
 
   await page.getByRole('combobox', { name: 'Translation' }).selectOption('BSB');
@@ -145,7 +145,7 @@ test('character voices: in the BSB the narrator, the serpent and God each have t
   await page.getByRole('button', { name: 'Go' }).click();
   await expect(page.locator('#v1')).toContainText('serpent');
   await page.getByRole('button', { name: 'Read aloud' }).click();
-  // Verse 1: the narrator (95), the serpent (a man, 60), and God quoted in his words (81).
+  // Verse 1: the narrator (95), the serpent (a man, 60), and God quoted in his words (God's voice, 76).
   await expect
     .poll(
       async () => [...new Set(await page.evaluate(() => (window as unknown as { __sids: number[] }).__sids))].sort(),
@@ -153,7 +153,22 @@ test('character voices: in the BSB the narrator, the serpent and God each have t
         timeout: 90_000,
       },
     )
-    .toEqual(expect.arrayContaining([60, 81, 95]));
+    .toEqual(expect.arrayContaining([60, 76, 95]));
   await expect.poll(async () => (await plays(page)).length, { timeout: 60_000 }).toBeGreaterThan(2);
+  await page.getByRole('button', { name: '■ Stop' }).click();
+
+  // The KJV too, from the speakers stored with our text: John 4, Jesus (10) and the woman (90).
+  await page.evaluate(() => ((window as unknown as { __sids: number[] }).__sids = []));
+  await page.getByRole('combobox', { name: 'Translation' }).selectOption('KJV');
+  await page.getByRole('button', { name: /▾$/ }).click();
+  await page.getByPlaceholder('Type e.g. John 3:16, Ps 23, 1 Cor 13').fill('John 4:7');
+  await page.getByRole('button', { name: 'Go' }).click();
+  await expect(page.locator('#v7')).toContainText('Give me to drink');
+  await page.getByRole('button', { name: 'Read aloud' }).click();
+  await expect
+    .poll(async () => [...new Set(await page.evaluate(() => (window as unknown as { __sids: number[] }).__sids))], {
+      timeout: 90_000,
+    })
+    .toEqual(expect.arrayContaining([10, 90, 95]));
   await page.getByRole('button', { name: '■ Stop' }).click();
 });

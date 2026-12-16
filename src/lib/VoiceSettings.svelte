@@ -114,7 +114,8 @@
       <label class="check">
         <input type="checkbox" checked={speech.cast} onchange={(e) => setCast(e.currentTarget.checked)} />
         <span>
-          <b>Character voices (BSB)</b> — the narrator, Jesus and each person who speaks in their own voice.
+          <b>Character voices</b> — the narrator, Jesus, God and each person who speaks, in their own voice (KJV and
+          BSB).
           {#if !native && !hasCast && speech.offered.some((v) => v.cast)}
             Download “Character voices” below for 109 natural voices; until then, this phone’s voices are used.
           {/if}

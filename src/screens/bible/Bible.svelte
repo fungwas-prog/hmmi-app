@@ -23,7 +23,7 @@
     speech,
     type Reading,
   } from '../../lib/speech.svelte';
-  import { castChapter } from '../../../shared/cast';
+  import { castBook, type Role } from '../../../shared/cast';
 
   /** A passage to open at (from Home's readings); otherwise where the reader left off. */
   let { open = null }: { open?: { book: number; chapter: number; verse?: number } | null } = $props();
@@ -205,9 +205,9 @@
     void next(from);
   }
   // Character voices (BSB): who speaks, from the quotation marks (shared/cast.ts).
-  const cast = $derived(
-    tr === 'BSB' && speech.cast && book ? castChapter(verses, new Set(book.christ?.[String(chapter)] ?? [])) : null,
-  );
+  // The whole book at once: a speech can carry on into the next chapter.
+  const bsbCast = $derived(tr === 'BSB' && speech.cast && book ? castBook(book.c, book.christ) : null);
+  const cast = $derived(bsbCast?.[chapter - 1] ?? null);
   /** A verse in the voices that read it: by speaker (BSB), or the words of Christ (KJV). */
   function voicesFor(i: number): { text: string; key?: string; pitch?: number }[] {
     const verse = verses[i - 1];
@@ -215,6 +215,12 @@
     // (A closing ” alone is not read.)
     if (cast?.[i - 1])
       return cast[i - 1]!.filter((s) => /[\p{L}\d]/u.test(s.text)).map((s) => ({ text: s.text, ...castVoice(s.role) }));
+    // KJV: who speaks is stored with our text (content/bible/KJV-voices.json).
+    const kjv = tr === 'KJV' && speech.cast ? book?.voices?.[String(chapter)]?.[String(i)] : undefined;
+    if (kjv)
+      return kjv
+        .map(([role, end], k) => ({ text: verse.slice(k ? kjv[k - 1]![1] : 0, end), ...castVoice(role as Role) }))
+        .filter((p) => /[\p{L}\d]/u.test(p.text));
     const mark = tr === 'KJV' && speech.christ ? book?.red?.[String(chapter)]?.[String(i)] : undefined;
     const parts: { text: string; key?: string }[] = [];
     for (const seg of mark ? segments(verse, mark) : [{ text: verse, red: false }]) {

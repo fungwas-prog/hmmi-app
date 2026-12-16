@@ -97,6 +97,8 @@ export interface BibleBook {
   red?: RedMarks;
   /** BSB: the verses (by chapter) that hold words of Christ. */
   christ?: Record<string, number[]>;
+  /** KJV: who speaks, by chapter and verse: [voice, where that part ends] (shared/cast.ts). */
+  voices?: Record<string, Record<string, [string, number][]>>;
 }
 
 export interface Ref {
