@@ -56,7 +56,8 @@ function lastMentioned(text: string): Who | null {
   return hits[0]?.[1] ?? null;
 }
 
-const SAYS = /\b(said|says|say|saying|asked|answered|replied|told|cried|called|shouted|spoke|declared|prayed|commanded)\b/g;
+const SAYS =
+  /\b(said|says|say|saying|asked|answered|replied|told|cried|called|shouted|spoke|declared|prayed|commanded)\b/g;
 const ONLY_LINKS = /^[\s,;:]*(and|then|so|but|now|again|also|later)?[\s,;:]*$/i;
 
 /**

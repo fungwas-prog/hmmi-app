@@ -8,3 +8,5 @@ public/voice
 public/content
 .cache
 src/lib/voice/piper-phonemize.js
+content/bible/KJV-voices.json
+content/bible/KJV-voices-checked.json
