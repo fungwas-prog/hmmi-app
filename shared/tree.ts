@@ -34,15 +34,21 @@ export function childrenOf(all: ReadonlyMap<string, TreePerson>, id: string): Tr
   return [...all.values()].filter((c) => c.fatherId === id || c.motherId === id).sort(byName);
 }
 
+/** Husbands or wives: recorded on both people, but one side is enough. */
+export function spousesOf(all: ReadonlyMap<string, TreePerson>, id: string): TreePerson[] {
+  const p = all.get(id);
+  if (!p) return [];
+  return [...all.values()]
+    .filter((s) => s.id !== id && (p.spouseIds.includes(s.id) || s.spouseIds.includes(id)))
+    .sort(byName);
+}
+
 export function relatives(all: ReadonlyMap<string, TreePerson>, id: string): Relatives | null {
   const p = all.get(id);
   if (!p) return null;
   const parents = parentsOf(all, p);
   const grandparents = parents.flatMap((x) => parentsOf(all, x));
-  // Spouses are recorded on both sides, but one side is enough.
-  const spouses = [...all.values()]
-    .filter((s) => s.id !== id && (p.spouseIds.includes(s.id) || s.spouseIds.includes(id)))
-    .sort(byName);
+  const spouses = spousesOf(all, id);
   const parentIds = new Set(parents.map((x) => x.id));
   const siblings = [...all.values()]
     .filter(
@@ -80,7 +86,8 @@ export interface LinkChange {
 
 /**
  * Links a household can fill in from its roles: the head and spouse are married, and
- * the children are theirs (father and mother by gender). Links already set are kept.
+ * the children (young or grown up) are theirs, father and mother by gender. Links already
+ * set are kept, and a grandchild whose parent also lives in the house is left to them.
  */
 export function householdLinks(members: readonly TreePerson[]): LinkChange[] {
   const head = members.find((m) => m.familyRole === 'head');
@@ -92,11 +99,28 @@ export function householdLinks(members: readonly TreePerson[]): LinkChange[] {
     if (!spouse.spouseIds.includes(head.id)) change(spouse.id).spouseIds = [...spouse.spouseIds, head.id];
   }
   const parents = [head, spouse].filter((x): x is TreePerson => !!x);
+  const parentIds = new Set(parents.map((x) => x.id));
+  const here = new Set(members.map((m) => m.id));
+  const otherParentHere = (id: string | null) => !!id && here.has(id) && !parentIds.has(id);
   const father = parents.find((x) => x.gender === 'Male');
   const mother = parents.find((x) => x.gender === 'Female');
-  for (const c of members.filter((m) => m.familyRole === 'child')) {
+  for (const c of members.filter((m) => m.familyRole === 'child' || m.familyRole === 'adult_child')) {
+    if (otherParentHere(c.fatherId) || otherParentHere(c.motherId)) continue;
     if (father && !c.fatherId) change(c.id).fatherId = father.id;
     if (mother && !c.motherId) change(c.id).motherId = mother.id;
   }
   return [...out.values()];
+}
+
+/** The head or spouse whose gender is not set, when there are children to link as theirs. */
+export function missingGender(members: readonly TreePerson[]): TreePerson[] {
+  if (!members.some((m) => m.familyRole === 'child' || m.familyRole === 'adult_child')) return [];
+  return members.filter((m) => (m.familyRole === 'head' || m.familyRole === 'spouse') && !m.gender);
+}
+
+/** A name for a newly married couple's household, as families are named: "Phiri family". */
+export function coupleFamilyName(a: Pick<TreePerson, 'name' | 'gender'>, b: Pick<TreePerson, 'name' | 'gender'>) {
+  const husband = a.gender === 'Male' ? a : b.gender === 'Male' ? b : a;
+  const surname = husband.name.trim().split(/\s+/).at(-1) ?? '';
+  return surname ? `${surname} family` : 'New family';
 }

@@ -94,7 +94,7 @@ service cloud.firestore {
         && data().kind in ['member', 'visitor']
         && optStr('familyId', 64) && optStr('photoUrl', 500) && optStr('phone', 32) && optStr('mergedInto', 64)
         && (!('gender' in data()) || data().gender in ['Male', 'Female', null])
-        && (!('familyRole' in data()) || data().familyRole in ['head', 'spouse', 'child', 'dependant', 'relative', 'other', null])
+        && (!('familyRole' in data()) || data().familyRole in ['head', 'spouse', 'adult_child', 'child', 'in_law', 'dependant', 'relative', 'other', null])
         && (!('status' in data()) || data().status in ['active', 'inactive', 'transferred', 'deceased', 'relative'])
         // The family tree: father, mother and spouses are people on the roll (never oneself).
         && optStr('fatherId', 64) && optStr('motherId', 64)

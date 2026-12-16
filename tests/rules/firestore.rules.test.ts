@@ -299,6 +299,9 @@ describe('people', () => {
     await assertSucceeds(
       updateDoc(doc(usher(), 'people/p-other'), { familyId: 'f-mwale', familyRole: 'head', status: 'active', ...edit }),
     );
+    // A grown-up child at home, and an in-law (a son's or daughter's husband or wife).
+    await assertSucceeds(updateDoc(doc(usher(), 'people/p-other'), { familyRole: 'adult_child', ...edit }));
+    await assertSucceeds(updateDoc(doc(usher(), 'people/p-other'), { familyRole: 'in_law', ...edit }));
     await assertFails(updateDoc(doc(usher(), 'people/p-other'), { familyRole: 'king', ...edit }));
     await assertFails(updateDoc(doc(usher(), 'people/p-other'), { status: 'gone', ...edit }));
     await assertFails(deleteDoc(doc(usher(), 'families/f-mwale')));

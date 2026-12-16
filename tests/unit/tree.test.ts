@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { householdLinks, relatives, wouldLoop, type TreePerson } from '../../shared/tree';
+import {
+  coupleFamilyName,
+  householdLinks,
+  missingGender,
+  relatives,
+  spousesOf,
+  wouldLoop,
+  type TreePerson,
+} from '../../shared/tree';
 
 const p = (id: string, extra: Partial<TreePerson> = {}): TreePerson => ({
   id,
@@ -51,7 +59,9 @@ describe('family trees', () => {
       p('h', { gender: 'Male', familyRole: 'head' }),
       p('s', { gender: 'Female', familyRole: 'spouse' }),
       p('c1', { familyRole: 'child' }),
-      p('c2', { familyRole: 'child', fatherId: 'someone-else' }),
+      p('c2', { familyRole: 'adult_child', fatherId: 'someone-else' }),
+      p('grandchild', { familyRole: 'child', fatherId: 'c2' }),
+      p('inlaw', { familyRole: 'in_law' }),
       p('r', { familyRole: 'relative' }),
     ];
     expect(householdLinks(home)).toEqual([
@@ -60,5 +70,28 @@ describe('family trees', () => {
       { id: 'c1', fatherId: 'h', motherId: 's' },
       { id: 'c2', motherId: 's' },
     ]);
+  });
+
+  it('finds husbands and wives from either side', () => {
+    const both = new Map([p('a', { spouseIds: ['b'] }), p('b')].map((x) => [x.id, x]));
+    expect(ids(spousesOf(both, 'a'))).toEqual(['b']);
+    expect(ids(spousesOf(both, 'b'))).toEqual(['a']);
+  });
+
+  it('asks for the gender of a head or spouse when children are to be linked', () => {
+    const home = [
+      p('h', { familyRole: 'head' }),
+      p('s', { gender: 'Female', familyRole: 'spouse' }),
+      p('c', { familyRole: 'child' }),
+    ];
+    expect(ids(missingGender(home))).toEqual(['h']);
+    expect(missingGender(home.slice(0, 2))).toEqual([]);
+  });
+
+  it('names a new couple’s family as families are named', () => {
+    const chanda = { name: 'Chanda Phiri', gender: 'Male' as const };
+    const mutale = { name: 'Mutale Banda', gender: 'Female' as const };
+    expect(coupleFamilyName(chanda, mutale)).toBe('Phiri family');
+    expect(coupleFamilyName(mutale, chanda)).toBe('Phiri family');
   });
 });

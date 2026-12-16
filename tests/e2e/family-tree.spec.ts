@@ -48,7 +48,7 @@ test('an usher builds a family tree from household roles and adds a grandparent'
   await expect(tree.getByRole('group', { name: 'Parents' })).toContainText('Grace Banda');
   await tree.getByRole('group', { name: 'Parents' }).getByRole('button', { name: 'Peter Banda', exact: true }).click();
   await expect(tree.getByRole('group', { name: 'Peter Banda and spouse' })).toContainText('Grace Banda');
-  await expect(tree.getByRole('group', { name: 'Children' })).toContainText('John Banda');
+  await expect(tree.getByRole('group', { name: 'Sons and daughters' })).toContainText('John Banda');
   await tree.getByRole('button', { name: '+ Father' }).click();
   const add = page.getByRole('dialog', { name: 'Father of Peter Banda' });
   await add.getByLabel('Full name').fill('Moses Banda');
@@ -66,4 +66,55 @@ test('an usher builds a family tree from household roles and adds a grandparent'
   await openTab(page, 'Check-In');
   // Five on the roll (Pat, Uma, Peter, Grace, John): Moses is not counted.
   await expect(page.getByRole('region', { name: 'Check-In' })).toContainText(/\b5\s*members/);
+});
+
+test('when a son marries, the couple can start their own family; his parents stay linked', async ({ page }) => {
+  await signIn(page, 'uma@example.com');
+  await openTab(page, 'People');
+  await page.getByRole('tab', { name: /Families/ }).click();
+  await page.getByTestId('family-row').filter({ hasText: 'Banda family' }).click();
+  await page
+    .getByRole('dialog', { name: 'Banda family' })
+    .getByRole('button', { name: 'Family tree of John Banda' })
+    .click();
+  const tree = page.getByTestId('family-tree');
+  await tree.getByRole('button', { name: '+ Husband or wife' }).click();
+  const add = page.getByRole('dialog', { name: 'Husband or wife of John Banda' });
+  await add.getByLabel('Full name').fill('Mary Phiri');
+  await add.getByLabel('Gender').selectOption('Female');
+  await add.getByLabel('A member of the church (on Check-In)').check();
+  await add.getByRole('button', { name: 'Add Mary Phiri' }).click();
+
+  // Where will they live? A new family of their own, named after him (his parents' name is taken).
+  const home = page.getByRole('dialog', { name: 'Where will John Banda and Mary Phiri live?' });
+  await expect(home.getByLabel('A new family of their own')).toBeChecked();
+  await expect(home.getByLabel('Name')).toHaveValue('John Banda family');
+  await expect(home.getByLabel('Head of the family')).toHaveValue(/.+/);
+  await home.getByRole('button', { name: 'Save' }).click();
+  await expect(home).toHaveCount(0);
+
+  // Saved in the background: wait for both.
+  const both = async () => {
+    const people = await readAll('people');
+    return [
+      people.find((p) => p.data.name === 'John Banda')!.data,
+      people.find((p) => p.data.name === 'Mary Phiri')!.data,
+    ];
+  };
+  await expect.poll(async () => (await both())[1]!.familyRole, { timeout: 10_000 }).toBe('spouse');
+  const [john, mary] = (await both()) as [Record<string, unknown>, Record<string, unknown>];
+  expect(john).toMatchObject({ familyRole: 'head', fatherId: 't1', motherId: 't2' });
+  expect(mary).toMatchObject({ familyRole: 'spouse', familyId: john.familyId });
+  expect(john.familyId).not.toBe('fb');
+
+  // On his father's tree: John with Mary, and the family they now live in. (Peter, still in
+  // the Banda family, now shows it under his name on John's tree.)
+  await tree
+    .getByRole('group', { name: 'Parents' })
+    .getByRole('button', { name: /^Peter Banda/ })
+    .click();
+  const sons = tree.getByRole('group', { name: 'Sons and daughters' });
+  await expect(sons).toContainText('John Banda');
+  await expect(sons).toContainText('Mary Phiri');
+  await expect(sons).toContainText('John Banda family');
 });

@@ -1,15 +1,18 @@
 <script lang="ts">
   /**
    * A person's family tree: grandparents, parents, spouses, brothers and sisters,
-   * children and grandchildren, across households. Tap a name to move the tree to
-   * them. Ushers add a father, mother, spouse or child: someone on the roll, or a new
+   * sons and daughters (each with their husband or wife) and grandchildren, across
+   * households; someone in another household shows its name. Tap a name to move the tree
+   * to them. Ushers add a father, mother, spouse or child: someone on the roll, or a new
    * person (a relative who is not a member is kept off Check-In as "Family only").
+   * Linking a husband or wife then asks where the couple lives (for Check-In and giving).
    */
   import type { SyncEngine } from '../../lib/sync/engine';
   import type { PeopleData, RollEntry } from '../../lib/data/people.svelte';
   import Modal from '../../lib/Modal.svelte';
-  import { relatives, wouldLoop, type TreePerson } from '../../../shared/tree';
-  import { setLinks } from './actions';
+  import { coupleFamilyName, relatives, spousesOf, wouldLoop, type TreePerson } from '../../../shared/tree';
+  import type { FamilyRole } from '../../../shared/people';
+  import { createFamily, setFamily, setLinks } from './actions';
 
   let {
     data,
@@ -35,12 +38,22 @@
   let newName = $state('');
   let newGender = $state<'Male' | 'Female' | ''>('');
   let member = $state(false);
+  // For a child of someone whose gender is not set: are they the father or the mother?
+  let parentAs = $state<'fatherId' | 'motherId' | ''>('');
   let error = $state('');
 
   const all = $derived(new Map<string, TreePerson & RollEntry>(data.people.map((p) => [p.id, p])));
   const me = $derived(all.get(focus));
   const rel = $derived(relatives(all, focus));
-  const LABEL: Record<Kind, string> = { father: 'Father', mother: 'Mother', spouse: 'Husband or wife', child: 'Child' };
+  const LABEL: Record<Kind, string> = {
+    father: 'Father',
+    mother: 'Mother',
+    spouse: 'Husband or wife',
+    child: 'Son or daughter',
+  };
+  const familyName = (id: string | null) => (id ? (data.families.get(id)?.name ?? null) : null);
+  /** The other household someone lives in, shown on their name. */
+  const elsewhere = (p: RollEntry) => (p.familyId && p.familyId !== me?.familyId ? familyName(p.familyId) : null);
 
   const candidates = $derived.by(() => {
     const needle = q.trim().toLowerCase();
@@ -54,6 +67,7 @@
     newName = '';
     newGender = k === 'father' ? 'Male' : k === 'mother' ? 'Female' : '';
     member = false;
+    parentAs = '';
     error = '';
   }
 
@@ -66,19 +80,73 @@
       await setLinks(sync, me, { [`${adding}Id`]: other.id });
     } else if (adding === 'child') {
       if (wouldLoop(all, other.id, focus)) return void (error = `${me.name} is already ${other.name}'s descendant.`);
-      const as = me.gender === 'Female' ? 'motherId' : 'fatherId';
+      const as = me.gender === 'Female' ? 'motherId' : me.gender === 'Male' ? 'fatherId' : parentAs;
+      if (!as) return void (error = `Is ${me.name} the father or the mother?`);
       await setLinks(sync, other, { [as]: focus });
     } else {
       // Married: recorded on both people.
       if (!me.spouseIds.includes(other.id)) await setLinks(sync, me, { spouseIds: [...me.spouseIds, other.id] });
       if (!other.spouseIds.includes(focus)) await setLinks(sync, other, { spouseIds: [...other.spouseIds, focus] });
+      if (!me.familyId || me.familyId !== other.familyId) askHome(me, other);
     }
     adding = null;
+  }
+
+  // Where a newly married couple lives: their own new family, with one of their families,
+  // or as they are. Their links to their parents stay on the tree whatever is chosen.
+  let wed = $state<{
+    a: RollEntry;
+    b: RollEntry;
+    choice: string; // 'new' | 'keep' | 'join:a' | 'join:b'
+    name: string;
+    head: string;
+  } | null>(null);
+  let moving = $state(false);
+  const others = (p: RollEntry) => data.people.filter((x) => x.familyId === p.familyId && x.id !== p.id).length;
+  function askHome(a: RollEntry, b: RollEntry) {
+    const husband = a.gender === 'Male' ? a : b.gender === 'Male' ? b : a;
+    // A head of a family keeps it: the other usually joins them.
+    const choice = a.familyRole === 'head' ? 'join:a' : b.familyRole === 'head' ? 'join:b' : 'new';
+    // A name already in use (his parents' "Banda family") gets his first name: "John Banda family".
+    const taken = new Set([...data.families.values()].map((f) => f.name.toLowerCase()));
+    let name = coupleFamilyName(a, b);
+    if (taken.has(name.toLowerCase())) name = `${husband.name.trim()} family`;
+    wed = { a, b, choice, name, head: husband.id };
+  }
+  /** Leaving a family that has others in it, as its head, leaves it without one. */
+  const headLeaving = $derived.by(() => {
+    if (!wed) return [] as RollEntry[];
+    const { a, b, choice } = wed;
+    const leaving = choice === 'new' ? [a, b] : choice === 'join:a' ? [b] : choice === 'join:b' ? [a] : [];
+    return leaving.filter((p) => p.familyRole === 'head' && others(p) > 0);
+  });
+  async function saveHome() {
+    if (!wed || moving) return;
+    const { a, b, choice, name, head } = wed;
+    moving = true;
+    try {
+      if (choice === 'new') {
+        if (!name.trim()) return;
+        const id = await createFamily(sync, name);
+        await setFamily(sync, a, id, a.id === head ? 'head' : 'spouse');
+        await setFamily(sync, b, id, b.id === head ? 'head' : 'spouse');
+      } else if (choice.startsWith('join:')) {
+        const [host, joiner] = choice === 'join:a' ? [a, b] : [b, a];
+        // The head's husband or wife is "Spouse"; a son's or daughter's is an in-law.
+        const role: FamilyRole = host.familyRole === 'head' ? 'spouse' : 'in_law';
+        await setFamily(sync, joiner, host.familyId, role);
+      }
+      wed = null;
+    } finally {
+      moving = false;
+    }
   }
 
   async function createAndLink() {
     error = '';
     if (!newName.trim()) return void (error = 'Enter the name');
+    if (adding === 'child' && !me?.gender && !parentAs)
+      return void (error = `Is ${me?.name} the father or the mother?`);
     const id = `m-${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`;
     await sync.submit({
       path: `people/${id}`,
@@ -123,8 +191,11 @@
 </script>
 
 {#snippet chip(p: RollEntry, remove?: () => void)}
+  {@const home = elsewhere(p)}
   <span class="chip" class:male={p.gender === 'Male'} class:female={p.gender === 'Female'}>
-    <button class="name" onclick={() => (focus = p.id)} title="Show {p.name}'s tree">{p.name}{note(p)}</button>
+    <button class="name" onclick={() => (focus = p.id)} title="Show {p.name}'s tree">
+      {p.name}{note(p)}{#if home}<small class="home">{home}</small>{/if}
+    </button>
     {#if canEdit && remove}
       <button class="x" onclick={remove} aria-label="Unlink {p.name}">✕</button>
     {/if}
@@ -158,7 +229,10 @@
         [...(me.fatherId ? [] : (['father'] as Kind[])), ...(me.motherId ? [] : (['mother'] as Kind[]))],
       )}
       <div class="gen centre" role="group" aria-label="{me.name} and spouse">
-        <span class="label">{me.name}</span>
+        <span class="label">
+          {me.name}{#if familyName(me.familyId)}
+            · {familyName(me.familyId)}{/if}
+        </span>
         <div class="chips">
           <span class="chip me">
             {#if onopen}
@@ -170,12 +244,29 @@
         </div>
       </div>
       {@render row('Brothers and sisters', rel.siblings as RollEntry[])}
-      {@render row('Children', rel.children as RollEntry[], (p) => () => unlink('child', p), ['child'])}
+      {#if rel.children.length || canEdit}
+        <div class="gen" role="group" aria-label="Sons and daughters">
+          <span class="label">Sons and daughters</span>
+          <div class="chips">
+            {#each rel.children as c (c.id)}
+              {@const partners = spousesOf(all, c.id) as RollEntry[]}
+              <span class="couple" class:alone={!partners.length}>
+                {@render chip(c as RollEntry, () => unlink('child', c as RollEntry))}
+                {#each partners as s (s.id)}<span class="amp" aria-hidden="true">&amp;</span>{@render chip(s)}{/each}
+              </span>
+            {/each}
+            {#if canEdit}<button class="add" onclick={() => start('child')}>+ {LABEL.child}</button>{/if}
+          </div>
+        </div>
+      {/if}
       {@render row('Grandchildren', rel.grandchildren as RollEntry[])}
       {#if focus !== personId}
         <button class="link" onclick={() => (focus = personId)}>‹ Back to {all.get(personId)?.name}</button>
       {/if}
-      <p class="hint">Tap a name to see their tree. † passed away · “·” family only (not a member).</p>
+      <p class="hint">
+        Tap a name to see their tree. † passed away · “·” family only (not a member) · a small name under someone is the
+        family they live in.
+      </p>
     </div>
   {/if}
 </Modal>
@@ -183,6 +274,13 @@
 {#if adding && me}
   <Modal title="{LABEL[adding]} of {me.name}" onclose={() => (adding = null)}>
     <div class="form">
+      {#if adding === 'child' && !me.gender}
+        <fieldset class="as">
+          <legend>{me.name} is their</legend>
+          <label class="check"><input type="radio" value="fatherId" bind:group={parentAs} /> Father</label>
+          <label class="check"><input type="radio" value="motherId" bind:group={parentAs} /> Mother</label>
+        </fieldset>
+      {/if}
       <label class="stack">
         Someone already in the app
         <input type="search" bind:value={q} placeholder="Type a name…" autocomplete="off" />
@@ -215,7 +313,101 @@
   </Modal>
 {/if}
 
+{#if wed}
+  {@const { a, b } = wed}
+  <Modal title="Where will {a.name} and {b.name} live?" onclose={() => (wed = null)}>
+    <div class="form">
+      <p class="hint">
+        They are now husband and wife on the family tree, and their parents stay linked. Choose their family for
+        Check-In and giving.
+      </p>
+      <fieldset class="homes">
+        <legend>Their family</legend>
+        <label class="check">
+          <input type="radio" value="new" bind:group={wed.choice} /> A new family of their own
+        </label>
+        {#if wed.choice === 'new'}
+          <div class="sub">
+            <label class="stack">Name <input bind:value={wed.name} maxlength="80" autocomplete="off" /></label>
+            <label class="stack">
+              Head of the family
+              <select bind:value={wed.head}>
+                <option value={a.id}>{a.name}</option>
+                <option value={b.id}>{b.name}</option>
+              </select>
+            </label>
+          </div>
+        {/if}
+        {#each [['join:a', a, b], ['join:b', b, a]] as [key, host, joiner] (key)}
+          {@const h = host as RollEntry}
+          {#if h.familyId && familyName(h.familyId)}
+            <label class="check">
+              <input type="radio" value={key} bind:group={wed.choice} />
+              {(joiner as RollEntry).name} joins the {familyName(h.familyId)}
+              {h.familyRole === 'head' ? '(as spouse)' : '(as an in-law)'}
+            </label>
+          {/if}
+        {/each}
+        <label class="check">
+          <input type="radio" value="keep" bind:group={wed.choice} /> Leave their families as they are
+        </label>
+      </fieldset>
+      {#each headLeaving as h (h.id)}
+        <p class="warn">{h.name} is head of the {familyName(h.familyId)}: choose its new head afterwards.</p>
+      {/each}
+      <div class="actions">
+        <button class="btn" onclick={() => (wed = null)}>Not now</button>
+        <button
+          class="btn btn-primary"
+          disabled={moving || (wed.choice === 'new' && !wed.name.trim())}
+          onclick={saveHome}
+        >
+          Save
+        </button>
+      </div>
+    </div>
+  </Modal>
+{/if}
+
 <style>
+  .couple {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.15rem 0.3rem;
+    border-radius: 1.2rem;
+    background: color-mix(in srgb, var(--c-brand) 7%, transparent);
+  }
+  .couple.alone {
+    padding: 0;
+    background: none;
+  }
+  .amp {
+    color: var(--c-muted);
+    font-weight: 600;
+  }
+  .home {
+    display: block;
+    color: var(--c-muted);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+  .homes,
+  .as {
+    display: grid;
+    gap: 0.4rem;
+  }
+  .sub {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0 0 0.4rem 1.75rem;
+  }
+  .warn {
+    margin: 0;
+    color: var(--c-wait);
+    font-weight: 600;
+  }
   .tree {
     display: grid;
     gap: 0.6rem;

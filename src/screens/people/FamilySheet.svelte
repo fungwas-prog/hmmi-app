@@ -5,7 +5,7 @@
   import { FAMILY_ROLES, FAMILY_ROLE_LABEL, byFamilyRole, type FamilyRole } from '../../../shared/people';
   import Modal from '../../lib/Modal.svelte';
   import { renameFamily, setFamily, setLinks } from './actions';
-  import { householdLinks } from '../../../shared/tree';
+  import { householdLinks, missingGender } from '../../../shared/tree';
   import FamilyTree from './FamilyTree.svelte';
 
   let {
@@ -40,6 +40,7 @@
   let tree = $state<string | null>(null);
   let filled = $state('');
   const proposed = $derived(householdLinks(members));
+  const noGender = $derived(missingGender(members));
   async function fillIn() {
     // The proposals shrink as each link is saved: work from a copy.
     const todo = [...proposed];
@@ -94,6 +95,12 @@
         <button class="btn" onclick={fillIn}>
           <Icon name="tree" size={18} /> Fill in the family tree from these roles
         </button>
+      </p>
+    {/if}
+    {#if noGender.length}
+      <p class="hint">
+        Set {noGender.map((m) => m.name).join(' and ')}’s gender, so the tree knows who is the father and who the
+        mother.
       </p>
     {/if}
     {#if filled}<p role="status">{filled}</p>{/if}
