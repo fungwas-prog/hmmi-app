@@ -326,7 +326,7 @@
 
 <style>
   .checkin {
-    max-width: 44rem;
+    max-width: var(--measure-wide);
     margin: 0 auto;
   }
   .bar,
@@ -539,10 +539,8 @@
     }
   }
   /* Wide screens: the list in two columns, so more names show at once. */
-  @media (min-width: 1100px) {
-    .checkin {
-      max-width: 76rem;
-    }
+  /* Two columns when the list has about 720 px (beside the side menu on tablets too). */
+  @media (min-width: 820px) {
     .list {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -293,7 +293,7 @@
     height: 22px;
   }
   .hymns {
-    max-width: 40rem;
+    max-width: var(--measure-read);
     margin: 0 auto 5rem;
   }
   .book select,
@@ -373,6 +373,22 @@
   }
   .list li + li {
     border-top: 1px solid var(--c-border);
+  }
+  /* Wider screens: the hymns in two columns, wider page. */
+  @media (min-width: 860px) {
+    .hymns {
+      max-width: var(--measure-work);
+    }
+    .list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .list li:nth-child(2) {
+      border-top: 0;
+    }
+    .list li:nth-child(odd) {
+      border-right: 1px solid var(--c-border);
+    }
   }
   .row {
     display: flex;

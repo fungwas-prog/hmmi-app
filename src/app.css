@@ -27,10 +27,14 @@
   --font-hymn: Georgia, 'Times New Roman', serif;
   --text: 1rem; /* 16 px base */
   --text-sm: 0.9375rem; /* 15 px: the smallest text in the app */
-  --text-lg: 1.25rem;
-  --text-xl: 1.5rem;
+  --text-lg: clamp(1.125rem, 1.04rem + 0.35vw, 1.3rem);
+  --text-xl: clamp(1.3rem, 1.15rem + 0.65vw, 1.6rem);
   --tap: 44px; /* minimum tap target */
   --radius: 10px;
+  /* Page widths, so screens line up as one moves between them: reading, working, lists. */
+  --measure-read: 44rem;
+  --measure-work: 64rem;
+  --measure-wide: 80rem;
   --space: 1rem;
 
   color-scheme: light dark;
@@ -117,9 +121,11 @@ button {
     box-shadow 0.15s ease,
     transform 0.08s ease;
 }
-.btn:hover:not(:disabled) {
-  background: var(--c-surface-hover);
-  border-color: color-mix(in srgb, var(--c-border) 60%, var(--c-text));
+@media (hover: hover) {
+  .btn:hover:not(:disabled) {
+    background: var(--c-surface-hover);
+    border-color: color-mix(in srgb, var(--c-border) 60%, var(--c-text));
+  }
 }
 .btn:active:not(:disabled) {
   transform: scale(0.98);
@@ -135,9 +141,11 @@ button {
   border-color: transparent;
   box-shadow: var(--shadow-sm);
 }
-.btn-primary:hover:not(:disabled) {
-  background: var(--c-brand-hover);
-  border-color: transparent;
+@media (hover: hover) {
+  .btn-primary:hover:not(:disabled) {
+    background: var(--c-brand-hover);
+    border-color: transparent;
+  }
 }
 
 /*

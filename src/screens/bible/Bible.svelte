@@ -383,7 +383,7 @@
 
 <style>
   .bible {
-    max-width: 42rem;
+    max-width: var(--measure-read);
     margin: 0 auto 5rem;
   }
   select,

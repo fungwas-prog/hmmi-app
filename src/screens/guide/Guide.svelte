@@ -48,7 +48,7 @@
 
 <style>
   .guide {
-    max-width: 46rem;
+    max-width: var(--measure-read);
     margin: 0 auto;
     display: grid;
     gap: 0.5rem;

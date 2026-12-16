@@ -210,7 +210,7 @@
 
 <style>
   .care {
-    max-width: 50rem;
+    max-width: var(--measure-work);
     margin: 0 auto;
     display: grid;
     grid-template-columns: minmax(0, 1fr);

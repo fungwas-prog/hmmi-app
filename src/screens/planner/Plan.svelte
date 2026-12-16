@@ -814,7 +814,7 @@
 
 <style>
   .plan {
-    max-width: 50rem;
+    max-width: var(--measure-work);
     margin: 0 auto;
     display: grid;
     gap: 0.75rem;

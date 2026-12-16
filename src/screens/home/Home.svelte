@@ -527,7 +527,7 @@
 
 <style>
   .home {
-    max-width: 64rem;
+    max-width: var(--measure-work);
     margin: 0 auto;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -604,7 +604,7 @@
     gap: 0.75rem;
     grid-template-columns: minmax(0, 1fr);
   }
-  @media (min-width: 900px) {
+  @media (min-width: 820px) {
     .cols {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       align-items: start;

@@ -456,7 +456,7 @@
 
 <style>
   .deacons {
-    max-width: 56rem;
+    max-width: var(--measure-work);
     margin: 0 auto;
     display: grid;
     grid-template-columns: minmax(0, 1fr);

@@ -231,75 +231,85 @@
   </div>
 
   <div class="scroll" bind:this={scroller} {onscroll}>
-    <article class="page">
-      <section class="part cover" class:speaking={speakingPart === 'overview'} data-part="overview">
-        <p class="eyebrow">{date} · {study.minutes} min read</p>
-        <h2 id="study-title">{title}</h2>
-        {#if note.preacher}<p class="by">{note.preacher}</p>{/if}
-        {#if study.bigIdea}
-          <div class="idea">
-            <span class="label">The big idea</span>
-            <p>{@render text(study.bigIdea)}</p>
-          </div>
-        {/if}
-        {#if study.readings.length}
-          <div class="readings">
-            <span class="label">Scripture</span>
-            {#each study.readings as r, i (i)}
-              {#if r.ref}
-                <button class="chip" onclick={() => onbible(r.ref!)} aria-label="Read {r.label}">
-                  <Icon name="bible" size={16} />
-                  {r.label}
-                </button>
-              {:else}<span class="chip">{r.label}</span>{/if}
-            {/each}
-          </div>
-        {/if}
-      </section>
-
-      {#each study.sections as s (s.id)}
-        <section
-          class="part"
-          class:speaking={speakingPart === s.id}
-          class:programme={s.kind === 'programme'}
-          data-part={s.id}
-        >
-          <h3>{s.title}</h3>
-          {#each s.blocks as b, i (i)}
-            {#if b.kind === 'quote'}
-              <blockquote>{@render text(b.pieces)}</blockquote>
-            {:else if b.kind === 'list' && b.ordered}
-              <ol>
-                {#each b.items as item, j (j)}<li>{@render text(item)}</li>{/each}
-              </ol>
-            {:else if b.kind === 'list'}
-              <ul>
-                {#each b.items as item, j (j)}<li>{@render text(item)}</li>{/each}
-              </ul>
-            {:else}
-              <p>{@render text(b.pieces)}</p>
-            {/if}
+    <div class="layout" class:outlined={parts.length > 1}>
+      {#if parts.length > 1}
+        <nav class="outline" aria-label="In this study">
+          <span class="outline-head">In this study</span>
+          {#each parts as p (p.id)}
+            <button class:on={speakingPart === p.id} onclick={() => jump(p.id)}>{p.label}</button>
           {/each}
+        </nav>
+      {/if}
+      <article class="page">
+        <section class="part cover" class:speaking={speakingPart === 'overview'} data-part="overview">
+          <p class="eyebrow">{date} · {study.minutes} min read</p>
+          <h2 id="study-title">{title}</h2>
+          {#if note.preacher}<p class="by">{note.preacher}</p>{/if}
+          {#if study.bigIdea}
+            <div class="idea">
+              <span class="label">The big idea</span>
+              <p>{@render text(study.bigIdea)}</p>
+            </div>
+          {/if}
+          {#if study.readings.length}
+            <div class="readings">
+              <span class="label">Scripture</span>
+              {#each study.readings as r, i (i)}
+                {#if r.ref}
+                  <button class="chip" onclick={() => onbible(r.ref!)} aria-label="Read {r.label}">
+                    <Icon name="bible" size={16} />
+                    {r.label}
+                  </button>
+                {:else}<span class="chip">{r.label}</span>{/if}
+              {/each}
+            </div>
+          {/if}
         </section>
-      {/each}
 
-      {#if study.takeaways.length}
-        <section class="part take" class:speaking={speakingPart === 'takeaways'} data-part="takeaways">
-          <h3>Key takeaways</h3>
-          <ol>
-            {#each study.takeaways as t, i (i)}<li>{@render text(t)}</li>{/each}
-          </ol>
-        </section>
-      {/if}
-      {#if study.prayerPoints.length}
-        <section class="part pray" class:speaking={speakingPart === 'prayer'} data-part="prayer">
-          <h3>Prayer points</h3>
-          <ul>
-            {#each study.prayerPoints as t, i (i)}<li>{@render text(t)}</li>{/each}
-          </ul>
-        </section>
-      {/if}
-    </article>
+        {#each study.sections as s (s.id)}
+          <section
+            class="part"
+            class:speaking={speakingPart === s.id}
+            class:programme={s.kind === 'programme'}
+            data-part={s.id}
+          >
+            <h3>{s.title}</h3>
+            {#each s.blocks as b, i (i)}
+              {#if b.kind === 'quote'}
+                <blockquote>{@render text(b.pieces)}</blockquote>
+              {:else if b.kind === 'list' && b.ordered}
+                <ol>
+                  {#each b.items as item, j (j)}<li>{@render text(item)}</li>{/each}
+                </ol>
+              {:else if b.kind === 'list'}
+                <ul>
+                  {#each b.items as item, j (j)}<li>{@render text(item)}</li>{/each}
+                </ul>
+              {:else}
+                <p>{@render text(b.pieces)}</p>
+              {/if}
+            {/each}
+          </section>
+        {/each}
+
+        {#if study.takeaways.length}
+          <section class="part take" class:speaking={speakingPart === 'takeaways'} data-part="takeaways">
+            <h3>Key takeaways</h3>
+            <ol>
+              {#each study.takeaways as t, i (i)}<li>{@render text(t)}</li>{/each}
+            </ol>
+          </section>
+        {/if}
+        {#if study.prayerPoints.length}
+          <section class="part pray" class:speaking={speakingPart === 'prayer'} data-part="prayer">
+            <h3>Prayer points</h3>
+            <ul>
+              {#each study.prayerPoints as t, i (i)}<li>{@render text(t)}</li>{/each}
+            </ul>
+          </section>
+        {/if}
+      </article>
+    </div>
   </div>
 
   {#if canSpeak()}
@@ -371,8 +381,10 @@
     color: var(--c-brand);
     font-weight: 700;
   }
-  .icon:hover:not(:disabled) {
-    background: var(--c-surface-hover);
+  @media (hover: hover) {
+    .icon:hover:not(:disabled) {
+      background: var(--c-surface-hover);
+    }
   }
   .icon:disabled {
     opacity: 0.4;
@@ -417,12 +429,76 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+  .outline {
+    display: none;
+  }
   .page {
-    max-width: 40rem;
+    max-width: var(--measure-read);
     margin: 0 auto;
     padding: 1rem 1rem 6rem;
     font-size: calc(1.0625rem * var(--study-size, 1));
     line-height: 1.65;
+  }
+  /* Big tablets in landscape and computers: the outline beside the text, not above it. */
+  @media (min-width: 1024px) {
+    .layout.outlined {
+      display: grid;
+      grid-template-columns: 14rem minmax(0, var(--measure-read));
+      justify-content: center;
+      gap: 1.5rem;
+      padding: 0 1.5rem;
+    }
+    .layout.outlined .page {
+      margin: 0;
+      padding-top: 1.25rem;
+    }
+    /* (The pills above are only there when the outline is.) */
+    .parts {
+      display: none;
+    }
+    .outline {
+      position: sticky;
+      top: 1.25rem;
+      align-self: start;
+      display: grid;
+      gap: 0.2rem;
+      max-height: calc(100dvh - 8rem);
+      overflow-y: auto;
+      margin-top: 1.25rem;
+      padding: 0.6rem;
+      border: 1px solid var(--c-border);
+      border-radius: var(--radius-lg);
+      background: var(--c-surface);
+      box-shadow: var(--shadow-sm);
+    }
+    .outline-head {
+      padding: 0.25rem 0.6rem 0.4rem;
+      color: var(--c-muted);
+      font-size: 0.8125rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .outline button {
+      min-height: var(--tap);
+      padding: 0.35rem 0.6rem;
+      border: 0;
+      border-radius: var(--radius);
+      background: none;
+      color: var(--c-text);
+      font-size: var(--text-sm);
+      text-align: left;
+    }
+    .outline button.on {
+      background: var(--c-accent);
+      color: var(--c-brand);
+      font-weight: 700;
+    }
+  }
+  @media (min-width: 1024px) and (hover: hover) {
+    .outline button:hover {
+      background: var(--c-surface-hover);
+    }
   }
   .part {
     margin: 0 0 1rem;

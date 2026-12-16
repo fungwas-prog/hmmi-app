@@ -210,8 +210,10 @@
     cursor: pointer;
     transition: background-color 0.12s ease;
   }
-  .line:hover {
-    background: var(--c-surface-hover);
+  @media (hover: hover) {
+    .line:hover {
+      background: var(--c-surface-hover);
+    }
   }
   li:first-child .line {
     border-top: 0;

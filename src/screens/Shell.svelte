@@ -455,8 +455,10 @@
     color: inherit;
     border-radius: var(--radius);
   }
-  .back:hover {
-    background: rgb(255 255 255 / 0.14);
+  @media (hover: hover) {
+    .back:hover {
+      background: rgb(255 255 255 / 0.14);
+    }
   }
   .skeleton {
     display: grid;
@@ -518,9 +520,13 @@
       transform 0.1s,
       box-shadow 0.1s;
   }
-  .tile:hover,
   .tile:focus-visible {
     box-shadow: 0 2px 10px rgb(0 0 0 / 0.08);
+  }
+  @media (hover: hover) {
+    .tile:hover {
+      box-shadow: 0 2px 10px rgb(0 0 0 / 0.08);
+    }
   }
   .tile:active {
     transform: scale(0.97);
@@ -600,16 +606,23 @@
     font-weight: 700;
     box-shadow: inset 0 3px 0 var(--c-brand);
   }
-  /* Small phones: five tabs in 360 px. */
+  /* Small phones: five tabs in 360 px, and slightly narrower margins. */
   @media (max-width: 420px) {
+    main {
+      padding: 0.85rem 0.75rem;
+    }
     nav button {
       font-size: 0.8125rem;
     }
   }
-  /* Laptops and large tablets in landscape: the tabs become a side menu. */
-  @media (min-width: 1024px) {
+  /*
+   * Tablets and computers: the tabs move to the side, so the page keeps its full height.
+   * Portrait tablets (720–1023 px) get a narrow rail of icons with their names; big tablets
+   * in landscape and computers a full menu. Taps stay 44 px or more throughout.
+   */
+  @media (min-width: 720px) {
     .shell {
-      grid-template-columns: 13rem minmax(0, 1fr);
+      grid-template-columns: 5.5rem minmax(0, 1fr);
       grid-template-rows: auto 1fr;
       grid-template-areas: 'header header' 'nav main';
     }
@@ -618,7 +631,7 @@
     }
     main {
       grid-area: main;
-      padding: 1.25rem 1.5rem;
+      padding: 1.15rem 1.35rem;
     }
     nav {
       grid-area: nav;
@@ -629,30 +642,54 @@
       grid-auto-flow: row;
       grid-auto-columns: auto;
       height: calc(100dvh - 3.5rem);
-      padding: 0.75rem 0.5rem;
+      padding: 0.75rem 0.35rem;
       border-top: 0;
       border-right: 1px solid var(--c-border);
       align-content: start;
-      gap: 2px;
-      /* Every screen is listed here: scroll on a short screen. */
+      gap: 0.35rem;
+      /* Every screen is listed here on a computer: scroll on a short screen. */
       overflow-y: auto;
       overscroll-behavior: contain;
+    }
+    nav button {
+      min-height: 56px;
+      border-radius: var(--radius);
+      font-size: 0.8125rem;
+    }
+    nav button.active {
+      background: var(--c-accent);
+      box-shadow: inset 3px 0 0 var(--c-brand);
+    }
+  }
+  @media (min-width: 1024px) {
+    .shell {
+      grid-template-columns: 13.5rem minmax(0, 1fr);
+    }
+    main {
+      padding: 1.35rem 1.75rem;
+    }
+    nav {
+      padding: 0.75rem 0.5rem;
+      gap: 2px;
     }
     nav button {
       flex-direction: row;
       justify-content: flex-start;
       gap: 0.75rem;
-      min-height: 44px;
+      min-height: var(--tap);
       padding: 0 0.75rem;
-      border-radius: var(--radius);
       font-size: var(--text);
     }
+  }
+  @media (min-width: 1400px) {
+    main {
+      padding: 1.5rem 2.25rem;
+    }
+  }
+  /* Hover only where there is a mouse: on a touchscreen it would stay lit after a tap. */
+  @media (min-width: 720px) and (hover: hover) {
     nav button:hover {
       background: var(--c-accent);
-    }
-    nav button.active {
-      background: var(--c-accent);
-      box-shadow: inset 3px 0 0 var(--c-brand);
     }
   }
   .viewing {

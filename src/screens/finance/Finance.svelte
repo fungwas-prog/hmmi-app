@@ -304,7 +304,7 @@
 
 <style>
   .finance {
-    max-width: 60rem;
+    max-width: var(--measure-work);
     margin: 0 auto;
     display: grid;
     /* minmax(0, …): wide tables scroll inside their card instead of widening the page. */

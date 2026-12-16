@@ -177,7 +177,7 @@
 
 <style>
   .hymn {
-    max-width: 40rem;
+    max-width: var(--measure-read);
     margin: 0 auto 5rem;
   }
   .top,

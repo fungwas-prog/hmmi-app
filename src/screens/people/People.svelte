@@ -189,7 +189,7 @@
 
 <style>
   .people {
-    max-width: 44rem;
+    max-width: var(--measure-wide);
     margin: 0 auto 5rem;
   }
   .seg {
@@ -318,10 +318,8 @@
     color: var(--c-bg);
   }
   /* Wide screens: people in columns. */
-  @media (min-width: 1100px) {
-    .people {
-      max-width: 76rem;
-    }
+  /* Two columns when the list has about 720 px, three from about 1180 (beside the menu). */
+  @media (min-width: 820px) {
     .list {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -332,7 +330,7 @@
       border-top: 0;
     }
   }
-  @media (min-width: 1500px) {
+  @media (min-width: 1400px) {
     .list {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }

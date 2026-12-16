@@ -95,9 +95,11 @@
       background-color 0.14s ease,
       color 0.14s ease;
   }
-  .close:hover {
-    background: var(--c-surface-hover);
-    color: var(--c-text);
+  @media (hover: hover) {
+    .close:hover {
+      background: var(--c-surface-hover);
+      color: var(--c-text);
+    }
   }
   .body {
     padding: 1rem 1.25rem 1.25rem;

@@ -385,7 +385,7 @@
     color: var(--c-bg);
   }
   .register {
-    max-width: 60rem;
+    max-width: var(--measure-wide);
     margin: 0 auto 5rem;
   }
   .controls {
