@@ -746,8 +746,15 @@ service cloud.firestore {
             && validWho() && opMeta();
         }
         function was() { return resource.data.get('status', 'proposed'); }
+        // Their own lines only ('lines'): named on the line, which waits for the Elders.
+        function ownsLine(p) {
+          return isMember() && 'lines' in rightsIn(p) && myPerson() in data().get('whoIds', [])
+            && data().get('status', 'proposed') == 'proposed';
+        }
         allow read: if sees(plan(), 'budget') || treasuryProject(plan());
-        allow create: if can(plan(), 'budget') && line() && (data().get('status', 'proposed') == 'proposed' || isElder());
+        allow create: if line() && (
+          (can(plan(), 'budget') && (data().get('status', 'proposed') == 'proposed' || isElder()))
+          || (ownsLine(plan()) && data().get('requestId', null) == null && data().get('spent', null) == null));
         allow update: if line() && (
           isElder()
           || (can(plan(), 'budget') && (
@@ -757,8 +764,12 @@ service cloud.firestore {
                 || (was() in ['approved', 'rejected'] && data().status == 'proposed')))
           // The buyer records the purchase.
           || (onTeam(plan()) && myPerson() in resource.data.get('whoIds', []) && was() == 'approved'
-              && data().status == 'bought' && changed().hasOnly(['status', 'spent', 'opId', 'device', 'tapAt'])));
-        allow delete: if (can(plan(), 'budget') && was() == 'proposed') || isElder();
+              && data().status == 'bought' && changed().hasOnly(['status', 'spent', 'opId', 'device', 'tapAt']))
+          // One's own line: changed while waiting, or sent back to wait for the Elders again.
+          || (ownsLine(plan()) && myPerson() in resource.data.get('whoIds', []) && was() != 'bought'
+              && !('requestId' in changed()) && !('spent' in changed())));
+        allow delete: if ((can(plan(), 'budget') || ('lines' in rightsIn(plan())
+            && myPerson() in resource.data.get('whoIds', []))) && was() == 'proposed') || isElder();
 
         // Receipts and photos of what was bought, from the buyer or whoever keeps the budget.
         match /files/{fileId} {

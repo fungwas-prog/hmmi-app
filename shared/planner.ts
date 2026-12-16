@@ -5,20 +5,27 @@
  */
 import { addDays } from './attendance.js';
 
-export type Right = 'lead' | 'details' | 'programme' | 'tasks' | 'budget' | 'team';
+export type Right = 'lead' | 'details' | 'programme' | 'tasks' | 'budget' | 'lines' | 'team';
 export const RIGHTS: Record<Exclude<Right, 'lead'>, string> = {
   details: 'Details (name, date, place)',
   programme: 'Programme',
   tasks: 'Tasks',
   budget: 'Budget',
+  lines: 'Their own budget lines (adds and prices them)',
   team: 'Team and who can see',
 };
 /** Starting rights for common roles; any role can be given its own. */
 export const ROLE_PRESETS: { role: string; rights: Right[]; note: string }[] = [
   { role: 'Project lead', rights: ['lead'], note: 'Everything, including the team' },
+  {
+    role: 'Project manager',
+    rights: ['team', 'details', 'tasks'],
+    note: 'Runs the preparations and the team; reports progress',
+  },
   { role: 'Moderator', rights: ['programme'], note: 'Runs the programme for the day' },
   { role: 'Secretary', rights: ['tasks', 'details'], note: 'Keeps the tasks and details' },
   { role: 'Budget officer', rights: ['budget'], note: 'Keeps the budget' },
+  { role: 'Budget contributor', rights: ['lines'], note: 'Adds and prices their own budget lines' },
   { role: 'Electrician', rights: [], note: 'Ticks off their own tasks' },
   { role: 'Team member', rights: [], note: 'Sees the plan; ticks off their own tasks' },
 ];
@@ -35,9 +42,11 @@ export interface TeamMember {
 
 /** What this person may change on a plan (Elders: everything). */
 export function rightsFor(plan: Pick<PlanDoc, 'members'>, personId: string, elder: boolean): Set<Right> {
-  if (elder) return new Set(['lead', 'details', 'programme', 'tasks', 'budget', 'team']);
+  const all: Right[] = ['lead', 'details', 'programme', 'tasks', 'budget', 'lines', 'team'];
+  if (elder) return new Set(all);
   const mine = plan.members[personId]?.rights ?? [];
-  return new Set(mine.includes('lead') ? ['lead', 'details', 'programme', 'tasks', 'budget', 'team'] : mine);
+  // The whole budget includes one's own lines.
+  return new Set(mine.includes('lead') ? all : mine.includes('budget') ? [...mine, 'lines'] : mine);
 }
 
 /** Whether this person sees a part of a plan. */

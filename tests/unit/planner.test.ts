@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   TEMPLATES,
   runSheet,
+  rightsFor,
   approvedBudget,
   budgetTotal,
   countdown,
@@ -239,5 +240,19 @@ describe('the run sheet', () => {
     expect(t.startTime).toBe('19:00');
     expect(t.programme.map((p) => p.item)).toContain('Intercession');
     expect(t.budget.map((b) => b.item)).toContain('Speakers ×2');
+  });
+});
+
+describe('rights of one’s own lines', () => {
+  it('gives the budget keeper their own lines too, and a contributor only those', () => {
+    const plan = {
+      members: {
+        a: { name: 'A', role: 'Budget officer', rights: ['budget' as const] },
+        b: { name: 'B', role: 'Budget contributor', rights: ['lines' as const] },
+      },
+    };
+    expect(rightsFor(plan, 'a', false).has('lines')).toBe(true);
+    expect([...rightsFor(plan, 'b', false)]).toEqual(['lines']);
+    expect(rightsFor(plan, 'x', true).has('lines')).toBe(true);
   });
 });

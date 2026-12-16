@@ -56,6 +56,9 @@
   const canProg = $derived(my.has('programme'));
   const canTasks = $derived(my.has('tasks'));
   const canBudget = $derived(my.has('budget'));
+  // Their own lines only (e.g. the electricals, or the Deacons' needs): add them, price them.
+  const canLines = $derived(my.has('lines'));
+  const ownLine = (l: BudgetLine) => canBudget || (canLines && mine(l) && l.status !== 'bought');
   const canTeam = $derived(my.has('team'));
   // The Treasury sees a project's budget (to check requests against it), not its other parts.
   const treasury = $derived(isTreasurer(roles));
@@ -403,8 +406,11 @@
     const l = editLine!;
     const amount = l.text.trim() ? parseAmount(l.text) : 0;
     if (!l.item.trim() || amount === null) return;
-    // A new estimate goes back to the Elders for approval.
-    const back = !elder && l.id && amount !== budget.find((b) => b.id === l.id)?.amount && l.status !== 'proposed';
+    // Someone keeping only their own lines stays named on them.
+    if (!canBudget && !l.whoIds.includes(personId)) l.whoIds = [personId, ...l.whoIds];
+    // A new estimate goes back to the Elders for approval (any change, for one's own lines).
+    const back =
+      !elder && l.id && l.status !== 'proposed' && (!canBudget || amount !== budget.find((b) => b.id === l.id)?.amount);
     await put(
       `budget/${l.id || crypto.randomUUID().slice(0, 12)}`,
       lineData(l, { amount, ...(back ? { status: 'proposed' as const, decidedBy: null } : {}) }),
@@ -796,22 +802,26 @@
                     <Icon name="receipt" size={18} /> Bought
                   </button>
                 {/if}
-                {#if canBudget}
+                {#if ownLine(l)}
                   <button
                     onclick={() => (editLine = { ...l, text: l.amount ? String(l.amount) : '' })}
                     aria-label="Edit {l.item}"
                   >
                     <Icon name="edit" size={18} />
                   </button>
-                  <button class="x" onclick={() => remove(`budget/${l.id}`, l.id)} aria-label="Remove {l.item}">
-                    ✕
-                  </button>
+                  {#if canBudget || l.status === 'proposed'}<button
+                      class="x"
+                      onclick={() => remove(`budget/${l.id}`, l.id)}
+                      aria-label="Remove {l.item}"
+                    >
+                      ✕
+                    </button>{/if}
                 {/if}
               </div>
             </li>
           {/each}
         </ul>
-        {#if canBudget}<button
+        {#if canBudget || canLines}<button
             class="btn small"
             onclick={() =>
               (editLine = {
@@ -822,7 +832,7 @@
                 decidedBy: null,
                 spent: null,
                 requestId: null,
-                whoIds: [],
+                whoIds: canBudget ? [] : [personId],
                 whoOthers: [],
                 text: '',
               })}

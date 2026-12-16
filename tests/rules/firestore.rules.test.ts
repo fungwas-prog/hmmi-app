@@ -1543,3 +1543,53 @@ describe('Treasury-funded projects', () => {
     await assertSucceeds(getDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ01/files/f1')));
   });
 });
+
+describe('budget lines of one’s own', () => {
+  it('lets a contributor add and price only their own lines, which wait for the Elders', async () => {
+    const jones = () => db('u-jones', { roles: ['member'], personId: 'p-jones' });
+    const deacon = () => db('u-dea', { roles: ['member', 'deacon'], personId: 'p-dea' });
+    await seed('plans/night', {
+      kind: 'event',
+      title: 'Overnight',
+      date: '2027-01-15',
+      status: 'planning',
+      open: false,
+      show: {},
+      members: {
+        'p-jones': { name: 'Jones', role: 'Budget contributor', rights: ['lines'] },
+        'p-dea': { name: 'Dee', role: 'Budget contributor', rights: ['lines'] },
+      },
+      memberIds: ['p-jones', 'p-dea'],
+    });
+    const line = (who: string[], extra: Record<string, unknown> = {}) => ({
+      item: 'Speakers ×2',
+      amount: 0,
+      status: 'proposed',
+      whoIds: who,
+      whoOthers: [],
+      who: null,
+      decidedBy: null,
+      spent: null,
+      requestId: null,
+      ...meta(),
+      ...extra,
+    });
+    const L = 'plans/night/budget/';
+    await assertSucceeds(setDoc(doc(jones(), `${L}spk`), line(['p-jones'])));
+    await assertFails(setDoc(doc(jones(), `${L}x1`), line(['p-dea'])));
+    await assertFails(setDoc(doc(jones(), `${L}x2`), line(['p-jones'], { status: 'approved' })));
+    // Prices it while it waits; not someone else's line.
+    await assertSucceeds(setDoc(doc(jones(), `${L}spk`), line(['p-jones'], { amount: 1500 })));
+    await assertSucceeds(setDoc(doc(deacon(), `${L}water`), line(['p-dea'], { item: 'Water' })));
+    await assertFails(setDoc(doc(jones(), `${L}water`), line(['p-jones'], { item: 'Water', amount: 1 })));
+    await assertFails(deleteDoc(doc(jones(), `${L}water`)));
+    // Approved: changing it sends it back to wait; it cannot approve itself or ask the Treasury.
+    await seed(`${L}spk`, { ...line(['p-jones'], { amount: 1500 }), status: 'approved', decidedBy: 'Eli' });
+    await assertFails(setDoc(doc(jones(), `${L}spk`), line(['p-jones'], { amount: 1600, status: 'approved' })));
+    await assertSucceeds(setDoc(doc(jones(), `${L}spk`), line(['p-jones'], { amount: 1600 })));
+    await assertFails(
+      setDoc(doc(jones(), `${L}spk`), line(['p-jones'], { amount: 1600, requestId: 'REQ-2027-AAAAA' })),
+    );
+    await assertSucceeds(deleteDoc(doc(deacon(), `${L}water`)));
+  });
+});

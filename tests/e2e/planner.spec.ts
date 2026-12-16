@@ -253,8 +253,32 @@ test('the overnight programme: moderators confirm who is ready, then tick it off
   await pick(team, 'People', 'Sam Sparky');
   await team.getByLabel('Role', { exact: true }).selectOption('Moderator');
   await team.getByRole('button', { name: '+ Add 1' }).click();
+  await pick(team, 'People', 'Zed Member');
+  await team.getByLabel('Role', { exact: true }).selectOption('Budget contributor');
+  await team.getByRole('button', { name: '+ Add 1' }).click();
   await team.getByRole('button', { name: 'Save team' }).click();
   await expect(team.getByRole('status')).toHaveText('Saved.');
+
+  // Zed keeps only his own lines: adds and prices one; the others are not his to change.
+  const zed = await as(browser, base, 'zed@example.com');
+  await openPlanner(zed);
+  await zed.getByTestId('plan').filter({ hasText: 'Overnight Prayer Programme' }).click();
+  await zed.getByRole('tab', { name: 'Budget' }).click();
+  await expect(zed.getByRole('button', { name: 'Edit Speakers ×2' })).toHaveCount(0);
+  await expect(zed.getByRole('button', { name: /Ask Treasury|Approve/ })).toHaveCount(0);
+  await zed.getByRole('button', { name: '+ Budget line' }).click();
+  const zl = zed.getByRole('dialog', { name: 'New budget line' });
+  await zl.getByLabel('For', { exact: true }).fill('Rope and bucket');
+  await zl.getByLabel('Estimate (K)').fill('150');
+  await zl.getByRole('button', { name: 'Save' }).click();
+  const rope = zed.getByTestId('budget-line').filter({ hasText: 'Rope and bucket' });
+  await expect(rope).toContainText('Waiting for approval');
+  await expect(rope).toContainText('Zed Member');
+  await expect(rope.getByRole('button', { name: 'Edit Rope and bucket' })).toBeVisible();
+  await expect(zed.getByRole('button', { name: 'Changes on this phone' }).getByRole('img')).toHaveAccessibleName(
+    'Up to date',
+    { timeout: 15_000 },
+  );
 
   // Before the night: Sam follows up and marks who is ready.
   const sam = await as(browser, base, 'sam@example.com');
