@@ -1310,12 +1310,24 @@ describe('planner', () => {
     await assertSucceeds(setDoc(doc(usher(), 'plans/p1/budget/b1'), line()));
     await assertFails(setDoc(doc(usher(), 'plans/p1/budget/b2'), line({ amount: -5 })));
     await assertFails(setDoc(doc(mod(), 'plans/p1/budget/b3'), line()));
-    // Only Elders approve; the buyer then records what it cost.
+    // Only Elders approve, and only once there is a quote for the price; the buyer then records what it cost.
     await assertFails(setDoc(doc(usher(), 'plans/p1/budget/b1'), line({ status: 'approved' })));
-    await assertSucceeds(setDoc(doc(elder(), 'plans/p1/budget/b1'), line({ status: 'approved', decidedBy: 'Eli' })));
+    await assertFails(setDoc(doc(elder(), 'plans/p1/budget/b1'), line({ status: 'approved', decidedBy: 'Eli' })));
+    await assertFails(
+      setDoc(
+        doc(elder(), 'plans/p1/budget/b1'),
+        line({ status: 'approved', decidedBy: 'Eli', amount: 0, quote: 'Shop' }),
+      ),
+    );
+    await assertSucceeds(
+      setDoc(doc(elder(), 'plans/p1/budget/b1'), line({ status: 'approved', decidedBy: 'Eli', quote: 'Puma, 16 Dec' })),
+    );
     await assertFails(setDoc(doc(usher(), 'plans/p1/budget/b1'), line({ status: 'approved', amount: 900 })));
     await assertSucceeds(
-      setDoc(doc(sparky(), 'plans/p1/budget/b1'), line({ status: 'bought', spent: 580, decidedBy: 'Eli' })),
+      setDoc(
+        doc(sparky(), 'plans/p1/budget/b1'),
+        line({ status: 'bought', spent: 580, decidedBy: 'Eli', quote: 'Puma, 16 Dec' }),
+      ),
     );
     await assertFails(deleteDoc(doc(usher(), 'plans/p1/budget/b1')));
     // The buyer adds the receipt; someone outside the team cannot.

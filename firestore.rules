@@ -774,7 +774,8 @@ service cloud.firestore {
       match /budget/{lineId} {
         function line() {
           return data().keys().hasOnly(['item', 'amount', 'who', 'whoIds', 'whoOthers', 'status', 'decidedBy', 'spent',
-                                        'requestId', 'opId', 'device', 'tapAt'])
+                                        'requestId', 'quote', 'opId', 'device', 'tapAt'])
+            && optStr('quote', 300)
             && str(data().item, 200) && (data().amount is int || data().amount is float)
             && data().amount >= 0 && data().amount < 100000000 && optStr('requestId', 40)
             && data().get('status', 'proposed') in ['proposed', 'approved', 'rejected', 'bought']
@@ -783,6 +784,11 @@ service cloud.firestore {
             && validWho() && opMeta();
         }
         function was() { return resource.data.get('status', 'proposed'); }
+        // Approved only once priced and quoted (where the price comes from).
+        function quotedIfApproving(before) {
+          return data().get('status', 'proposed') != 'approved' || before == 'approved'
+            || (data().amount > 0 && str(data().get('quote', ''), 300));
+        }
         // Their own lines only ('lines'): named on the line, which waits for the Elders.
         function ownsLine(p) {
           return isMember() && 'lines' in rightsIn(p) && myPerson() in data().get('whoIds', [])
@@ -790,21 +796,30 @@ service cloud.firestore {
         }
         allow read: if sees(plan(), 'budget') || treasuryProject(plan());
         allow create: if line() && (
-          (can(plan(), 'budget') && (data().get('status', 'proposed') == 'proposed' || isElder()))
+          (can(plan(), 'budget') && (data().get('status', 'proposed') == 'proposed' || (isElder() && quotedIfApproving('proposed'))))
           || (ownsLine(plan()) && data().get('requestId', null) == null && data().get('spent', null) == null));
-        allow update: if line() && (
-          isElder()
-          || (can(plan(), 'budget') && (
-                (data().get('status', 'proposed') == was() && (was() != 'approved' || data().amount == resource.data.amount)
-                 && was() != 'bought')
-                || (was() == 'approved' && data().status == 'bought' && data().amount == resource.data.amount)
-                || (was() in ['approved', 'rejected'] && data().status == 'proposed')))
-          // The buyer records the purchase.
-          || (onTeam(plan()) && myPerson() in resource.data.get('whoIds', []) && was() == 'approved'
-              && data().status == 'bought' && changed().hasOnly(['status', 'spent', 'opId', 'device', 'tapAt']))
-          // One's own line: changed while waiting, or sent back to wait for the Elders again.
-          || (ownsLine(plan()) && myPerson() in resource.data.get('whoIds', []) && was() != 'bought'
-              && !('requestId' in changed()) && !('spent' in changed())));
+        // Worked out once (the rules have a budget of steps per request). Only an Elder can make
+        // a line approved, so the quote is checked on that path alone.
+        function lineUpdate() {
+          let p = plan();
+          let w = was();
+          let st = data().get('status', 'proposed');
+          let named = myPerson() in resource.data.get('whoIds', []);
+          let r = rightsIn(p);
+          let keeper = isMember() && ('budget' in r || 'lead' in r);
+          return (isElder() && quotedIfApproving(w))
+            || (keeper && (
+                  (st == w && (w != 'approved' || data().amount == resource.data.amount) && w != 'bought')
+                  || (w == 'approved' && st == 'bought' && data().amount == resource.data.amount)
+                  || (w in ['approved', 'rejected'] && st == 'proposed')))
+            // The buyer records the purchase.
+            || (named && w == 'approved' && st == 'bought' && myPerson() in p.get('memberIds', [])
+                && changed().hasOnly(['status', 'spent', 'opId', 'device', 'tapAt']))
+            // One's own line: changed while waiting, or sent back to wait for the Elders again.
+            || (named && isMember() && 'lines' in r && myPerson() in data().get('whoIds', []) && st == 'proposed'
+                && w != 'bought' && !('requestId' in changed()) && !('spent' in changed()));
+        }
+        allow update: if line() && lineUpdate();
         allow delete: if ((can(plan(), 'budget') || ('lines' in rightsIn(plan())
             && myPerson() in resource.data.get('whoIds', []))) && was() == 'proposed') || isElder();
 

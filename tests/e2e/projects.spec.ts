@@ -91,6 +91,7 @@ test('a gift for a new project; a second Treasurer confirms it; the lead asks wi
   const line = lee.getByRole('dialog');
   await line.getByLabel('For', { exact: true }).fill('Iron sheets');
   await line.getByLabel(/Estimate/).fill('600');
+  await line.getByLabel(/Quote/).fill('Solwezi Hardware, 16 Dec');
   await press(line.getByRole('button', { name: 'Save' }));
   await openProject(pam, 'Church roof');
   await pam

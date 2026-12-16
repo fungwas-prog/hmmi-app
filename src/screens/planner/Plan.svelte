@@ -36,6 +36,7 @@
     type PlanDoc,
     renumber,
     runSheet,
+    quoted,
     lineWords,
     guestReminders,
     type PlanTask,
@@ -132,7 +133,9 @@
   const done = $derived(tasks.filter((t) => t.done).length);
   const approvedTotal = $derived(budgetTotal(budget.filter((l) => l.status === 'approved' || l.status === 'bought')));
   const spentTotal = $derived(budget.reduce((t, l) => t + (l.spent ?? 0), 0));
-  const waiting = $derived(budget.filter((l) => l.status === 'proposed' && l.amount > 0));
+  // Waiting for the Elders: priced and quoted. Lines still needing a quote are counted apart.
+  const waiting = $derived(budget.filter((l) => l.status === 'proposed' && quoted(l)));
+  const needQuote = $derived(budget.filter((l) => l.status === 'proposed' && !quoted(l)));
   const reminders = $derived(remindersFor(tasks, programme, budget));
   const guests = $derived(guestReminders(tasks, programme, budget));
   let copiedGuest = $state('');
@@ -241,6 +244,7 @@
         decidedBy: s(d.get('decidedBy')),
         spent: typeof d.get('spent') === 'number' ? (d.get('spent') as number) : null,
         requestId: s(d.get('requestId')),
+        quote: s(d.get('quote')),
       }));
     });
   });
@@ -437,6 +441,7 @@
       decidedBy: x.decidedBy,
       spent: x.spent,
       requestId: x.requestId,
+      quote: x.quote?.trim().slice(0, 300) || null,
       ...whoData(x),
     };
   };
@@ -774,7 +779,7 @@
         <p class="muted">
           Approved {kwacha(approvedTotal)}{spentTotal ? ` · spent ${kwacha(spentTotal)}` : ''}{waiting.length
             ? ` · ${waiting.length} waiting for the Elders`
-            : ''}
+            : ''}{needQuote.length ? ` · ${needQuote.length} need${needQuote.length === 1 ? 's' : ''} a quote` : ''}
         </p>
         {#if elder && waiting.length > 1}
           <button class="btn small" onclick={approveAll}>✓ Approve all {waiting.length}</button>
@@ -821,6 +826,7 @@
                   ? ` · ${l.requestId}${reqStatus[l.requestId] ? ` (${STATUS_LABEL[reqStatus[l.requestId]!]})` : ''}`
                   : ''}
               </div>
+              {#if l.quote}<div class="muted quote" data-testid="quote">Quote: {l.quote}</div>{/if}
               {#if receiptsOf === l.id}
                 <Attachments
                   {uid}
@@ -839,8 +845,10 @@
                 >
                   <Icon name="attach" size={18} /> Receipts
                 </button>
-                {#if elder && (l.status === 'proposed' || l.status === 'rejected') && l.amount > 0}
+                {#if elder && (l.status === 'proposed' || l.status === 'rejected') && quoted(l)}
                   <button class="btn small ok" onclick={() => decide(l, 'approved')}>✓ Approve</button>
+                {:else if elder && l.status === 'proposed'}
+                  <span class="needs-quote">Needs a price and a quote before approval</span>
                 {/if}
                 {#if elder && l.status === 'proposed'}
                   <button class="btn small" onclick={() => decide(l, 'rejected')}>Not approved</button>
@@ -886,6 +894,7 @@
                 decidedBy: null,
                 spent: null,
                 requestId: null,
+                quote: '',
                 whoIds: canBudget ? [] : [personId],
                 whoOthers: [],
                 text: '',
@@ -949,6 +958,18 @@
       <label class="stack">
         Estimate (K) <input bind:value={editLine.text} inputmode="decimal" autocomplete="off" placeholder="0.00" />
       </label>
+      <label class="stack">
+        Quote: where the price is from
+        <input
+          bind:value={editLine.quote}
+          maxlength="300"
+          autocomplete="off"
+          placeholder="e.g. Solwezi Hardware, 16 Dec, K 1,200 (photo under Receipts)"
+        />
+      </label>
+      <p class="muted small">
+        The Elders approve a line once it has a price and a quote. Attach the quotation’s photo under Receipts.
+      </p>
       <PeoplePicker label={lineWords(editLine.item).who} bind:ids={editLine.whoIds} bind:others={editLine.whoOthers} />
       {#if !elder && editLine.status !== 'proposed'}
         <p class="muted">Changing the estimate sends it back to the Elders for approval.</p>
@@ -1378,6 +1399,14 @@
     background: var(--c-ok-bg);
     color: var(--c-ok);
     font-weight: 600;
+  }
+  .needs-quote {
+    font-size: var(--text-sm);
+    color: var(--c-muted);
+    align-self: center;
+  }
+  .quote {
+    font-size: var(--text-sm);
   }
   .badge.ok {
     background: var(--c-ok-bg);

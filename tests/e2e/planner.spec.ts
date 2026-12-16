@@ -80,6 +80,13 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   await pick(ldlg, 'Who buys it', 'Sam Sparky');
   await ldlg.getByRole('button', { name: 'Save' }).click();
   await expect(fuel).toContainText('Waiting for approval');
+  // No approval before a quote for the price.
+  await expect(fuel.getByRole('button', { name: '✓ Approve' })).toHaveCount(0);
+  await expect(fuel).toContainText('Needs a price and a quote before approval');
+  await fuel.getByRole('button', { name: 'Edit Fuel for the generator' }).click();
+  await ldlg.getByLabel(/Quote/).fill('Puma Solwezi, 16 Dec');
+  await ldlg.getByRole('button', { name: 'Save' }).click();
+  await expect(fuel.getByTestId('quote')).toHaveText('Quote: Puma Solwezi, 16 Dec');
   await fuel.getByRole('button', { name: '✓ Approve' }).click();
   await expect(fuel).toContainText('Approved · Pat Admin');
 

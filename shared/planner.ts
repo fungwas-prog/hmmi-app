@@ -127,7 +127,12 @@ export interface BudgetLine extends Who {
   decidedBy: string | null;
   spent: number | null;
   requestId: string | null;
+  /** Where the price comes from (a shop's quotation, who checked it): needed before the Elders approve. */
+  quote?: string | null;
 }
+
+/** A line the Elders can approve: priced, with a quote for that price. */
+export const quoted = (l: Pick<BudgetLine, 'amount' | 'quote'>) => l.amount > 0 && !!l.quote?.trim();
 
 /** "Joe Mwale, Ruth Banda, Youth choir". */
 export function whoLine(w: Who, nameOf: (id: string) => string | undefined): string {
