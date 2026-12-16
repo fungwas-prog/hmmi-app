@@ -5,7 +5,8 @@
   import PersonSheet from './PersonSheet.svelte';
   import FamilySheet from './FamilySheet.svelte';
   import MergeSheet from './MergeSheet.svelte';
-  import { findDuplicates } from '../../../shared/duplicates';
+  import NamesCheck from './NamesCheck.svelte';
+  import { findDuplicates, namesToCheck, pairKey, type DupPair } from '../../../shared/duplicates';
   import { createFamily } from './actions';
 
   let {
@@ -25,6 +26,11 @@
   let reviewing = $state(false);
   // Elders review likely duplicates; worked out on this phone from the roll.
   const duplicates = $derived(elder ? findDuplicates(data.people, data.dismissed) : []);
+  // Names to check (a title alone, one name, Bana / Bashi), for the ushers to complete.
+  const checks = $derived(namesToCheck(data.people.filter((p) => p.status !== 'deceased')));
+  let checking = $state(false);
+  // An Elder deciding whether two records from the list are one person.
+  let mergePair = $state<DupPair[] | null>(null);
 
   const shown = $derived.by(() => {
     const needle = q.trim().toLowerCase();
@@ -97,6 +103,9 @@
       Possible duplicates ({duplicates.length}) — review
     </button>
   {/if}
+  {#if data.ready && checks.length}
+    <button class="dups" onclick={() => (checking = true)}>Names to check ({checks.length}) — complete them</button>
+  {/if}
 
   {#if !data.ready}
     <p class="muted" aria-busy="true">Opening People…</p>
@@ -158,6 +167,34 @@
     person={open}
     onclose={(msg) => {
       open = null;
+      say(msg);
+    }}
+  />
+{/if}
+
+{#if checking}
+  <NamesCheck
+    {checks}
+    {elder}
+    onopen={(p) => {
+      checking = false;
+      open = p;
+    }}
+    onmerge={(a, b) => {
+      checking = false;
+      mergePair = [{ a, b, reason: 'similar-name', key: pairKey(a.id, b.id) }];
+    }}
+    onclose={() => (checking = false)}
+  />
+{/if}
+
+{#if mergePair}
+  <MergeSheet
+    {data}
+    {sync}
+    pairs={mergePair}
+    onclose={(msg) => {
+      mergePair = null;
       say(msg);
     }}
   />

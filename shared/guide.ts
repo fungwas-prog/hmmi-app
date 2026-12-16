@@ -168,6 +168,7 @@ export const GUIDE: GuideTopic[] = [
     for: ['usher', 'deacon', 'elder'],
     steps: [
       'Open a person to edit their details, photo and status. History shows every change.',
+      'Names to check: a title alone (“Bana”), one name only (“Kalenga”) or “Bana / Bashi X” (the mother or father of X), each with who it might be. Open it and give the full name; if it is someone already on the roll, an Elder merges the two (Same person?).',
       'Families: create a family, add its members and their roles (head, spouse, child…).',
       '🌳 Family tree: add father, mother, husband or wife and children, across households. “Fill in the family tree from these roles” links a household in one tap.',
       'Elders: 📱 App access on a person gives them the app: their Google email and roles.',

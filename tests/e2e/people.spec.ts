@@ -9,6 +9,9 @@ test.beforeAll(async () => {
     p1: 'Joseph Mwale',
     p2: 'Ruth Mwale',
     p3: 'Daniel Mwale',
+    'p-kal': 'Kalenga',
+    'p-mk': 'Martha Kalenga',
+    'p-bana': 'Bana Ruth',
   });
   await makeAdmin('pat@example.com', 'p-admin');
   await grant('pat@example.com', 'uma@example.com', 'p-usher', ['usher']);
@@ -113,4 +116,20 @@ test('an Admin gives access before someone first signs in, and it applies when t
   await nav(page).getByRole('button', { name: 'People' }).click();
   await page.getByTestId('person-row').filter({ hasText: 'Daniel Mwale' }).click();
   await expect(page.getByRole('dialog').getByTestId('access-state')).toHaveText('✓ Signs in as daniel@example.com');
+});
+
+test('names to check: an usher sees forms of respect and single names, with who they might be', async ({ page }) => {
+  await signIn(page, 'uma@example.com');
+  await nav(page).getByRole('button', { name: 'People' }).click();
+  await page.getByRole('button', { name: /Names to check \(2\)/ }).click();
+  const list = page.getByRole('dialog', { name: 'Names to check (2)' });
+  const kal = list.getByTestId('name-check').filter({ hasText: 'Kalenga' }).first();
+  await expect(kal).toContainText('Only one name');
+  await expect(kal.getByRole('button', { name: 'Martha Kalenga' })).toBeVisible();
+  // Merging is for an Elder.
+  await expect(list.getByRole('button', { name: /Same person/ })).toHaveCount(0);
+  await expect(list.getByTestId('name-check').filter({ hasText: 'Bana Ruth' })).toContainText('The mother of Ruth');
+  // Opening one lets the usher give the full name.
+  await kal.getByRole('button', { name: 'Kalenga', exact: true }).click();
+  await expect(page.getByRole('dialog').getByLabel('Full name')).toHaveValue('Kalenga');
 });

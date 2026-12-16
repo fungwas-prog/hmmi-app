@@ -26,14 +26,76 @@ export const REASON_LABEL: Record<DupReason, string> = {
   'similar-name': 'Similar name',
 };
 
-/** Lower case, letters only, words in a fixed order ("Banda Grace" = "Grace Banda"). */
-export function nameKey(name: string): string {
-  return name
+/**
+ * Forms of respect, not names: Br, Sr, Mrs, Apostle, Elder… "Bana" (mother of) and
+ * "Bashi" (father of) are followed by the child's name, not the person's own.
+ */
+const TITLES = new Set([
+  'br',
+  'bro',
+  'brother',
+  'sr',
+  'sis',
+  'sister',
+  'mr',
+  'mrs',
+  'ms',
+  'miss',
+  'madam',
+  'mama',
+  'mum',
+  'apostle',
+  'elder',
+  'pastor',
+  'deacon',
+  'deaconess',
+  'dr',
+  'rev',
+  'reverend',
+  'evangelist',
+  'prophet',
+  'prophetess',
+  'bishop',
+  'overseer',
+  'mother',
+  'father',
+]);
+const PARENT: Record<string, 'mother' | 'father'> = { bana: 'mother', bashi: 'father' };
+
+const words = (name: string) =>
+  name
     .toLowerCase()
     .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z\s]/g, ' ')
     .split(/\s+/)
-    .filter(Boolean)
+    .filter(Boolean);
+
+export interface ParsedName {
+  /** The person's own name words, without titles (lower case). */
+  own: string[];
+  /** "Bana Ruth": the mother of someone called Ruth. */
+  parentOf: { role: 'mother' | 'father'; child: string } | null;
+}
+
+/** A name with its titles set aside, and "Bana X" / "Bashi X" read as "mother / father of X". */
+export function parseName(name: string): ParsedName {
+  const ws = words(name).filter((w) => !TITLES.has(w));
+  const at = ws.findIndex((w) => w in PARENT);
+  if (at >= 0) {
+    const child = ws.slice(at + 1).join(' ');
+    return { own: ws.slice(0, at), parentOf: child ? { role: PARENT[ws[at]!]!, child } : null };
+  }
+  return { own: ws, parentOf: null };
+}
+
+/**
+ * Lower case, letters only, titles left out, words in a fixed order
+ * ("Banda Grace" = "Grace Banda" = "Sr Grace Banda"). "Bana Ruth" keeps its Bana.
+ */
+export function nameKey(name: string): string {
+  return words(name)
+    .filter((w) => !TITLES.has(w))
     .sort()
     .join(' ');
 }
@@ -69,7 +131,11 @@ export const pairKey = (x: string, y: string) => (x < y ? `${x}__${y}` : `${y}__
  */
 export function findDuplicates(people: DupCandidate[], dismissed: ReadonlySet<string> = new Set()): DupPair[] {
   const out: DupPair[] = [];
-  const keys = people.map((p) => ({ p, name: nameKey(p.name), phone: phoneKey(p.phone) }));
+  // A name that is only a form of respect ("Bana", "Bana Apostle") says nothing about who it is.
+  const keys = people.map((p) => {
+    const n = parseName(p.name);
+    return { p, name: n.own.length || n.parentOf ? nameKey(p.name) : '', phone: phoneKey(p.phone) };
+  });
   for (let i = 0; i < keys.length; i++) {
     for (let j = i + 1; j < keys.length; j++) {
       const x = keys[i]!;
@@ -91,4 +157,64 @@ export function findDuplicates(people: DupCandidate[], dismissed: ReadonlySet<st
   }
   const rank: Record<DupReason, number> = { 'same-phone': 0, 'same-name': 1, 'similar-name': 2 };
   return out.sort((p, q) => rank[p.reason] - rank[q.reason] || p.a.name.localeCompare(q.a.name));
+}
+
+export type CheckReason = 'title-only' | 'one-name' | 'parent-of';
+
+export interface NameCheck<P> {
+  person: P;
+  reason: CheckReason;
+  /** What to tell the usher. */
+  note: string;
+  /** People on the roll this might be (or, for "Bana X", the X it refers to). */
+  candidates: P[];
+}
+
+const cap = (w: string) => w.replace(/\b[a-z]/g, (c) => c.toUpperCase());
+
+/**
+ * Names to check, for the ushers: a form of respect alone ("Bana"), one name only
+ * ("Kalenga"), or "Bana X" / "Bashi X" (the mother or father of X), each with the
+ * people on the roll it might be. Nothing is changed: an usher fixes the name, an
+ * Elder merges two records if they are one person.
+ */
+export function namesToCheck<P extends { id: string; name: string }>(people: readonly P[]): NameCheck<P>[] {
+  const parsed = people.map((p) => ({ p, n: parseName(p.name) }));
+  const out: NameCheck<P>[] = [];
+  for (const { p, n } of parsed) {
+    if (n.parentOf) {
+      const child = n.parentOf.child.split(' ')[0]!;
+      const candidates = parsed.filter((x) => x.p.id !== p.id && !x.n.parentOf && x.n.own[0] === child).map((x) => x.p);
+      out.push({
+        person: p,
+        reason: 'parent-of',
+        note: `The ${n.parentOf.role} of ${cap(n.parentOf.child)}: add her or his own name${
+          candidates.length ? '; their child may be one of these' : ''
+        }.`,
+        candidates,
+      });
+    } else if (!n.own.length) {
+      out.push({
+        person: p,
+        reason: 'title-only',
+        note: '“' + p.name.trim() + '” is a form of respect, not a name.',
+        candidates: [],
+      });
+    } else if (n.own.length === 1 && n.own[0]!.length >= 3) {
+      const w = n.own[0]!;
+      const candidates = parsed
+        .filter((x) => x.p.id !== p.id && !x.n.parentOf && x.n.own.length > 1 && x.n.own.includes(w))
+        .map((x) => x.p);
+      out.push({
+        person: p,
+        reason: 'one-name',
+        note: candidates.length
+          ? `Only one name. It may be one of these, or someone else: add the full name.`
+          : 'Only one name: add the full name.',
+        candidates,
+      });
+    }
+  }
+  const rank: Record<CheckReason, number> = { 'title-only': 0, 'one-name': 1, 'parent-of': 2 };
+  return out.sort((a, b) => rank[a.reason] - rank[b.reason] || a.person.name.localeCompare(b.person.name));
 }
