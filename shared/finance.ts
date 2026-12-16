@@ -54,6 +54,8 @@ export interface Entry {
   // Collections
   countedBy: string | null;
   verifiedBy: string | null;
+  /** The project (a plan of kind 'project') the gift is for, if any. */
+  planId?: string | null;
   // Review
   status: Status;
   createdBy: string;

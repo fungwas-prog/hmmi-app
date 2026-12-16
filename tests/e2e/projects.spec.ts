@@ -1,0 +1,133 @@
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+import { grant, makeAdmin, openTab, readAll, seedPeople } from './helpers';
+
+test.beforeAll(async () => {
+  await seedPeople({
+    'p-pj-admin': 'Pam Admin',
+    'p-pj-tess': 'Tess Treasurer',
+    'p-pj-lee': 'Lee Lead',
+    'p-pj-giver': 'Gina Giver',
+  });
+  await makeAdmin('pam@example.com', 'p-pj-admin');
+  await grant('pam@example.com', 'tess@example.com', 'p-pj-tess', ['treasurer']);
+  await grant('pam@example.com', 'lee@example.com', 'p-pj-lee', ['member']);
+});
+
+const press = (button: Locator) => button.dispatchEvent('click');
+
+async function as(browser: Browser, baseURL: string | undefined, email: string): Promise<Page> {
+  const page = await (await browser.newContext({ baseURL })).newPage();
+  await page.goto('/');
+  await page.waitForFunction(() => '__hmmiTestSignIn' in window);
+  await page.evaluate(
+    (e) => (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn(e),
+    email,
+  );
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  return page;
+}
+
+async function openProject(page: Page, title: string) {
+  await openTab(page, 'Planner');
+  await page.getByRole('button', { name: 'Projects' }).click();
+  await page.getByText(title).first().click();
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  await page.getByRole('tab', { name: 'Budget' }).click();
+}
+
+test('a gift for a new project; a second Treasurer confirms it; the lead asks within the approved line', async ({
+  browser,
+}, info) => {
+  test.setTimeout(240_000);
+  const base = info.project.use.baseURL;
+
+  // The Treasurer records a gift and starts the project, with Lee as its lead.
+  const tess = await as(browser, base, 'tess@example.com');
+  await openTab(tess, 'Finance');
+  await tess.getByRole('button', { name: '+ Receipt' }).click();
+  const dlg = tess.getByRole('dialog', { name: 'New receipt' });
+  await dlg.getByLabel("Giver (a member, or type a visitor's name)").fill('Gina Giver');
+  await dlg.getByLabel('Category').selectOption('Building Fund');
+  await dlg.getByLabel('Amount (K)').fill('800');
+  await dlg.getByLabel('For a project (optional)').selectOption({ label: '+ A new project…' });
+  await dlg.getByLabel('Project name').fill('Church roof');
+  await dlg.getByLabel('Target date').fill('2027-06-30');
+  await dlg.getByLabel('Project lead (optional)').fill('Lee Lead');
+  await press(dlg.getByRole('button', { name: 'Save receipt' }));
+  await expect(dlg.getByRole('status')).toContainText('for Gina Giver saved · K 800.00');
+  await expect(dlg.getByLabel('For a project (optional)')).toHaveValue(/.+/);
+  await press(dlg.getByRole('button', { name: 'Done' }));
+  await expect(tess.getByTestId('entry').filter({ hasText: 'Gina Giver' })).toContainText('for Church roof');
+
+  // The project knows the gift, never the giver.
+  const find = async () => (await readAll('plans')).find((p) => p.data.title === 'Church roof');
+  await expect.poll(find).toBeTruthy();
+  const plan = (await find())!;
+  expect(plan.data.kind).toBe('project');
+  expect(plan.data.memberIds).toEqual(['p-pj-lee']);
+  await expect.poll(async () => (await readAll(`plans/${plan.id}/allocations`)).length).toBe(1);
+  const [gift] = await readAll(`plans/${plan.id}/allocations`);
+  expect(Object.keys(gift!.data).sort()).toEqual(['amount', 'date', 'fund', 'kind', 'status']);
+  expect(gift!.data.status).toBe('pending');
+
+  // Lee sees it waiting, gift by gift (no name).
+  const lee = await as(browser, base, 'lee@example.com');
+  await openProject(lee, 'Church roof');
+  await expect(lee.getByTestId('funding')).toContainText('Waiting');
+  await expect(lee.getByTestId('confirmed')).toHaveText('K 0.00');
+  await lee.getByText(/Gifts received/).click();
+  await expect(lee.getByTestId('gift')).toHaveCount(1);
+  await expect(lee.getByTestId('gift')).not.toContainText('Gina');
+
+  // A second Treasurer (Pam, an Admin) approves it: the project shows it confirmed.
+  const pam = await as(browser, base, 'pam@example.com');
+  await openTab(pam, 'Finance');
+  await pam.getByTestId('entry').filter({ hasText: 'Gina Giver' }).getByRole('button', { name: '✓ Approve' }).click();
+  await expect(lee.getByTestId('confirmed')).toHaveText('K 800.00', { timeout: 30_000 });
+  await expect(lee.getByTestId('gift')).toContainText('Confirmed');
+
+  // Lee plans a line; the Elders approve it.
+  await lee.getByRole('button', { name: '+ Budget line' }).click();
+  const line = lee.getByRole('dialog');
+  await line.getByLabel('For', { exact: true }).fill('Iron sheets');
+  await line.getByLabel(/Estimate/).fill('600');
+  await press(line.getByRole('button', { name: 'Save' }));
+  await openProject(pam, 'Church roof');
+  await pam
+    .getByTestId('budget-line')
+    .filter({ hasText: 'Iron sheets' })
+    .getByRole('button', { name: '✓ Approve' })
+    .click();
+
+  // Lee asks the Treasury: no more than the line; what was asked shows next time.
+  const sheets = lee.getByTestId('budget-line').filter({ hasText: 'Iron sheets' });
+  await sheets.getByRole('button', { name: 'Ask Treasury' }).click();
+  let ask = lee.getByRole('dialog', { name: 'Ask the Treasury: Iron sheets' });
+  await expect(ask.getByTestId('already')).toContainText('K 0.00');
+  await expect(ask.getByLabel('Amount (K)')).toHaveValue('600');
+  await ask.getByLabel('Amount (K)').fill('700');
+  await expect(ask.getByRole('alert')).toContainText('More than the approved line');
+  await expect(ask.getByRole('button', { name: 'Send to the Treasury' })).toBeDisabled();
+  await ask.getByLabel('Amount (K)').fill('400');
+  await press(ask.getByRole('button', { name: 'Send to the Treasury' }));
+  await expect(sheets).toContainText('asked of the Treasury K 400.00', { timeout: 30_000 });
+
+  await sheets.getByRole('button', { name: 'Ask Treasury' }).click();
+  ask = lee.getByRole('dialog', { name: 'Ask the Treasury: Iron sheets' });
+  await expect(ask.getByTestId('already')).toContainText('K 400.00');
+  await expect(ask.getByLabel('Amount (K)')).toHaveValue('200');
+  await ask.getByLabel('Amount (K)').fill('300');
+  await expect(ask.getByRole('alert')).toContainText('goes past the approved line');
+  await press(ask.getByRole('button', { name: 'Cancel' }));
+
+  // The Treasurer sees the request against the line.
+  await openTab(tess, 'Expenses');
+  const card = tess.getByTestId('request').filter({ hasText: 'Church roof: Iron sheets' });
+  await expect(card.getByTestId('against-line')).toContainText('Approved budget line: K 600.00');
+  await expect(card.getByTestId('against-line')).toContainText('Already requested against this line: K 0.00');
+  await expect(card.getByTestId('against-line')).toContainText('Project gifts confirmed: K 800.00');
+  const reqs = (await readAll('expenseRequests')).filter((r) => r.data.planId === plan.id);
+  expect(reqs.map((r) => [r.data.amount, r.data.lineAmount, r.data.requestedBy !== undefined])).toEqual([
+    [400, 600, true],
+  ]);
+});

@@ -1,0 +1,156 @@
+/**
+ * Treasury-funded projects, on the Auth, Firestore and Functions emulators:
+ * the server copies gifts to a project without the giver and keeps its totals.
+ * Run with: npm run test:functions
+ */
+import { execFileSync } from 'node:child_process';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app';
+import { connectAuthEmulator, getAuth, GoogleAuthProvider, signInWithCredential } from 'firebase/auth';
+import { connectFirestoreEmulator, doc, getDoc, getFirestore, setDoc, Timestamp } from 'firebase/firestore';
+import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
+
+const PROJECT = 'demo-hmmi';
+let env: RulesTestEnvironment;
+const apps: FirebaseApp[] = [];
+
+async function phone(name: string) {
+  const app = initializeApp(
+    { projectId: PROJECT, apiKey: 'demo-key', authDomain: 'localhost' },
+    `pr-${name}-${apps.length}`,
+  );
+  apps.push(app);
+  const auth = getAuth(app);
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  const db = getFirestore(app);
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  const fns = getFunctions(app, 'africa-south1');
+  connectFunctionsEmulator(fns, '127.0.0.1', 5001);
+  const fake = JSON.stringify({ sub: `google-${name}`, email: `${name}@example.com`, email_verified: true });
+  await signInWithCredential(auth, GoogleAuthProvider.credential(fake));
+  return { auth, db, refresh: httpsCallable<unknown, { ok?: boolean; retry?: boolean }>(fns, 'refreshProject') };
+}
+
+async function seed(path: string, data: Record<string, unknown>) {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), path), data);
+  });
+}
+async function read(path: string) {
+  let out: Record<string, unknown> | undefined;
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const d = await getDoc(doc(ctx.firestore(), path));
+    out = d.exists() ? d.data() : undefined;
+  });
+  return out;
+}
+
+const gift = (planId: string | null, amount: number, status: string, extra: Record<string, unknown> = {}) => ({
+  kind: 'receipt',
+  date: '2027-01-03',
+  fund: 'Building Fund',
+  amount,
+  currency: 'ZMW',
+  method: 'Cash',
+  personId: 'p-ann',
+  giverName: 'Ann Phiri',
+  asFamily: false,
+  note: 'In memory of my mother',
+  reference: 'MM-555',
+  status,
+  createdBy: 'u-tr1',
+  createdAt: Timestamp.now(),
+  ...(planId ? { planId } : {}),
+  ...extra,
+});
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({ projectId: PROJECT, firestore: { host: '127.0.0.1', port: 8080 } });
+  await env.clearFirestore();
+  await seed('people/p-admin', { name: 'Pat Admin', kind: 'member', familyId: null, phone: null });
+  await seed('plans/roof', { kind: 'project', title: 'Church roof', date: '2027-06-30', status: 'planning' });
+  await seed('plans/night', { kind: 'event', title: 'Crossover', date: '2026-12-31', status: 'planning' });
+});
+
+afterAll(async () => {
+  await Promise.all(apps.map((a) => deleteApp(a)));
+  await env?.cleanup();
+});
+
+describe('Treasury-funded projects', () => {
+  it('is for signed-in church members only', async () => {
+    const stranger = await phone('stranger');
+    await expect(stranger.refresh({ planId: 'roof' })).rejects.toMatchObject({ code: 'functions/permission-denied' });
+  });
+
+  it('copies gifts to the project without the giver, and keeps its totals', async () => {
+    const pat = await phone('pat');
+    execFileSync('node', ['functions/scripts/grant-admin.mjs', 'pat@example.com', 'p-admin'], {
+      env: { ...process.env, GCLOUD_PROJECT: PROJECT },
+      stdio: 'pipe',
+    });
+    await pat.auth.currentUser!.getIdToken(true);
+
+    await seed('contributions/R2027-AAAA1', gift('roof', 500, 'approved'));
+    await seed('contributions/R2027-AAAA2', gift('roof', 120.5, 'pending'));
+    await seed('contributions/R2027-AAAA3', gift('roof', 999, 'rejected'));
+    await seed('contributions/R2027-AAAA4', gift(null, 70, 'approved'));
+    await seed('expenseRequests/REQ-2027-AAAA1', { planId: 'roof', budgetLineId: 'l1', amount: 300, status: 'paid' });
+    await seed('expenseRequests/REQ-2027-AAAA2', {
+      planId: 'roof',
+      budgetLineId: 'l1',
+      amount: 50,
+      status: 'submitted',
+    });
+    await seed('expenseRequests/REQ-2027-AAAA3', {
+      planId: 'roof',
+      budgetLineId: 'l2',
+      amount: 80,
+      status: 'rejected',
+    });
+
+    expect((await pat.refresh({ planId: 'roof' })).data).toEqual({ ok: true });
+    const a = await read('plans/roof/allocations/R2027-AAAA1');
+    expect(a).toEqual({ date: '2027-01-03', fund: 'Building Fund', amount: 500, kind: 'receipt', status: 'confirmed' });
+    expect((await read('plans/roof/allocations/R2027-AAAA3'))?.status).toBe('voided');
+    expect(await read('plans/roof/allocations/R2027-AAAA4')).toBeUndefined();
+    const t = await read('plans/roof/money/totals');
+    expect(t).toMatchObject({
+      project: true,
+      confirmed: 500,
+      pending: 120.5,
+      gifts: 2,
+      requested: { l1: 350 },
+      paid: 300,
+    });
+
+    // A second Treasurer's approval, then the refresh: confirmed goes up.
+    await seed('contributions/R2027-AAAA2', gift('roof', 120.5, 'approved'));
+    await pat.refresh({ planId: 'roof' });
+    expect(await read('plans/roof/money/totals')).toMatchObject({ confirmed: 620.5, pending: 0 });
+
+    // Running it again changes nothing.
+    await pat.refresh({ planId: 'roof' });
+    expect(await read('plans/roof/money/totals')).toMatchObject({ confirmed: 620.5, pending: 0, gifts: 2 });
+  });
+
+  it('asks the app to try again while the record is still on its way', async () => {
+    const pat = await phone('pat');
+    await pat.auth.currentUser!.getIdToken(true);
+    expect((await pat.refresh({ planId: 'roof', wait: 'contributions/R2027-LATE1' })).data).toEqual({ retry: true });
+    await seed('contributions/R2027-LATE1', gift('roof', 10, 'pending'));
+    expect((await pat.refresh({ planId: 'roof', wait: 'contributions/R2027-LATE1', status: 'approved' })).data).toEqual(
+      {
+        retry: true,
+      },
+    );
+    expect((await pat.refresh({ planId: 'roof', wait: 'contributions/R2027-LATE1' })).data).toEqual({ ok: true });
+    await expect(pat.refresh({ planId: 'roof', wait: 'people/p-admin' })).rejects.toMatchObject({
+      code: 'functions/invalid-argument',
+    });
+    // An event keeps its spending only.
+    expect((await pat.refresh({ planId: 'night' })).data).toEqual({ ok: true });
+    expect(await read('plans/night/money/totals')).toMatchObject({ project: false, confirmed: 0 });
+  });
+});

@@ -14,6 +14,7 @@
   } from '../../../shared/expenses';
   import type { ExpensesData } from '../../lib/data/expenses.svelte';
   import { isTreasurer } from '../../../shared/roles';
+  import { checkRequest } from '../../../shared/projects';
   import { confirmIdentity, secondsSinceSignIn } from '../../lib/auth';
   import Modal from '../../lib/Modal.svelte';
   import Attachments from '../../lib/Attachments.svelte';
@@ -145,6 +146,21 @@
         </span>
         <span class="badge {r.status}">{STATUS_LABEL[r.status]}</span>
       </button>
+      {#if r.planId && r.budgetLineId && r.lineAmount != null && data.totals[r.planId]}
+        {@const t = data.totals[r.planId]!}
+        {@const c = checkRequest(r.amount, { id: r.budgetLineId, amount: r.lineAmount }, t, r.status !== 'rejected')}
+        <div class="against" data-testid="against-line">
+          <span>Approved budget line: <b>{kwacha(r.lineAmount)}</b></span>
+          <span>Already requested against this line: <b>{kwacha(c.already)}</b></span>
+          {#if t.project}<span>
+              Project gifts confirmed: <b>{kwacha(t.confirmed)}</b> · paid out {kwacha(t.paid)}
+            </span>{/if}
+          {#if r.status !== 'paid' && r.status !== 'rejected'}
+            {#if c.overLine}<span class="warn">⚠ With the other requests, this goes past the approved line.</span>{/if}
+            {#if c.overFunds}<span class="warn">⚠ More is asked for this project than its confirmed gifts.</span>{/if}
+          {/if}
+        </div>
+      {/if}
       {#if r.treasurerName || r.elderName || r.paidName}
         <ul class="hist">
           {#if r.treasurerName}
@@ -354,6 +370,19 @@
   }
   .badge.rejected {
     color: var(--c-bad);
+  }
+  .against {
+    display: grid;
+    gap: 0.15rem;
+    margin: 0.4rem 0 0;
+    padding: 0.5rem 0.6rem;
+    border-radius: var(--radius);
+    background: var(--c-bg);
+    font-size: var(--text-sm);
+  }
+  .against .warn {
+    color: var(--c-bad);
+    font-weight: 600;
   }
   .hist {
     margin: 0;

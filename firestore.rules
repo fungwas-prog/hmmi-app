@@ -341,8 +341,11 @@ service cloud.firestore {
         && receiptNo.matches('^[RC][0-9]{4}-[A-Z0-9]{5}$')
         && data().keys().hasOnly(['kind', 'date', 'fund', 'amount', 'currency', 'method', 'reference', 'service',
                                   'note', 'personId', 'giverName', 'familyId', 'asFamily', 'countedBy',
-                                  'verifiedBy', 'status', 'createdBy', 'createdAt', 'opId', 'device', 'tapAt'])
+                                  'verifiedBy', 'status', 'createdBy', 'createdAt', 'planId', 'opId', 'device', 'tapAt'])
         && isDate(data().date)
+        // For a project (a plan of kind 'project'), set when it is recorded and never changed.
+        && (data().get('planId', null) == null || (str(data().planId, 64)
+            && get(/databases/$(database)/documents/plans/$(data().planId)).data.get('kind', 'event') == 'project'))
         && receiptNo.split('-')[0] == (data().kind == 'receipt' ? 'R' : 'C') + data().date.split('-')[0]
         && (data().amount is int || data().amount is float) && data().amount > 0 && data().amount < 100000000
         && data().currency == 'ZMW' && str(data().fund, 60) && str(data().method, 30)
@@ -383,13 +386,27 @@ service cloud.firestore {
     // rejects; an Elder (not the Treasurer who recommended) approves or rejects; the
     // Treasurer marks it paid. Nobody reviews their own request. A rejection says why.
     // Approving and paying need a sign-in within the last 10 minutes. Never deleted.
+    // A request against a plan's budget line: the line is approved, the request is no more
+    // than the line, and whoever asks keeps that plan's budget. (Several requests may share
+    // a line; the server adds them up for the Treasury and the Elders to see.)
+    function validPlanRequest(planId, lineId) {
+      let line = get(/databases/$(database)/documents/plans/$(planId)/budget/$(lineId)).data;
+      return line.get('status', 'proposed') == 'approved' && data().amount <= line.amount
+        && data().lineAmount == line.amount
+        && can(get(/databases/$(database)/documents/plans/$(planId)).data, 'budget');
+    }
     match /expenseRequests/{requestId} {
-      allow read: if isTreasurer() || isElder() || (isLeader() && resource.data.requestedBy == uid());
+      allow read: if isTreasurer() || isElder() || (isMember() && resource.data.requestedBy == uid());
 
-      allow create: if isLeader()
+      allow create: if (isLeader() || (isMember() && data().get('planId', null) != null))
         && requestId.matches('^REQ-[0-9]{4}-[A-Z0-9]{5}$')
         && data().keys().hasOnly(['purpose', 'amount', 'neededBy', 'department', 'fund', 'requesterName', 'date',
+                                  'planId', 'budgetLineId', 'lineAmount',
                                   'status', 'requestedBy', 'createdAt', 'opId', 'device', 'tapAt'])
+        && (data().get('planId', null) == null
+            ? !('budgetLineId' in data()) && !('lineAmount' in data())
+            : str(data().planId, 64) && str(data().get('budgetLineId', ''), 64)
+              && validPlanRequest(data().planId, data().budgetLineId))
         && str(data().purpose, 200)
         && (data().amount is int || data().amount is float) && data().amount > 0 && data().amount < 100000000
         && (data().get('neededBy', null) == null || isDate(data().neededBy))
@@ -432,8 +449,8 @@ service cloud.firestore {
     // The requester or the Treasury adds files at any step; they are never changed or removed.
     match /expenseRequests/{requestId}/files/{fileId} {
       function req() { return get(/databases/$(database)/documents/expenseRequests/$(requestId)).data; }
-      allow read: if isTreasurer() || isElder() || (isLeader() && req().requestedBy == uid());
-      allow create: if (isTreasurer() || (isLeader() && req().requestedBy == uid()))
+      allow read: if isTreasurer() || isElder() || (isMember() && req().requestedBy == uid());
+      allow create: if (isTreasurer() || (isMember() && req().requestedBy == uid()))
         && validFile('expenses/' + requestId + '/', '^(image/.+|application/pdf)$');
       allow update, delete: if false;
     }
@@ -638,6 +655,7 @@ service cloud.firestore {
         || (isMember() && p.get('open', false) == true && p.get('show', {}).get(part, 'team') == 'everyone');
     }
 
+    function treasuryProject(p) { return isTreasurer() && p.get('kind', 'event') == 'project'; }
     match /plans/{planId} {
       function plan() { return get(/databases/$(database)/documents/plans/$(planId)).data; }
       function validPlan() {
@@ -661,8 +679,9 @@ service cloud.firestore {
       function teamOnly() {
         return changed().hasOnly(['members', 'memberIds', 'open', 'show', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt']);
       }
-      allow read: if isElder() || onTeam(resource.data) || (isMember() && resource.data.get('open', false) == true);
-      allow create: if isElder() && validPlan();
+      allow read: if isElder() || onTeam(resource.data) || (isMember() && resource.data.get('open', false) == true)
+        || treasuryProject(resource.data);
+      allow create: if (isElder() || (isTreasurer() && data().get('kind', 'event') == 'project')) && validPlan();
       // Rights worked out once (the rules have a budget of steps per request).
       function updateAllowed() {
         let r = rightsIn(resource.data);
@@ -673,6 +692,18 @@ service cloud.firestore {
       allow update: if (isElder() || (isMember() && updateAllowed())) && validPlan()
         && data().get('kind', 'event') == resource.data.get('kind', 'event');
       allow delete: if isElder();
+
+      // Gifts for a project, one per receipt or collection, kept by the server: date, fund,
+      // amount, kind and status only. Receipt by receipt for the Treasury, Elders and the
+      // Project lead; the totals (money/totals) for all who see the budget.
+      match /allocations/{entryNo} {
+        allow read: if isTreasurer() || isElder() || (isMember() && 'lead' in rightsIn(plan()));
+        allow write: if false;
+      }
+      match /money/{docId} {
+        allow read: if isTreasurer() || isElder() || sees(plan(), 'budget');
+        allow write: if false;
+      }
 
       match /programme/{itemId} {
         allow read: if sees(plan(), 'programme');
@@ -712,7 +743,7 @@ service cloud.firestore {
             && validWho() && opMeta();
         }
         function was() { return resource.data.get('status', 'proposed'); }
-        allow read: if sees(plan(), 'budget');
+        allow read: if sees(plan(), 'budget') || treasuryProject(plan());
         allow create: if can(plan(), 'budget') && line() && (data().get('status', 'proposed') == 'proposed' || isElder());
         allow update: if line() && (
           isElder()

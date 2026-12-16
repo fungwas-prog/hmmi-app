@@ -40,6 +40,11 @@ export interface ExpenseRequest {
   paidDate: string | null;
   paidMethod: string | null;
   paidRef: string | null;
+  /** Asked against a plan's budget line (from the Planner). */
+  planId?: string | null;
+  budgetLineId?: string | null;
+  /** The line's approved amount when asked. */
+  lineAmount?: number | null;
 }
 
 export type Step = 'recommend' | 'reject-treasurer' | 'approve' | 'reject-elder' | 'pay';

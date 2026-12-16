@@ -22,6 +22,7 @@ import type { SyncEngine } from '../sync/engine';
 import { toRequest } from './expenses.svelte';
 import type { ExpenseRequest } from '../../../shared/expenses';
 import { rollUsable } from './roll';
+import { refreshProject } from '../projects';
 
 export interface Giver {
   id: string;
@@ -42,6 +43,25 @@ export interface NewReceipt {
   giverName: string;
   familyId: string | null;
   asFamily: boolean;
+  planId: string | null;
+}
+
+/** A project gifts can be recorded for. */
+export interface Project {
+  id: string;
+  title: string;
+  fund: string | null;
+  date: string;
+  status: string;
+}
+
+export interface NewProject {
+  title: string;
+  date: string;
+  fund: string;
+  /** The Project lead (any member), who can then build the team. */
+  leadId: string | null;
+  leadName: string | null;
 }
 
 export interface NewCollection {
@@ -54,6 +74,7 @@ export interface NewCollection {
   note: string;
   countedBy: string;
   verifiedBy: string;
+  planId: string | null;
 }
 
 const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
@@ -68,6 +89,8 @@ export class FinanceData {
   byYear = $state<Map<string, Entry[]>>(new Map());
   /** Paid expense requests by year of payment. */
   paidByYear = $state<Map<string, ExpenseRequest[]>>(new Map());
+  /** Projects (plans of kind 'project'), for gifts given towards one. */
+  projects = $state<Project[]>([]);
   ready = $state(false);
 
   private stops: Unsubscribe[] = [];
@@ -110,7 +133,54 @@ export class FinanceData {
         },
         () => {},
       ),
+      onSnapshot(
+        query(collection(db, 'plans'), where('kind', '==', 'project')),
+        (snap) =>
+          (this.projects = snap.docs
+            .map((d) => ({
+              id: d.id,
+              title: String(d.get('title') ?? ''),
+              fund: s(d.get('fund')),
+              date: String(d.get('date') ?? ''),
+              status: String(d.get('status') ?? 'planning'),
+            }))
+            .sort((a, b) => a.title.localeCompare(b.title))),
+        () => {},
+      ),
     );
+  }
+
+  projectTitle = (id: string | null | undefined) => (id ? this.projects.find((p) => p.id === id)?.title : undefined);
+
+  /** Starts a project from the Treasury (an Elder or its lead plans the rest). Returns its id. */
+  async newProject(p: NewProject): Promise<string> {
+    const id = crypto.randomUUID().slice(0, 12);
+    const lead = p.leadId ? [p.leadId] : [];
+    await this.sync.submit({
+      path: `plans/${id}`,
+      data: {
+        kind: 'project',
+        fund: p.fund.slice(0, 60) || null,
+        title: p.title.trim().slice(0, 120),
+        date: p.date,
+        startTime: null,
+        endTime: null,
+        location: null,
+        description: null,
+        team: null,
+        status: 'planning',
+        open: false,
+        show: { programme: 'everyone', tasks: 'team', budget: 'team' },
+        members: Object.fromEntries(
+          lead.map((pid) => [pid, { name: (p.leadName ?? '').slice(0, 120), role: 'Project lead', rights: ['lead'] }]),
+        ),
+        memberIds: lead,
+      },
+      byFields: ['createdBy', 'updatedBy'],
+      stamp: ['createdAt', 'updatedAt'],
+      label: `Project: ${p.title.trim()}`,
+    });
+    return id;
   }
 
   /** Keeps the entries of these years loaded (and up to date). */
@@ -200,12 +270,14 @@ export class FinanceData {
         giverName: clean(r.giverName),
         familyId: r.asFamily ? r.familyId : null,
         asFamily: r.asFamily,
+        ...(r.planId ? { planId: r.planId } : {}),
         status: 'pending',
       },
       byFields: ['createdBy'],
       stamp: ['createdAt'],
       label: `Receipt ${id}`,
     });
+    if (r.planId) void refreshProject(r.planId, `contributions/${id}`);
     return id;
   }
 
@@ -225,12 +297,14 @@ export class FinanceData {
         note: clean(c.note),
         countedBy: clean(c.countedBy),
         verifiedBy: clean(c.verifiedBy),
+        ...(c.planId ? { planId: c.planId } : {}),
         status: 'pending',
       },
       byFields: ['createdBy'],
       stamp: ['createdAt'],
       label: `Collection ${id}`,
     });
+    if (c.planId) void refreshProject(c.planId, `contributions/${id}`);
     return id;
   }
 
@@ -245,6 +319,9 @@ export class FinanceData {
       reviewedAt: serverTimestamp(),
       ...(note.trim() ? { reviewNote: note.trim().slice(0, 300) } : {}),
     });
+    // A gift for a project: the project's totals follow.
+    const planId = [...this.byYear.values()].flat().find((e) => e.id === id)?.planId;
+    if (planId) void refreshProject(planId, `contributions/${id}`, status);
   }
 
   close() {
@@ -269,6 +346,7 @@ function toEntry(id: string, d: Record<string, unknown>): Entry {
     giverName: s(d.giverName),
     familyId: s(d.familyId),
     asFamily: d.asFamily === true,
+    planId: s(d.planId),
     countedBy: s(d.countedBy),
     verifiedBy: s(d.verifiedBy),
     status: d.status === 'approved' || d.status === 'rejected' ? d.status : 'pending',

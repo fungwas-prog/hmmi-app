@@ -128,6 +128,8 @@ export const GUIDE: GuideTopic[] = [
       'The lead decides who sees the plan: the team only, or the whole church, part by part (programme, tasks, budget).',
       'Tasks: tick yours when done. Budget: each line has an estimate and who buys it; Elders approve; the buyer taps 🧾 Bought and adds the receipt and a photo.',
       '🔔 Send reminders gives each person their list. 📜 Programme sheet prints the programme with the church’s logo; Elders publish it to Home.',
+      'Projects (a roof, a borehole): the Budget shows gifts confirmed, waiting and still needed. The lead, Elders and the Treasury see each gift (never who gave).',
+      'Ask Treasury on an approved line asks for money against it, up to the line; it shows what was asked against it already.',
     ],
   },
   {
@@ -176,6 +178,7 @@ export const GUIDE: GuideTopic[] = [
       'Record each gift as a receipt (member or giver, fund, amount, method). The app numbers receipts; send one on WhatsApp.',
       'Record the service collection by fund, with who counted and who checked it.',
       'The week shows what came in, what was paid out and the balance; the year view gives each member’s giving.',
+      'A gift for a project: choose it under “For a project”, or start a new one there (with its Project lead). Once a second Treasurer approves the gift, the project shows it confirmed.',
     ],
   },
   {

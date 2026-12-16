@@ -10,7 +10,20 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp, setLogLevel } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  serverTimestamp,
+  Timestamp,
+  setLogLevel,
+  where,
+} from 'firebase/firestore';
 import type { Role } from '../../shared/roles';
 import { addDays, churchDate, serviceId } from '../../shared/attendance';
 
@@ -1386,5 +1399,140 @@ describe("Elders' workspace", () => {
     );
     await assertFails(deleteDoc(doc(elder(), 'workDocs/m1')));
     await assertSucceeds(deleteDoc(doc(member(), 'workDocs/m1')));
+  });
+});
+
+describe('Treasury-funded projects', () => {
+  const lead = () => db('u-lead', { roles: ['member'], personId: 'p-lead' });
+  const helper = () => db('u-help', { roles: ['member'], personId: 'p-help' });
+  const project = (uid: string, extra: Record<string, unknown> = {}) => ({
+    kind: 'project',
+    fund: 'Building Fund',
+    title: 'Church roof',
+    date: '2027-06-30',
+    startTime: null,
+    endTime: null,
+    location: null,
+    description: null,
+    team: null,
+    status: 'planning',
+    open: false,
+    show: {},
+    members: {
+      'p-lead': { name: 'Lee', role: 'Project lead', rights: ['lead'] },
+      'p-help': { name: 'Hal', role: 'Helper', rights: [] },
+    },
+    memberIds: ['p-lead', 'p-help'],
+    createdBy: uid,
+    createdAt: serverTimestamp(),
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+    ...meta(),
+    ...extra,
+  });
+
+  it('lets a Treasurer start and see projects, never event plans', async () => {
+    await assertSucceeds(setDoc(doc(treasurer(), 'plans/roof'), project('u-tr1')));
+    await assertFails(setDoc(doc(treasurer(), 'plans/party'), project('u-tr1', { kind: 'event' })));
+    const noKind = project('u-tr1') as Record<string, unknown>;
+    delete noKind.kind;
+    await assertFails(setDoc(doc(treasurer(), 'plans/noKind'), noKind));
+    await seed('plans/night', { ...project('u-elder', { kind: 'event' }), createdAt: Timestamp.now() });
+    await assertSucceeds(getDoc(doc(treasurer(), 'plans/roof')));
+    await assertFails(getDoc(doc(treasurer(), 'plans/night')));
+    await assertSucceeds(getDocs(query(collection(treasurer(), 'plans'), where('kind', '==', 'project'))));
+    await assertFails(getDocs(collection(treasurer(), 'plans')));
+    // Its budget lines, to check requests against; not the tasks.
+    await seed('plans/roof/budget/l1', { item: 'Iron sheets', amount: 1000, status: 'approved' });
+    await seed('plans/roof/tasks/t1', { title: 'Quotes', done: false });
+    await seed('plans/night/budget/l1', { item: 'Food', amount: 100, status: 'approved' });
+    await assertSucceeds(getDoc(doc(treasurer(), 'plans/roof/budget/l1')));
+    await assertFails(getDoc(doc(treasurer(), 'plans/roof/tasks/t1')));
+    await assertFails(getDoc(doc(treasurer(), 'plans/night/budget/l1')));
+  });
+
+  it('a receipt names a project, set once; nobody writes allocations or totals', async () => {
+    await seed('plans/roof', { ...project('u-elder'), createdAt: Timestamp.now() });
+    await seed('plans/night', { ...project('u-elder', { kind: 'event' }), createdAt: Timestamp.now() });
+    const tr = treasurer();
+    await assertSucceeds(
+      setDoc(doc(tr, 'contributions/R2026-PRJ01'), contribution('u-tr1', 'R2026-PRJ01', { planId: 'roof' })),
+    );
+    await assertFails(
+      setDoc(doc(tr, 'contributions/R2026-PRJ02'), contribution('u-tr1', 'R2026-PRJ02', { planId: 'night' })),
+    );
+    await assertFails(
+      setDoc(doc(tr, 'contributions/R2026-PRJ03'), contribution('u-tr1', 'R2026-PRJ03', { planId: 'nowhere' })),
+    );
+    // The second Treasurer approves; the project cannot be changed then.
+    await seed('contributions/R2026-PRJ04', { ...contribution('u-tr1', 'R2026-PRJ04'), createdAt: Timestamp.now() });
+    await assertFails(
+      updateDoc(doc(treasurer2(), 'contributions/R2026-PRJ04'), {
+        status: 'approved',
+        reviewedBy: 'u-tr2',
+        reviewedAt: serverTimestamp(),
+        planId: 'roof',
+      }),
+    );
+    for (const who of [tr, elder(), lead(), admin()]) {
+      await assertFails(setDoc(doc(who, 'plans/roof/allocations/R2026-PRJ01'), { amount: 1 }));
+      await assertFails(setDoc(doc(who, 'plans/roof/money/totals'), { confirmed: 1e6 }));
+    }
+  });
+
+  it('shows gifts receipt by receipt to the Treasury, Elders and the lead; totals to the budget’s readers', async () => {
+    await seed('plans/roof', { ...project('u-elder'), createdAt: Timestamp.now() });
+    await seed('plans/roof/allocations/R2026-PRJ01', { amount: 500, status: 'confirmed' });
+    await seed('plans/roof/money/totals', { confirmed: 500 });
+    for (const who of [treasurer(), elder(), lead()])
+      await assertSucceeds(getDoc(doc(who, 'plans/roof/allocations/R2026-PRJ01')));
+    await assertFails(getDoc(doc(helper(), 'plans/roof/allocations/R2026-PRJ01')));
+    await assertFails(getDoc(doc(member(), 'plans/roof/allocations/R2026-PRJ01')));
+    // The helper sees the budget (team), so the totals; someone off the team does not.
+    await assertSucceeds(getDoc(doc(helper(), 'plans/roof/money/totals')));
+    await assertSucceeds(getDoc(doc(treasurer(), 'plans/roof/money/totals')));
+    await assertFails(getDoc(doc(member(), 'plans/roof/money/totals')));
+  });
+
+  it('lets the budget’s keeper ask the Treasury against an approved line, up to its amount', async () => {
+    await seed('plans/roof', { ...project('u-elder'), createdAt: Timestamp.now() });
+    await seed('plans/roof/budget/ok', { item: 'Iron sheets', amount: 1000, status: 'approved' });
+    await seed('plans/roof/budget/wait', { item: 'Nails', amount: 200, status: 'proposed' });
+    const ask = (uid: string, line: string, amount: number, lineAmount: number) => ({
+      purpose: 'Church roof: Iron sheets',
+      amount,
+      neededBy: null,
+      department: 'Planner',
+      fund: null,
+      requesterName: 'Lee',
+      date: '2026-12-16',
+      planId: 'roof',
+      budgetLineId: line,
+      lineAmount,
+      status: 'submitted',
+      requestedBy: uid,
+      createdAt: serverTimestamp(),
+      ...meta(),
+    });
+    // An ordinary member who leads the project may ask, within the line.
+    await assertSucceeds(setDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ01'), ask('u-lead', 'ok', 600, 1000)));
+    await assertSucceeds(setDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ02'), ask('u-lead', 'ok', 1000, 1000)));
+    await assertFails(setDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ03'), ask('u-lead', 'ok', 1001, 1000)));
+    await assertFails(setDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ04'), ask('u-lead', 'ok', 100, 5000)));
+    await assertFails(setDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ05'), ask('u-lead', 'wait', 100, 200)));
+    await assertFails(setDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ06'), ask('u-lead', 'gone', 100, 200)));
+    // On the team without the budget right: no.
+    await assertFails(setDoc(doc(helper(), 'expenseRequests/REQ-2026-PRJ07'), ask('u-help', 'ok', 100, 1000)));
+    // A plain member still cannot ask outside a plan.
+    const plain = { ...ask('u-lead', 'ok', 100, 1000) } as Record<string, unknown>;
+    delete plain.planId;
+    delete plain.budgetLineId;
+    delete plain.lineAmount;
+    await assertFails(setDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ08'), plain));
+    // They read their own request and its files.
+    await assertSucceeds(getDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ01')));
+    await assertFails(getDoc(doc(helper(), 'expenseRequests/REQ-2026-PRJ01')));
+    await seed('expenseRequests/REQ-2026-PRJ01/files/f1', { name: 'quote.pdf' });
+    await assertSucceeds(getDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ01/files/f1')));
   });
 });

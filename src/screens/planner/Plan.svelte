@@ -32,7 +32,9 @@
     type PlanTask,
     type ProgrammeItem,
   } from '../../../shared/planner';
-  import { isElder, type Role } from '../../../shared/roles';
+  import { isElder, isTreasurer, type Role } from '../../../shared/roles';
+  import { checkRequest, totalsFrom, type Allocation, type Totals } from '../../../shared/projects';
+  import { refreshProject } from '../../lib/projects';
   import { DEFAULT_FUNDS } from '../../../shared/finance';
   import { notifyOthers } from '../../lib/push';
 
@@ -54,12 +56,19 @@
   const canTasks = $derived(my.has('tasks'));
   const canBudget = $derived(my.has('budget'));
   const canTeam = $derived(my.has('team'));
+  // The Treasury sees a project's budget (to check requests against it), not its other parts.
+  const treasury = $derived(isTreasurer(roles));
+  const treasuryView = $derived(treasury && plan.kind === 'project');
   // Follows the plan: someone added to the team (or a part opened to all) sees it at once.
   const see = $derived({
     programme: seesPart(plan, 'programme', personId, elder),
     tasks: seesPart(plan, 'tasks', personId, elder),
-    budget: seesPart(plan, 'budget', personId, elder),
+    budget: seesPart(plan, 'budget', personId, elder) || treasuryView,
   });
+  // Gift by gift (never who gave): the Treasury, Elders and the Project lead. Others see totals.
+  const seesGifts = $derived(
+    plan.kind === 'project' && (elder || treasury || (plan.members[personId]?.rights ?? []).includes('lead')),
+  );
   // Phones show one part at a time.
   let tab = $state<'programme' | 'tasks' | 'budget'>('programme');
   const mine = (w: { whoIds: string[] }) => w.whoIds.includes(personId);
@@ -70,6 +79,9 @@
   let budget = $state<BudgetLine[]>([]);
   let people = $state<Map<string, { name: string; phone: string | null }>>(new Map());
   let reqStatus = $state<Record<string, RequestStatus>>({});
+  let totals = $state<Totals>(totalsFrom(undefined));
+  let gifts = $state<(Allocation & { id: string })[]>([]);
+  let asking = $state<(BudgetLine & { text: string }) | null>(null);
   let editProg = $state<ProgrammeItem | null>(null);
   let editTask = $state<PlanTask | null>(null);
   let editLine = $state<(BudgetLine & { text: string }) | null>(null);
@@ -207,6 +219,36 @@
       }));
     });
   });
+  // Gifts and spending, kept by the server; brought up to date when the plan is opened.
+  $effect(() => {
+    if (!see.budget) return;
+    let stop: Unsubscribe | null = null;
+    let gone = false;
+    void getDb().then((db) => {
+      if (!gone)
+        stop = onSnapshot(
+          doc(db, `plans/${plan.id}/money/totals`),
+          (d) => (totals = totalsFrom(d.data())),
+          () => {},
+        );
+    });
+    if (navigator.onLine) void refreshProject(plan.id);
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  });
+  $effect(() => {
+    if (!seesGifts) return;
+    return listen(`plans/${plan.id}/allocations`, (docs) => {
+      gifts = docs
+        .map((d) => ({ id: d.id, ...(d.data() as Allocation) }))
+        .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+    });
+  });
+  const stillNeeded = $derived(Math.max(0, approvedTotal - totals.confirmed));
+  const GIFT_STATUS = { confirmed: 'Confirmed', pending: 'Waiting for a second Treasurer', voided: 'Voided' } as const;
+
   // Where each line's request to the Treasury has got to, kept up to date (for those who may see it).
   const requestIds = $derived([...new Set(budget.map((b) => b.requestId).filter((x): x is string => !!x))].join(','));
   $effect(() => {
@@ -360,24 +402,38 @@
     );
     spending = null;
   }
-  async function askTreasury(l: BudgetLine) {
-    if (sure !== `req-${l.id}`) {
-      sure = `req-${l.id}`;
-      return say(`Tap again to ask the Treasury for ${kwacha(l.amount)}`);
-    }
-    sure = '';
+  // Asking the Treasury for money against an approved line: up to the line, with what
+  // was asked against it already (and, for a project, the gifts confirmed) in view.
+  const askCheck = $derived.by(() => {
+    if (!asking) return null;
+    const amount = parseAmount(asking.text) ?? 0;
+    return { amount, ...checkRequest(amount, asking, totals, false) };
+  });
+  function openAsk(l: BudgetLine) {
+    const left = Math.max(0, Math.round((l.amount - (totals.requested[l.id] ?? 0)) * 100) / 100);
+    asking = { ...l, text: left ? String(left) : '' };
+  }
+  async function askTreasury(e: SubmitEvent) {
+    e.preventDefault();
+    const l = asking!;
+    const amount = parseAmount(l.text);
+    if (amount === null) return say('Enter the amount in kwacha');
+    if (amount > l.amount) return say(`No more than the approved ${kwacha(l.amount)}`);
     const id = requestNumber(today);
     const sync = await syncFor(uid);
     await sync.submit({
       path: `expenseRequests/${id}`,
       data: {
         purpose: `${plan.title}: ${l.item}`.slice(0, 200),
-        amount: l.amount,
+        amount,
         neededBy: plan.date >= today ? plan.date : null,
         department: 'Planner',
-        fund: null,
+        fund: plan.kind === 'project' ? plan.fund || null : null,
         requesterName: name.slice(0, 120),
         date: today,
+        planId: plan.id,
+        budgetLineId: l.id,
+        lineAmount: l.amount,
         status: 'submitted',
       },
       byFields: ['requestedBy'],
@@ -385,8 +441,10 @@
       label: `Expense request ${id}`,
     });
     notifyOthers('expense', id);
+    void refreshProject(plan.id, `expenseRequests/${id}`);
     await put(`budget/${l.id}`, lineData(l, { requestId: id }), `Budget: ${l.item}`);
     reqStatus = { ...reqStatus, [id]: 'submitted' };
+    asking = null;
     say(`Sent to the Treasury as ${id}`);
   }
 
@@ -614,6 +672,32 @@
         {#if elder && waiting.length > 1}
           <button class="btn small" onclick={approveAll}>✓ Approve all {waiting.length}</button>
         {/if}
+        {#if plan.kind === 'project'}
+          <div class="funding" data-testid="funding">
+            <div>
+              <span class="muted">Gifts confirmed</span><b data-testid="confirmed">{kwacha(totals.confirmed)}</b>
+            </div>
+            <div><span class="muted">Waiting</span><b>{kwacha(totals.pending)}</b></div>
+            <div><span class="muted">Paid out</span><b>{kwacha(totals.paid)}</b></div>
+            <div><span class="muted">Still needed</span><b>{kwacha(stillNeeded)}</b></div>
+          </div>
+          {#if seesGifts}
+            <details class="gifts">
+              <summary>Gifts received ({gifts.length})</summary>
+              {#if gifts.length}
+                <ul>
+                  {#each gifts as g (g.id)}
+                    <li data-testid="gift" class="g-{g.status}">
+                      <span>{short(g.date)} · {g.fund} · {g.kind === 'collection' ? 'Collection' : 'Receipt'}</span>
+                      <span><b>{kwacha(g.amount)}</b> · {GIFT_STATUS[g.status]}</span>
+                    </li>
+                  {/each}
+                </ul>
+              {:else}<p class="muted">None yet. The Treasury records gifts for this project with each receipt.</p>{/if}
+              <p class="muted small">Who gave stays with the Treasury.</p>
+            </details>
+          {/if}
+        {/if}
         <ul class="lines">
           {#each budget as l (l.id)}
             <li data-testid="budget-line" class="st-{l.status}">
@@ -624,6 +708,8 @@
               <div class="muted">
                 {who(l) ? `Buying: ${who(l)}` : 'Nobody given to buy it yet'}{l.spent !== null
                   ? ` · spent ${kwacha(l.spent)}`
+                  : ''}{totals.requested[l.id]
+                  ? ` · asked of the Treasury ${kwacha(totals.requested[l.id]!)}`
                   : ''}{l.requestId
                   ? ` · ${l.requestId}${reqStatus[l.requestId] ? ` (${STATUS_LABEL[reqStatus[l.requestId]!]})` : ''}`
                   : ''}
@@ -653,9 +739,9 @@
                   <button class="btn small" onclick={() => decide(l, 'rejected')}>Not approved</button>
                 {/if}
                 {#if l.status === 'approved' && (canBudget || mine(l))}
-                  {#if !l.requestId && canBudget}
-                    <button class="btn small" onclick={() => askTreasury(l)}>
-                      {#if sure === `req-${l.id}`}Tap again{:else}<Icon name="cash" size={18} /> Ask Treasury{/if}
+                  {#if canBudget}
+                    <button class="btn small" onclick={() => openAsk(l)}>
+                      <Icon name="cash" size={18} /> Ask Treasury
                     </button>
                   {/if}
                   <button class="btn small" onclick={() => (spending = { ...l, text: String(l.amount) })}>
@@ -772,6 +858,36 @@
       <div class="actions">
         <button type="button" class="btn" onclick={() => (spending = null)}>Cancel</button>
         <button class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </Modal>
+{/if}
+
+{#if asking}
+  <Modal title="Ask the Treasury: {asking.item}" onclose={() => (asking = null)}>
+    <form class="form" onsubmit={askTreasury}>
+      <p>Approved for this line: <b>{kwacha(asking.amount)}</b></p>
+      <p data-testid="already">Already requested against this line: <b>{kwacha(askCheck?.already ?? 0)}</b></p>
+      {#if plan.kind === 'project'}
+        <p class="muted">Gifts confirmed for the project: {kwacha(totals.confirmed)}</p>
+      {/if}
+      <label class="stack">
+        Amount (K) <input bind:value={asking.text} inputmode="decimal" autocomplete="off" />
+      </label>
+      {#if askCheck?.amount && askCheck.amount > asking.amount}
+        <p class="warn" role="alert">More than the approved line: the Treasury cannot accept it.</p>
+      {:else if askCheck?.overLine}
+        <p class="warn" role="alert">With what was asked already, this goes past the approved line.</p>
+      {/if}
+      {#if askCheck?.overFunds}
+        <p class="warn" role="alert">The project has not yet received enough confirmed gifts for this.</p>
+      {/if}
+      <p class="muted">The Treasurer checks it, an Elder approves it, and the Treasurer pays it.</p>
+      <div class="actions">
+        <button type="button" class="btn" onclick={() => (asking = null)}>Cancel</button>
+        <button class="btn btn-primary" disabled={!askCheck?.amount || askCheck.amount > asking.amount}>
+          Send to the Treasury
+        </button>
       </div>
     </form>
   </Modal>
@@ -999,6 +1115,55 @@
     .part-budget {
       grid-column: 1 / -1;
     }
+  }
+  .funding {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    gap: 0.5rem;
+    margin: 0.5rem 0;
+  }
+  .funding > div {
+    display: grid;
+    padding: 0.5rem 0.6rem;
+    border-radius: var(--radius);
+    background: var(--c-bg);
+  }
+  .funding span {
+    font-size: var(--text-sm);
+  }
+  .gifts {
+    margin: 0 0 0.5rem;
+  }
+  .gifts summary {
+    cursor: pointer;
+    font-weight: 600;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+  .gifts ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .gifts li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+    padding: 0.4rem 0;
+    border-top: 1px solid var(--c-border);
+  }
+  .gifts .g-voided {
+    text-decoration: line-through;
+    opacity: 0.6;
+  }
+  .small {
+    font-size: var(--text-sm);
+  }
+  .warn {
+    color: var(--c-bad);
+    font-weight: 600;
   }
   .kind {
     margin: 0;

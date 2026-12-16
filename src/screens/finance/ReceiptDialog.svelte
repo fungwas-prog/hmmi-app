@@ -4,6 +4,7 @@
   import Modal from '../../lib/Modal.svelte';
   import { METHODS, incomeFunds, kwacha, parseAmount, receiptText, type Entry } from '../../../shared/finance';
   import type { FinanceData } from '../../lib/data/finance.svelte';
+  import ProjectPick from './ProjectPick.svelte';
   import { recall, remember, serviceFor, whatsAppTo } from './remember';
 
   let { data, today, onclose }: { data: FinanceData; today: string; onclose: () => void } = $props();
@@ -24,6 +25,7 @@
   let note = $state('');
   let error = $state('');
   let busy = $state(false);
+  let project: ProjectPick;
   let last = $state<{ id: string; who: string; amount: number; link: string | null } | null>(null);
   let whoInput: HTMLInputElement;
 
@@ -52,6 +54,11 @@
     if (!asFamily && !who.trim()) return void (error = 'Enter who gave');
     if (amt === null) return void (error = 'Enter the amount in kwacha, e.g. 150 or 150.50');
     busy = true;
+    const proj = await project.resolve();
+    if ('error' in proj) {
+      busy = false;
+      return void (error = proj.error);
+    }
     const others = (recall().familyFunds ?? []).filter((f) => f !== fund);
     remember({ fund, method, familyFunds: asFamily ? [...others, fund] : others });
     const id = await data.addReceipt({
@@ -67,6 +74,7 @@
       giverName: person ? person.name : who.trim(),
       familyId: asFamily ? familyId : null,
       asFamily,
+      planId: proj.planId,
     });
     const shown = asFamily ? (data.familyName(familyId) ?? 'Family') : (person?.name ?? who.trim());
     const phone =
@@ -149,6 +157,7 @@
       </label>
       <label>Date <input type="date" bind:value={date} max={today} required /></label>
     </div>
+    <ProjectPick bind:this={project} {data} {fund} {today} />
     <label class="stack">Notes <input bind:value={note} autocomplete="off" maxlength="500" /></label>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="actions">

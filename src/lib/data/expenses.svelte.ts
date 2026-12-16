@@ -21,6 +21,8 @@ import { requestNumber, type ExpenseRequest, type Step } from '../../../shared/e
 import { isElder, isTreasurer, type Role } from '../../../shared/roles';
 import type { SyncEngine } from '../sync/engine';
 import { notifyOthers } from '../push';
+import { refreshProject } from '../projects';
+import { totalsFrom, type Totals } from '../../../shared/projects';
 
 const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
 
@@ -48,6 +50,9 @@ export function toRequest(id: string, d: Record<string, unknown>): ExpenseReques
     paidDate: s(d.paidDate),
     paidMethod: s(d.paidMethod),
     paidRef: s(d.paidRef),
+    planId: s(d.planId),
+    budgetLineId: s(d.budgetLineId),
+    lineAmount: typeof d.lineAmount === 'number' ? d.lineAmount : null,
   };
 }
 
@@ -64,7 +69,12 @@ export class ExpensesData {
   funds = $state<Fund[]>(DEFAULT_FUNDS);
   myName = $state('');
   ready = $state(false);
+  /** For requests against a plan's budget: what has been asked per line, and the project's gifts. */
+  totals = $state<Record<string, Totals>>({});
   private stops: Unsubscribe[] = [];
+  // Bookkeeping only (never shown), so not reactive.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  private watched = new Set<string>();
   private named: Promise<void>;
 
   constructor(
@@ -94,6 +104,7 @@ export class ExpensesData {
             .map((d) => toRequest(d.id, d.data()))
             .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
           this.ready = true;
+          for (const r of this.requests) if (r.planId) this.watchTotals(r.planId);
         },
         () => (this.ready = true),
       ),
@@ -133,6 +144,18 @@ export class ExpensesData {
     return id;
   }
 
+  private watchTotals(planId: string) {
+    if (this.watched.has(planId)) return;
+    this.watched.add(planId);
+    this.stops.push(
+      onSnapshot(
+        doc(this.db, `plans/${planId}/money/totals`),
+        (d) => (this.totals = { ...this.totals, [planId]: totalsFrom(d.data()) }),
+        () => {},
+      ),
+    );
+  }
+
   /** One review step (online). */
   async act(id: string, step: Step, note: string, pay?: { date: string; method: string; ref: string }) {
     await this.named;
@@ -167,6 +190,8 @@ export class ExpensesData {
       };
     await updateDoc(doc(this.db, 'expenseRequests', id), change);
     notifyOthers('expense', id);
+    const planId = this.requests.find((r) => r.id === id)?.planId;
+    if (planId) void refreshProject(planId, `expenseRequests/${id}`, String(change.status));
   }
 
   close() {

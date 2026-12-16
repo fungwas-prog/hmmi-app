@@ -3,6 +3,7 @@
   import Modal from '../../lib/Modal.svelte';
   import { METHODS, incomeFunds, kwacha, parseAmount } from '../../../shared/finance';
   import type { FinanceData } from '../../lib/data/finance.svelte';
+  import ProjectPick from './ProjectPick.svelte';
   import { recall, remember, serviceFor } from './remember';
 
   let { data, today, onclose }: { data: FinanceData; today: string; onclose: (msg?: string) => void } = $props();
@@ -21,6 +22,7 @@
   let note = $state('');
   let error = $state('');
   let busy = $state(false);
+  let project: ProjectPick;
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
@@ -32,6 +34,11 @@
     if (countedBy.trim().toLowerCase() === verifiedBy.trim().toLowerCase())
       return void (error = 'The person who verifies should not be the one who counted');
     busy = true;
+    const proj = await project.resolve();
+    if ('error' in proj) {
+      busy = false;
+      return void (error = proj.error);
+    }
     remember({ by: countedBy.trim() });
     const id = await data.addCollection({
       date,
@@ -43,6 +50,7 @@
       note,
       countedBy,
       verifiedBy,
+      planId: proj.planId,
     });
     onclose(`Collection ${id} saved · ${kwacha(amt)}`);
   }
@@ -78,6 +86,7 @@
         {#each data.people as p (p.id)}<option value={p.name}></option>{/each}
       </datalist>
     </div>
+    <ProjectPick bind:this={project} {data} {fund} {today} />
     <label class="stack">Notes <input bind:value={note} autocomplete="off" maxlength="500" /></label>
     <p class="hint">Two people should count cash together, and both names go on the collection.</p>
     {#if error}<p class="error" role="alert">{error}</p>{/if}

@@ -234,7 +234,9 @@
               <span class="amt">{kwacha(e.amount)}</span>
             </div>
             <div class="sub">
-              {short(e.date)} · {e.id} · {e.fund} · {e.method}{e.reference ? ` · ${e.reference}` : ''}
+              {short(e.date)} · {e.id} · {e.fund} · {e.method}{e.reference ? ` · ${e.reference}` : ''}{e.planId
+                ? ` · for ${data.projectTitle(e.planId) ?? 'a project'}`
+                : ''}
               {#if e.kind === 'collection'}· counted by {e.countedBy ?? '—'}, verified by {e.verifiedBy ?? '—'}{/if}
               {#if e.note}· {e.note}{/if}
             </div>

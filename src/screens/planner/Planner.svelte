@@ -19,7 +19,7 @@
   } from '../../../shared/planner';
   import { addDays } from '../../../shared/attendance';
   import { DEFAULT_FUNDS } from '../../../shared/finance';
-  import { isElder, type Role } from '../../../shared/roles';
+  import { isElder, isTreasurer, type Role } from '../../../shared/roles';
   import Plan from './Plan.svelte';
   import PeoplePicker from '../../lib/PeoplePicker.svelte';
 
@@ -102,6 +102,8 @@
       : {
           mine: query(col, where('memberIds', 'array-contains', personId)),
           open: query(col, where('open', '==', true)),
+          // The Treasury sees projects (to record gifts and pay for them), never event plans.
+          ...(isTreasurer(roles) ? { projects: query(col, where('kind', '==', 'project')) } : {}),
         };
     for (const [k, q] of Object.entries(qs))
       stops.push(
