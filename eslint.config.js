@@ -6,6 +6,9 @@ import ts from 'typescript-eslint';
 export default ts.config(
   {
     ignores: [
+      'src/lib/voice/piper-phonemize.js',
+      'public/voice/**',
+      '.cache/**',
       'dist',
       'android',
       'functions/lib',

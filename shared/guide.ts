@@ -53,7 +53,8 @@ export const GUIDE: GuideTopic[] = [
     steps: [
       'Choose the translation (KJV or BSB), then the book and chapter, or type a passage such as “John 3:16”.',
       'Tap or click verses to select them (several at once). Then Copy, Share (WhatsApp and others) or Read from there aloud. Tap a verse again to leave it out; Clear to start again.',
-      'A A changes the text size. 🔊 Read aloud reads verse by verse, into the next chapter.',
+      'A A changes the text size. Read aloud reads verse by verse, into the next chapter; Pause and Resume start the verse again.',
+      'Reading voice (at the bottom of the Bible) chooses the voice for the Bible and for studies. On the web you can download a more natural voice (Cori or Northern English), once, on Wi-Fi: it then reads even with no signal. In the Android app, more voices can be added in the phone’s settings under Text-to-speech.',
       'Save the Bible on your phone once (on Wi-Fi) to read it with no internet. On Wi-Fi the app does this by itself.',
     ],
   },

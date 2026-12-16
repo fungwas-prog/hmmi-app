@@ -1,10 +1,24 @@
+import { readdirSync, rmSync } from 'node:fs';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+
+// The Android app reads aloud with the phone's own voices, so it leaves out the
+// downloadable voices (public/voice/, about 160 MB) that the web app offers.
+// ONNX Runtime's own copy of its .wasm is unused (the voice worker loads /voice/ort/).
+const noVoicesInApp = (): Plugin => ({
+  name: 'hmmi-no-voices-in-app',
+  apply: 'build',
+  closeBundle() {
+    for (const f of readdirSync('dist/assets')) if (/^ort-wasm.*\.wasm$/.test(f)) rmSync(`dist/assets/${f}`);
+    if (process.env.CAPACITOR_BUILD === 'true') rmSync('dist/voice', { recursive: true, force: true });
+  },
+});
 
 export default defineConfig({
   plugins: [
     svelte(),
+    noVoicesInApp(),
     VitePWA({
       // The app asks before switching to a new version ("New version, tap to refresh"),
       // instead of silently serving the old copy (Version 55, finding 8).
@@ -35,7 +49,18 @@ export default defineConfig({
           'icons/{favicon-32,icon-192,apple-touch-icon}.png',
           'logo-256.png',
         ],
+        // Downloadable voices are fetched only when someone asks for one (Bible → Reading voice).
+        globIgnores: ['voice/**'],
+        runtimeCaching: [
+          {
+            // Once downloaded (into this cache, by src/lib/voice/piper.ts), voices work offline.
+            urlPattern: ({ url }) => url.pathname.startsWith('/voice/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'hmmi-voice-v1' },
+          },
+        ],
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/voice\//],
         cleanupOutdatedCaches: true,
         // Push notifications (public/push-sw.js).
         importScripts: ['push-sw.js'],

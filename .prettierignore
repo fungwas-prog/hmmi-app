@@ -4,3 +4,7 @@ functions/lib
 package-lock.json
 functions/package-lock.json
 firestore-debug.log
+public/voice
+public/content
+.cache
+src/lib/voice/piper-phonemize.js

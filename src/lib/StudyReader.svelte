@@ -12,6 +12,7 @@
   import type { Ref } from '../../shared/bible';
   import type { SermonNote } from '../../shared/library';
   import { plain, studyOf, type Block, type Piece } from '../../shared/study';
+  import { canSpeak, loadVoices, prepare, say, type Reading } from './speech.svelte';
 
   let { note, onbible, onclose }: { note: SermonNote; onbible: (r: Ref) => void; onclose: () => void } = $props();
 
@@ -84,7 +85,7 @@
     }
     return q;
   });
-  const canSpeak = 'speechSynthesis' in window;
+  loadVoices();
   let at = $state(-1); // the sentence being read, or -1
   let playing = $state(false);
   const speakingPart = $derived(at >= 0 ? queue[at]?.part : undefined);
@@ -95,42 +96,48 @@
       return 1;
     }
   })();
-  function voice() {
-    const vs = speechSynthesis.getVoices();
-    for (const lang of ['en-GB', 'en-ZA', 'en-NG', 'en-KE']) {
-      const v = vs.find((x) => x.lang === lang);
-      if (v) return v;
-    }
-    return vs.find((x) => x.lang.startsWith('en')) ?? null;
-  }
-  function say(i: number) {
+  // The voice is the one chosen in the Bible (Reading voice); one sentence at a time.
+  let current: Reading | null = null;
+  let run = 0;
+  let failed = $state(false);
+  async function read(i: number, token: number) {
+    if (token !== run) return;
     if (i >= queue.length) return stop();
     const was = queue[at]?.part;
     at = i;
     playing = true;
     if (queue[i]!.part !== was) jump(queue[i]!.part);
-    const u = new SpeechSynthesisUtterance(queue[i]!.text);
-    u.rate = rate;
-    u.lang = 'en-GB';
-    const v = voice();
-    if (v) u.voice = v;
-    u.onend = () => {
-      if (playing && at === i) say(i + 1);
-    };
-    speechSynthesis.speak(u);
+    if (queue[i + 1]) prepare(queue[i + 1]!.text);
+    current = say(queue[i]!.text, rate);
+    try {
+      await current.done;
+    } catch {
+      if (token === run) {
+        stop();
+        failed = true;
+      }
+      return;
+    }
+    void read(i + 1, token);
+  }
+  function halt() {
+    run++;
+    current?.stop();
+    current = null;
   }
   function play() {
-    speechSynthesis.cancel();
-    say(Math.max(0, at));
+    halt();
+    failed = false;
+    void read(Math.max(0, at), run);
   }
   function pause() {
+    halt();
     playing = false;
-    speechSynthesis.cancel();
   }
   function stop() {
+    halt();
     playing = false;
     at = -1;
-    if (canSpeak) speechSynthesis.cancel();
   }
   /** The first sentence of the part before or after the one being read. */
   function skip(step: 1 | -1) {
@@ -139,9 +146,8 @@
     const target = ids[Math.max(0, Math.min(ids.length - 1, here + step))];
     const i = queue.findIndex((q) => q.part === target);
     if (i < 0) return;
-    speechSynthesis.cancel();
-    playing = true;
-    say(i);
+    halt();
+    void read(i, run);
   }
 
   // Phone Back closes the study (a history entry of its own), as for the Bible layer.
@@ -296,7 +302,7 @@
     </article>
   </div>
 
-  {#if canSpeak}
+  {#if canSpeak()}
     <div class="dock" role="group" aria-label="Read aloud">
       {#if at >= 0}
         <button class="icon" onclick={() => skip(-1)} aria-label="Previous part"><Icon name="prev" size={20} /></button>
@@ -314,6 +320,11 @@
         <button class="btn" onclick={stop}>Stop</button>
       {/if}
     </div>
+    {#if failed}
+      <p class="fail" role="status">
+        This voice could not read here. Choose another in the Bible, under Reading voice.
+      </p>
+    {/if}
   {/if}
 </div>
 
@@ -544,6 +555,19 @@
     border-radius: 999px;
     background: var(--c-surface);
     box-shadow: var(--shadow-md);
+  }
+  .fail {
+    position: absolute;
+    left: 1rem;
+    right: 1rem;
+    bottom: calc(4.75rem + env(safe-area-inset-bottom));
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius);
+    background: var(--c-text);
+    color: var(--c-bg);
+    font-size: var(--text-sm);
+    text-align: center;
   }
   .dock .btn {
     border-radius: 999px;

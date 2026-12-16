@@ -17,8 +17,8 @@
     "test:functions": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions --project demo-hmmi \"vitest run --project functions\"",
     "test:e2e": "npm run build:emulator && npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions,storage --project demo-hmmi \"playwright test\"",
     "test:all": "npm run test && npm run test:rules && npm run test:functions && npm run test:e2e",
-    "build:android:test": "node scripts/build-content.mjs && CAPACITOR_BUILD=true vite build --mode hmmi-test && cap sync android",
-    "build:android:live": "node scripts/build-content.mjs && CAPACITOR_BUILD=true vite build --mode hmmi-live && cap sync android",
+    "build:android:test": "CAPACITOR_BUILD=true node scripts/build-content.mjs && CAPACITOR_BUILD=true vite build --mode hmmi-test && cap sync android",
+    "build:android:live": "CAPACITOR_BUILD=true node scripts/build-content.mjs && CAPACITOR_BUILD=true vite build --mode hmmi-live && cap sync android",
     "content": "node scripts/build-content.mjs",
     "prebuild": "node scripts/build-content.mjs"
   },
@@ -47,10 +47,12 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@capacitor-community/text-to-speech": "^9.0.0",
     "@capacitor-firebase/authentication": "^8.7.0",
     "@capacitor-firebase/messaging": "^8.7.0",
     "@capacitor/app": "^9.0.2",
     "@capacitor/core": "^9.1.1",
+    "@diffusionstudio/piper-wasm": "^1.0.0",
     "@tiptap/core": "^3.35.2",
     "@tiptap/extension-highlight": "^3.35.2",
     "@tiptap/extension-superscript": "^3.35.2",
@@ -62,7 +64,8 @@
     "@tonejs/midi": "^2.0.28",
     "dexie": "^4.4.7",
     "firebase": "^12.19.0",
-    "lucide": "^1.92.0"
+    "lucide": "^1.92.0",
+    "onnxruntime-web": "^1.31.1"
   },
   "engines": {
     "node": ">=24"

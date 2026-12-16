@@ -81,3 +81,5 @@ console.log(
       .join(', ') || 'none'
   }; ${hymnsFile} (${cis.length} + ${sdah.length} hymns), ${tunes.cis.length + tunes.sdah.length + tunes.elder.length} tunes, ${(tuneBytes / 1e6).toFixed(1)} MB`,
 );
+
+await import('./build-voices.mjs');

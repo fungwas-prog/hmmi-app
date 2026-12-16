@@ -12,6 +12,8 @@
     type Translation,
   } from '../../../shared/bible';
   import { bibleContent } from '../../lib/content/bible.svelte';
+  import VoiceSettings from '../../lib/VoiceSettings.svelte';
+  import { canSpeak, loadVoices, prepare, say, type Reading } from '../../lib/speech.svelte';
 
   /** A passage to open at (from Home's readings); otherwise where the reader left off. */
   let { open = null }: { open?: { book: number; chapter: number; verse?: number } | null } = $props();
@@ -144,49 +146,55 @@
     go(r.book, r.chapter, r.verse ?? null);
   }
 
-  // Read aloud, verse by verse, carrying on into the next chapter (as in Version 55).
-  function voice() {
-    const vs = speechSynthesis.getVoices();
-    for (const lang of ['en-GB', 'en-ZA', 'en-NG', 'en-KE']) {
-      const v = vs.find((x) => x.lang === lang);
-      if (v) return v;
-    }
-    return vs.find((x) => x.lang.startsWith('en')) ?? null;
-  }
+  // Read aloud, verse by verse, carrying on into the next chapter (as in Version 55), with
+  // the voice chosen in the Bible's settings. Pause stops and Resume starts the verse again:
+  // the browser's own pause is unreliable on Android.
+  loadVoices();
+  let current: Reading | null = null;
+  let run = 0;
   function speak(from: number) {
-    if (!('speechSynthesis' in window)) return void (saveMsg = 'Reading aloud is not available here');
-    speechSynthesis.cancel();
-    const say = (i: number) => {
-      if (!reading) return;
+    if (!canSpeak()) return void (saveMsg = 'Reading aloud is not available here');
+    current?.stop();
+    const token = ++run;
+    const next = async (i: number) => {
+      if (token !== run || !reading || reading.paused) return;
       if (i > verses.length) {
         if (book && chapter < book.c.length) {
           chapter += 1;
           remember();
-          void tick().then(() => say(1));
+          void tick().then(() => next(1));
         } else stopReading();
         return;
       }
       reading = { verse: i, paused: false };
       document.getElementById(`v${i}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      const u = new SpeechSynthesisUtterance(verses[i - 1]!.replace(/[[\]]/g, ''));
-      u.rate = rate;
-      u.lang = 'en-GB';
-      const v = voice();
-      if (v) u.voice = v;
-      u.onend = () => say(i + 1);
-      speechSynthesis.speak(u);
+      if (verses[i]) prepare(verses[i]);
+      current = say(verses[i - 1]!, rate);
+      try {
+        await current.done;
+      } catch {
+        if (token === run) {
+          stopReading();
+          saveMsg = 'This voice could not read here. Choose another under “Reading voice”.';
+        }
+        return;
+      }
+      void next(i + 1);
     };
     reading = { verse: from, paused: false };
-    say(from);
+    void next(from);
   }
   function pause() {
     if (!reading) return;
-    if (reading.paused) speechSynthesis.resume();
-    else speechSynthesis.pause();
-    reading = { ...reading, paused: !reading.paused };
+    if (reading.paused) return speak(reading.verse);
+    reading = { ...reading, paused: true };
+    run++;
+    current?.stop();
   }
   function stopReading() {
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    run++;
+    current?.stop();
+    current = null;
     reading = null;
   }
   onDestroy(stopReading);
@@ -365,6 +373,11 @@
       </button>
     {/if}
     {#if saveMsg}<p role="status">{saveMsg}</p>{/if}
+  </details>
+
+  <details class="offline">
+    <summary>Reading voice</summary>
+    <VoiceSettings {rate} />
   </details>
 </section>
 

@@ -1,0 +1,115 @@
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { grant, makeAdmin, seedPeople } from './helpers';
+
+// The site's real Content-Security-Policy (firebase.json), so the voice engine is tested
+// under the same rules as on the web: nothing loaded from elsewhere, WebAssembly allowed.
+const hosting = JSON.parse(readFileSync('firebase.json', 'utf8')).hosting as {
+  headers: { source: string; headers: { key: string; value: string }[] }[];
+}[];
+const LIVE_CSP = hosting[0]!.headers.flatMap((h) => h.headers).find((h) => h.key === 'Content-Security-Policy')!.value;
+// Plus the local emulators the tests talk to.
+const CSP = LIVE_CSP.replace('connect-src', 'connect-src http://127.0.0.1:* ws://127.0.0.1:* http://localhost:*');
+
+// Rewriting the page's headers (to add the policy) makes Chrome treat it as a public site,
+// which may not reach the emulators on this machine; let it, for this test only.
+test.use({
+  launchOptions: {
+    args: [
+      '--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessChecks',
+    ],
+  },
+});
+
+test.beforeAll(async () => {
+  await seedPeople({ 'p-admin': 'Pat Admin', 'p-mo': 'Mo Member' });
+  await makeAdmin('pat@example.com', 'p-admin');
+  await grant('pat@example.com', 'mo@example.com', 'p-mo', ['member']);
+});
+
+async function withPolicy(page: Page) {
+  const origin = new URL(test.info().project.use.baseURL!).origin;
+  await page.route(
+    (url) => url.origin === origin,
+    async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': CSP } });
+    },
+  );
+  // Notes each sound played (a downloaded voice plays WAV audio) and how long it is.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __plays: number[] };
+    w.__plays = [];
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      this.addEventListener('loadedmetadata', () => w.__plays.push(this.duration), { once: true });
+      this.muted = true;
+      return play.call(this);
+    };
+  });
+}
+
+async function openBible(page: Page) {
+  await page.goto('/');
+  await page.waitForFunction(() => '__hmmiTestSignIn' in window);
+  await page.evaluate(() =>
+    (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('mo@example.com'),
+  );
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Bible' }).click();
+  await expect(page.locator('#v16')).toBeVisible();
+}
+const plays = (page: Page) => page.evaluate(() => (window as unknown as { __plays: number[] }).__plays);
+
+test('download a reading voice from our own site; it reads the Bible, also with no signal', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180_000);
+  const elsewhere: string[] = [];
+  page.on('request', (r) => {
+    if (/jsdelivr|cdnjs|huggingface|hf\.co/.test(r.url())) elsewhere.push(r.url());
+  });
+  await withPolicy(page);
+  await openBible(page);
+  await page.waitForFunction(async () => !!(await navigator.serviceWorker?.ready));
+
+  await page.getByText('Reading voice', { exact: true }).click();
+  const voices = page.getByTestId('voice-settings');
+  const cori = voices.getByRole('listitem').filter({ hasText: 'Cori' });
+  // Not on Wi-Fi (as far as the browser knows): the size is confirmed with a second tap.
+  await cori.getByRole('button', { name: /^Download \(\d+ MB\)$/ }).click();
+  await cori.getByRole('button', { name: /^Tap again: \d+ MB on mobile data$/ }).click();
+  await expect(voices.getByText(/^Downloaded\./)).toBeVisible({ timeout: 120_000 });
+  await expect(cori.getByText('In use')).toBeVisible();
+  await expect(voices.getByRole('combobox', { name: 'Voice' })).toHaveValue('piper:en_GB-cori-medium');
+
+  // It speaks: real audio, about as long as the sentence.
+  await voices.getByRole('button', { name: 'Try it' }).click();
+  await expect.poll(async () => (await plays(page)).length, { timeout: 60_000 }).toBeGreaterThan(0);
+  expect((await plays(page))[0]).toBeGreaterThan(1);
+
+  // Reading the chapter aloud uses it, verse by verse.
+  await page.getByRole('button', { name: 'Read aloud' }).click();
+  await expect(page.getByText(/Reading verse \d+…/)).toBeVisible();
+  await expect.poll(async () => (await plays(page)).length, { timeout: 60_000 }).toBeGreaterThan(2);
+  await page.getByRole('button', { name: '❚❚ Pause' }).click();
+  await expect(page.getByText(/Paused verse \d+…/)).toBeVisible();
+  await page.getByRole('button', { name: '■ Stop' }).click();
+
+  // With no signal, in a fresh page, the voice still reads (from the phone's copy).
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('#v16')).toBeVisible({ timeout: 20_000 });
+  const before = (await plays(page)).length;
+  await page.getByText('Reading voice', { exact: true }).click();
+  await voices.getByRole('button', { name: 'Try it' }).click();
+  await expect.poll(async () => (await plays(page)).length, { timeout: 60_000 }).toBeGreaterThan(before);
+  await context.setOffline(false);
+
+  // Removing it frees the space and goes back to the phone's voices.
+  await cori.getByRole('button', { name: 'Remove' }).click();
+  await expect(cori.getByRole('button', { name: /^Download/ })).toBeVisible();
+  await expect(voices.getByRole('combobox', { name: 'Voice' })).toHaveValue('');
+
+  expect(elsewhere, 'no voice file comes from another site').toEqual([]);
+});
