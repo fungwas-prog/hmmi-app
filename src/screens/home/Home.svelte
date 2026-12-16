@@ -10,6 +10,9 @@
   import TodayWord from './TodayWord.svelte';
   import TodayCard from './TodayCard.svelte';
   import ProgrammeSheet from '../../lib/ProgrammeSheet.svelte';
+  import StudyReader from '../../lib/StudyReader.svelte';
+  import type { SermonNote } from '../../../shared/library';
+  import { hasStudy, studyOf } from '../../../shared/study';
   import HomeEditor, { type Kind, type Values } from './HomeEditor.svelte';
   import { current, fastingLine, latestNotes, sabbathLine, upcoming } from '../../../shared/home';
   import { isCare, isLeader, isUsher, type Role, type Tab } from '../../../shared/roles';
@@ -39,17 +42,7 @@
     onbible: (r: Ref) => void;
   } = $props();
 
-  interface Note {
-    id: string;
-    date: string;
-    service: string;
-    sermonTitle: string | null;
-    preacher: string | null;
-    readings: string | null;
-    prayerPoints: string | null;
-    notes: string | null;
-    leadersOnly: boolean;
-  }
+  type Note = SermonNote;
   interface Event {
     id: string;
     title: string;
@@ -89,6 +82,8 @@
   let meetings = $state<Meeting[]>(DEFAULT_MEETINGS);
   let deptNames = $state<string[]>([]);
   let editing = $state<{ kind: Kind; id: string | null; initial: Values } | null>(null);
+  // The service notes open as a study to read.
+  let reading = $state<Note | null>(null);
   let toast = $state('');
   let birthdays = $state<Birthday[]>([]);
   let phones = $state<Record<string, string | null>>({});
@@ -235,6 +230,8 @@
             sermonTitle: s(d.get('sermonTitle')),
             preacher: s(d.get('preacher')),
             readings: s(d.get('readings')),
+            bigIdea: s(d.get('bigIdea')),
+            takeaways: s(d.get('takeaways')),
             prayerPoints: s(d.get('prayerPoints')),
             notes: s(d.get('notes')),
             leadersOnly: d.get('leadersOnly') === true,
@@ -335,6 +332,12 @@
       {#if fasting}<p class="fast"><Icon name="care" size={18} /> <span>{fasting}</span></p>{/if}
     </div>
     <img class="crest" src="/logo-256.png" alt="" width="56" height="56" />
+    <div class="hero-meta">
+      <span class="pill" title="Your roles in the app">
+        <span class="visually-hidden">Your roles in the app: </span><span data-testid="roles">{roleLabels}</span>
+      </span>
+      {#each duties as d (d.id)}<span class="pill"><b>{d.role ?? 'Member'}</b> · {d.dept}</span>{/each}
+    </div>
   </section>
 
   <TodayCard {uid} {elder} name={name || fallbackName} />
@@ -360,7 +363,8 @@
           {#if elder}<button class="btn small" onclick={() => edit('notes', n.id, n)}>Edit</button>{/if}
         </h3>
         {#if n.sermonTitle}<p class="sermon">“{n.sermonTitle}”</p>{/if}
-        {#if n.preacher}<p><b>Preacher:</b> {n.preacher}</p>{/if}
+        {#if n.preacher}<p class="muted"><b>Preacher:</b> {n.preacher}</p>{/if}
+        {#if n.bigIdea}<p class="idea">{n.bigIdea}</p>{/if}
         {#if n.readings}
           <p class="readings">
             <b>Readings:</b>
@@ -380,11 +384,13 @@
             {#each lines(n.prayerPoints) as l, i (i)}<li>{l}</li>{/each}
           </ul>
         {/if}
-        {#if n.notes}
-          <details>
-            <summary>Programme and notes</summary>
-            {#each lines(n.notes) as l, i (i)}<p>{l}</p>{/each}
-          </details>
+        {#if hasStudy(n)}
+          <div class="study">
+            <button class="btn small btn-primary" onclick={() => (reading = n)}>
+              <Icon name="notes" size={18} /> Read the study
+            </button>
+            <span class="muted">{studyOf(n).minutes} min read</span>
+          </div>
         {/if}
       </section>
     {/each}
@@ -446,7 +452,10 @@
 
     {#if soonBirthdays.length || !mineKnown}
       <section class="panel" aria-labelledby="bd">
-        <h3 id="bd"><Icon name="cake" size={20} /> Birthdays this week</h3>
+        <h3 id="bd">
+          <Icon name="cake" size={20} />
+          {soonBirthdays.length ? 'Birthdays this week' : 'Your birthday'}
+        </h3>
         {#each soonBirthdays as b (b.personId)}
           {@const link = canGreet ? whatsApp(phones[b.personId] ?? null, birthdayWish(b.name)) : null}
           <div class="bday" data-testid="birthday">
@@ -462,12 +471,11 @@
                 <Icon name="chat" size={18} /> Greet
               </a>{/if}
           </div>
-        {:else}
-          <p class="muted">No birthdays in the coming week.</p>
         {/each}
         {#if !mineKnown}
           <form
             class="mybday"
+            class:alone={!soonBirthdays.length}
             onsubmit={(e) => {
               e.preventDefault();
               void saveMyBirthday();
@@ -491,19 +499,12 @@
         {/if}
       </section>
     {/if}
-
-    <section class="panel" aria-labelledby="mine">
-      <h3 id="mine">You</h3>
-      <p>Your roles in the app: <span data-testid="roles">{roleLabels}</span>.</p>
-      {#if duties.length}
-        <p><b>Where you serve</b></p>
-        <ul class="duties">
-          {#each duties as d (d.id)}<li><b>{d.role ?? 'Member'}</b> · {d.dept}</li>{/each}
-        </ul>
-      {/if}
-    </section>
   </div>
 </div>
+
+{#if reading}
+  <StudyReader note={reading} {onbible} onclose={() => (reading = null)} />
+{/if}
 
 {#if editing}
   <HomeEditor
@@ -533,10 +534,10 @@
     gap: 0.75rem;
   }
   .hero {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
+    gap: 0.6rem 1rem;
     padding: 1rem 1.25rem;
     border-radius: var(--radius-lg);
     border: 1px solid color-mix(in srgb, var(--c-brand) 18%, var(--c-border));
@@ -553,6 +554,36 @@
     background: #fff;
     object-fit: cover;
     box-shadow: var(--shadow-sm);
+  }
+  /* Roles and where the person serves, as small labels under the greeting. */
+  .hero-meta {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .pill {
+    padding: 0.15rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--c-brand) 20%, var(--c-border));
+    background: color-mix(in srgb, var(--c-surface) 75%, transparent);
+    font-size: var(--text-sm);
+  }
+  .idea {
+    margin: 0.5rem 0;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius);
+    background: var(--c-accent);
+    font-family: var(--font-hymn);
+  }
+  .study {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    margin-top: 0.75rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--c-border);
   }
   .hero h2 {
     margin: 0;
@@ -640,10 +671,6 @@
   .cal b {
     font-size: 1.2rem;
   }
-  .duties {
-    margin: 0.25rem 0 0;
-    padding-left: 1.2rem;
-  }
   .muted {
     color: var(--c-muted);
     font-size: var(--text-sm);
@@ -684,6 +711,11 @@
     padding-top: 0.5rem;
     border-top: 1px solid var(--c-border);
     font-size: var(--text-sm);
+  }
+  .mybday.alone {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
   }
   .mybday .row {
     display: flex;

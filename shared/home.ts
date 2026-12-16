@@ -9,7 +9,7 @@ export function isLastSabbath(date: string): boolean {
 /** The greeting line for the day: Sabbath, its eve, or nothing special. */
 export function sabbathLine(date: string): string | null {
   const d = weekday(date);
-  if (d === 6) return 'Happy Sabbath! 🙏';
+  if (d === 6) return 'Happy Sabbath!';
   if (d === 5) return 'The Sabbath begins at sunset. Have a blessed Sabbath.';
   return null;
 }

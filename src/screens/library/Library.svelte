@@ -10,6 +10,8 @@
   import { isElder, isLeader, type Role } from '../../../shared/roles';
 
   import Media from './Media.svelte';
+  import StudyReader from '../../lib/StudyReader.svelte';
+  import { hasStudy, studyOf } from '../../../shared/study';
   import Devotions from './Devotions.svelte';
 
   let {
@@ -46,6 +48,7 @@
   let q = $state('');
   let open = $state('');
   let shown = $state(30);
+  let reading = $state<SermonNote | null>(null);
   let stop: Unsubscribe | null = null;
 
   const found = $derived(searchNotes(notes, q, today));
@@ -80,6 +83,8 @@
           sermonTitle: s(d.get('sermonTitle')),
           preacher: s(d.get('preacher')),
           readings: s(d.get('readings')),
+          bigIdea: s(d.get('bigIdea')),
+          takeaways: s(d.get('takeaways')),
           prayerPoints: s(d.get('prayerPoints')),
           notes: s(d.get('notes')),
           leadersOnly: d.get('leadersOnly') === true,
@@ -137,6 +142,7 @@
         </button>
         {#if open === n.id}
           <div class="body">
+            {#if n.bigIdea}<p class="idea">{n.bigIdea}</p>{/if}
             {#if n.readings}
               <p class="readings">
                 <b>Readings:</b>
@@ -156,9 +162,13 @@
                 {#each lines(n.prayerPoints) as l, i (i)}<li>{l}</li>{/each}
               </ul>
             {/if}
-            {#if n.notes}
-              <p><b>Programme and notes</b></p>
-              {#each lines(n.notes) as l, i (i)}<p>{l}</p>{/each}
+            {#if hasStudy(n)}
+              <p class="study">
+                <button class="btn small btn-primary" onclick={() => (reading = n)}>
+                  <Icon name="notes" size={18} /> Read the study
+                </button>
+                <span class="muted">{studyOf(n).minutes} min read</span>
+              </p>
             {/if}
           </div>
         {/if}
@@ -170,7 +180,24 @@
   {/if}
 </section>
 
+{#if reading}
+  <StudyReader note={reading} {onbible} onclose={() => (reading = null)} />
+{/if}
+
 <style>
+  .idea {
+    margin: 0 0 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius);
+    background: var(--c-accent);
+    font-family: var(--font-hymn);
+  }
+  .study {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+  }
   .library {
     max-width: 48rem;
     margin: 0 auto;

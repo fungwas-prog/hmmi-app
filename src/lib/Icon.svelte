@@ -53,6 +53,10 @@
     TriangleAlert,
     Users,
     Volume2,
+    Play,
+    Pause,
+    SkipBack,
+    SkipForward,
     X,
     type IconNode,
   } from 'lucide';
@@ -112,6 +116,10 @@
     timer: Timer,
     back: ChevronLeft,
     close: X,
+    play: Play,
+    pause: Pause,
+    prev: SkipBack,
+    next: SkipForward,
   } satisfies Record<LucideName, IconNode>;
 
   export type { IconName };

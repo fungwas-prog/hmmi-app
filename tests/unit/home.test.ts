@@ -3,7 +3,7 @@ import { current, fastingLine, isLastSabbath, latestNotes, sabbathLine, upcoming
 
 describe('Home', () => {
   it('knows the Sabbath, its eve, and the last Sabbath of the month', () => {
-    expect(sabbathLine('2026-12-12')).toBe('Happy Sabbath! 🙏');
+    expect(sabbathLine('2026-12-12')).toBe('Happy Sabbath!');
     expect(sabbathLine('2026-12-11')).toMatch(/begins at sunset/);
     expect(sabbathLine('2026-12-14')).toBeNull();
     expect(isLastSabbath('2026-12-26')).toBe(true);

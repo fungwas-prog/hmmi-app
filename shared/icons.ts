@@ -55,6 +55,10 @@ export const LUCIDE_NAMES = [
   'timer',
   'back',
   'close',
+  'play',
+  'pause',
+  'prev',
+  'next',
 ] as const;
 
 export type LucideName = (typeof LUCIDE_NAMES)[number];

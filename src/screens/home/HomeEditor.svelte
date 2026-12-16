@@ -70,6 +70,8 @@
         sermonTitle: text('sermonTitle'),
         preacher: text('preacher'),
         readings: text('readings'),
+        bigIdea: text('bigIdea'),
+        takeaways: text('takeaways'),
         prayerPoints: text('prayerPoints'),
         announcements: text('announcements'),
         notes: text('notes'),
@@ -150,12 +152,24 @@
         <input bind:value={v.readings} maxlength="500" autocomplete="off" placeholder="e.g. John 10:27; Psalms 23:6" />
       </label>
       <label class="stack">
+        The big idea (optional)
+        <textarea bind:value={v.bigIdea} rows="2" maxlength="600" placeholder="The message in one or two sentences"
+        ></textarea>
+      </label>
+      <label class="stack">
+        Key takeaways (optional, one per line)
+        <textarea bind:value={v.takeaways} rows="3" maxlength="2000"></textarea>
+      </label>
+      <label class="stack">
         Prayer points (one per line)
         <textarea bind:value={v.prayerPoints} rows="4" maxlength="3000"></textarea>
       </label>
       <label class="stack">
         Programme and notes
-        <textarea bind:value={v.notes} rows="4" maxlength="5000"></textarea>
+        <span class="hint">
+          Type or paste them as they are. Headings, lists and Bible references are set out for reading.
+        </span>
+        <textarea bind:value={v.notes} rows="6" maxlength="8000"></textarea>
       </label>
       <label class="check"><input type="checkbox" bind:checked={leadersOnly} /> For leaders only</label>
     {:else if kind === 'announcement'}

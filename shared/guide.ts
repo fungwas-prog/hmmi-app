@@ -39,6 +39,7 @@ export const GUIDE: GuideTopic[] = [
     for: 'everyone',
     steps: [
       'Home shows today: the service and who is on duty, today’s word (the reading and devotion), service notes, announcements and what is coming up.',
+      'Read the study (on a service’s notes) opens the whole message as a page to read: jump between its parts, make the text bigger with A+, tap a Bible reference to read it, or Listen to have it read aloud. Back closes it.',
       'If something is waiting for you (an expense to approve, a visit to make, news on your request), it is listed under “Waiting for you”. Tap a line to go there.',
       'Tap a Bible reading (on Home, in notes, devotions or a study) to read it in a panel over the page; Close takes you back to where you were. “Open in the Bible” gives the whole chapter, with Back to your page.',
       'Birthdays coming up are shown. If yours is not there, tell the app your birthday (day and month only).',
@@ -205,6 +206,7 @@ export const GUIDE: GuideTopic[] = [
     for: ['elder'],
     steps: [
       'Home: + Service notes after each service; + Announcement; set who is on duty for the next service.',
+      'In service notes, the big idea and key takeaways are optional. Programme and notes can be pasted as they are: headings, lists, quotes, times and Bible references are set out for reading.',
       'Roles: who serves in which department, and when their term ends. Where the app access a role needs is missing, tap “Give … access”.',
       'Devotions: set the theme for the month and plan the readings, one line per day.',
     ],

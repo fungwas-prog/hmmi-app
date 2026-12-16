@@ -17,6 +17,25 @@ test.beforeAll(async () => {
         prayerPoints: '• Lord we thank you • Give us grace',
         leadersOnly: false,
       },
+      [`serviceNotes/${addDays(today, -2)}~midweek-service`]: {
+        date: addDays(today, -2),
+        service: 'Midweek Service',
+        sermonTitle: 'Faith that waits',
+        preacher: 'Elder Banda',
+        readings: 'Matthew 25:1-13',
+        notes: [
+          'Theme: Private devotion sustains public witness.',
+          '18:00 - Opening prayer',
+          '18:05 - Song 214',
+          '1. The lamp and the oil',
+          'Everyone carried a lamp, as in Matthew 25:1-4.',
+          '- The lamp is what others see',
+          '- The oil is daily time with God',
+          'TAKEAWAYS',
+          '- Guard your quiet time',
+        ].join('\n'),
+        leadersOnly: false,
+      },
       [`serviceNotes/${addDays(today, -1)}~church-board`]: {
         date: addDays(today, -1),
         service: 'Church Board',
@@ -181,4 +200,43 @@ test('the user guide shows each person their topics first, and searches', async 
   await page.getByRole('searchbox', { name: 'Search the guide' }).fill('receipt');
   await expect(page.getByRole('heading', { name: 'For other roles' })).toBeVisible();
   await expect(page.getByTestId('guide-topic').filter({ hasText: 'Expense requests' })).toBeVisible();
+});
+
+test('service notes open as a study: sections, a verse to read, and Back returns to Home', async ({ page }) => {
+  await signIn(page, 'mo@example.com');
+  const card = page.getByRole('region', { name: 'Service notes' }).filter({ hasText: 'Faith that waits' });
+  await expect(card.getByText('Private devotion sustains public witness.')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Read the study' }).click();
+
+  const study = page.getByTestId('study-reader');
+  await expect(study.getByRole('heading', { name: 'Faith that waits' })).toBeVisible();
+  await expect(study.getByText('Private devotion sustains public witness.')).toBeVisible();
+  await expect(study.getByRole('heading', { name: '1. The lamp and the oil' })).toBeVisible();
+  await expect(study.getByRole('heading', { name: 'Order of service' })).toBeVisible();
+  await expect(study.getByText('18:05 - Song 214')).toBeVisible();
+  await expect(study.getByRole('link', { name: /Song 214/ })).toHaveCount(0);
+  await expect(study.getByRole('heading', { name: 'Key takeaways' })).toBeVisible();
+
+  // A verse in the text opens the passage over the study; closing it comes back to the study.
+  await study.getByRole('link', { name: 'Read Matthew 25:1-4' }).click();
+  const peek = page.getByTestId('bible-peek');
+  await expect(peek).toContainText('kingdom of heaven');
+  await page
+    .getByRole('dialog', { name: /Matthew 25/ })
+    .getByLabel('Close')
+    .click();
+  await expect(peek).toHaveCount(0);
+  await expect(study).toBeVisible();
+
+  // The phone's Back closes the study and stays on Home.
+  await page.goBack();
+  await expect(study).toHaveCount(0);
+  await expect(card).toBeVisible();
+
+  // So does Escape.
+  await card.getByRole('button', { name: 'Read the study' }).click();
+  await expect(study).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(study).toHaveCount(0);
+  await expect(card).toBeVisible();
 });

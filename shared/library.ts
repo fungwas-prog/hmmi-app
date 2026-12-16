@@ -7,6 +7,10 @@ export interface SermonNote {
   sermonTitle: string | null;
   preacher: string | null;
   readings: string | null;
+  /** The message in a sentence or two (optional). */
+  bigIdea?: string | null;
+  /** What to take home, one per line (optional). */
+  takeaways?: string | null;
   prayerPoints: string | null;
   notes: string | null;
   leadersOnly: boolean;
@@ -16,10 +20,24 @@ export interface SermonNote {
 export function searchNotes(notes: SermonNote[], q: string, today: string): SermonNote[] {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   return notes
-    .filter((n) => n.date <= today && (n.sermonTitle || n.preacher || n.readings || n.prayerPoints || n.notes))
+    .filter(
+      (n) =>
+        n.date <= today &&
+        (n.sermonTitle || n.preacher || n.readings || n.bigIdea || n.takeaways || n.prayerPoints || n.notes),
+    )
     .filter((n) => {
       if (!words.length) return true;
-      const text = [n.sermonTitle, n.preacher, n.readings, n.prayerPoints, n.notes, n.service, n.date]
+      const text = [
+        n.sermonTitle,
+        n.preacher,
+        n.readings,
+        n.bigIdea,
+        n.takeaways,
+        n.prayerPoints,
+        n.notes,
+        n.service,
+        n.date,
+      ]
         .join(' ')
         .toLowerCase();
       return words.every((w) => text.includes(w));
