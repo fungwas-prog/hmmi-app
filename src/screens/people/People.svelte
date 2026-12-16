@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { SyncEngine } from '../../lib/sync/engine';
   import type { PeopleData, RollEntry } from '../../lib/data/people.svelte';
-  import { FAMILY_ROLE_LABEL, STATUS_LABEL, byFamilyRole } from '../../../shared/people';
+  import { FAMILY_ROLE_LABEL, STATUS_LABEL, byFamilyRole, matchesName } from '../../../shared/people';
   import PersonSheet from './PersonSheet.svelte';
   import FamilySheet from './FamilySheet.svelte';
   import MergeSheet from './MergeSheet.svelte';
@@ -36,7 +36,7 @@
   const shown = $derived.by(() => {
     const needle = q.trim().toLowerCase();
     return data.people.filter((p) => {
-      if (needle && !p.name.toLowerCase().includes(needle) && !(p.phone ?? '').includes(needle)) return false;
+      if (needle && !matchesName(p, needle) && !(p.phone ?? '').includes(needle)) return false;
       if (filter === 'members') return p.kind === 'member' && p.status === 'active';
       if (filter === 'visitors') return p.kind === 'visitor';
       if (filter === 'left') return p.status !== 'active';
@@ -123,7 +123,9 @@
       {#each shown as p (p.id)}
         <li>
           <button class="row" onclick={() => (open = p)} data-testid="person-row">
-            <span class="name">{p.name}</span>
+            <span class="name">
+              {p.name}{#if p.knownAs && p.knownAs !== p.name}<span class="known"> · {p.knownAs}</span>{/if}
+            </span>
             <span class="sub">{sub(p)}</span>
           </button>
         </li>
@@ -229,6 +231,10 @@
 {/if}
 
 <style>
+  .known {
+    font-weight: 500;
+    color: var(--c-muted);
+  }
   .people {
     max-width: var(--measure-wide);
     margin: 0 auto 5rem;

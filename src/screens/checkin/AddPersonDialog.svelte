@@ -11,6 +11,7 @@
   } from './actions';
   import Modal from '../../lib/Modal.svelte';
   import DetailsFields from '../../lib/forms/DetailsFields.svelte';
+  import KnownAsField from '../../lib/forms/KnownAsField.svelte';
 
   let {
     sync,
@@ -19,7 +20,7 @@
     onclose,
   }: { sync: SyncEngine; svc: Service; canCheckIn: boolean; onclose: (msg?: string) => void } = $props();
 
-  let p = $state<NewPerson>({ kind: 'visitor', first: '', last: '', gender: null, phone: '' });
+  let p = $state<NewPerson>({ kind: 'visitor', first: '', last: '', gender: null, phone: '', knownAs: '' });
   let details = $state<PersonDetails>(emptyDetails());
   let requests = $state<PersonRequests>(emptyRequests());
   // svelte-ignore state_referenced_locally
@@ -29,8 +30,9 @@
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
-    if (!p.first.trim()) return void (error = 'Enter the first name');
-    if (p.kind === 'member' && !p.last.trim()) return void (error = 'Enter the last name');
+    if (!p.first.trim() && !p.knownAs?.trim())
+      return void (error = 'Enter the first name, or how they are known (e.g. Bana Ruth)');
+    if (p.kind === 'member' && p.first.trim() && !p.last.trim()) return void (error = 'Enter the last name');
     if (details.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.email.trim()))
       return void (error = 'Check the email address, or leave it empty');
     busy = true;
@@ -48,7 +50,7 @@
       <label class:on={p.kind === 'member'}><input type="radio" bind:group={p.kind} value="member" /> New member</label>
     </div>
     <div class="grid">
-      <label>First name <input bind:value={p.first} autocomplete="off" autocapitalize="words" required /></label>
+      <label>First name <input bind:value={p.first} autocomplete="off" autocapitalize="words" /></label>
       <label>
         Last name{p.kind === 'visitor' ? ' (optional)' : ''}
         <input bind:value={p.last} autocomplete="off" autocapitalize="words" />
@@ -63,6 +65,11 @@
       </label>
       <label>Phone <input bind:value={p.phone} type="tel" inputmode="tel" autocomplete="off" /></label>
     </div>
+    <KnownAsField bind:value={p.knownAs!} />
+    <p class="hint">
+      Bana, Bashi, Br, Sr and Mrs are forms of respect: put them under “Known as”, and their own name above if you know
+      it.
+    </p>
 
     <details class="more">
       <summary>More details</summary>

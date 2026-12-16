@@ -369,6 +369,9 @@ describe('people', () => {
     const edit = { updatedBy: 'u-usher', updatedAt: serverTimestamp(), ...meta() };
     await assertSucceeds(updateDoc(doc(usher(), 'people/MEM0099'), { phone: '0977000222', ...edit }));
     await assertSucceeds(updateDoc(doc(usher(), 'people/MEM0099/private/profile'), { address: 'Area 6', ...edit }));
+    // How the church addresses her, beside her name.
+    await assertSucceeds(updateDoc(doc(usher(), 'people/MEM0099'), { knownAs: 'Bana Ruth', ...edit }));
+    await assertFails(updateDoc(doc(usher(), 'people/MEM0099'), { knownAs: 'x'.repeat(81), ...edit }));
     // Work and qualifications (optional), kept with the private details.
     await assertSucceeds(
       updateDoc(doc(usher(), 'people/MEM0099/private/profile'), {

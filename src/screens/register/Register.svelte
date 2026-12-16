@@ -2,6 +2,7 @@
   import Icon from '../../lib/Icon.svelte';
   import type { RegisterData } from '../../lib/data/register.svelte';
   import { addDays, AWAY_ICONS, weekNum, weekStart } from '../../../shared/attendance';
+  import { matchesName } from '../../../shared/people';
   import { byFamily, missedNote, trendOf, TREND_LABEL, type Trend } from '../../../shared/register';
   import type { RegisterPerson } from '../../lib/data/register.svelte';
 
@@ -32,7 +33,7 @@
   const activeMembers = $derived(data.people.filter((p) => p.kind === 'member' && p.active));
   const shown = $derived.by(() => {
     const needle = q.trim().toLowerCase();
-    return needle ? data.people.filter((p) => p.name.toLowerCase().includes(needle)) : data.people;
+    return needle ? data.people.filter((p) => matchesName(p, needle)) : data.people;
   });
   const years = $derived([...new Set(weeks.map((w) => addDays(w, 6).slice(0, 4)))].join('–'));
   const present = (w: string, id: string) => data.weeks.get(w)?.present.has(id) ?? false;
@@ -108,9 +109,9 @@
   <tr>
     <th scope="row" class="nm" class:visitor={p.kind === 'visitor'} title={p.name}>
       <span class="nm-in">
-        <span class="nm-text">{p.name}</span>{#if p.kind === 'visitor'}<span class="v-tag" aria-hidden="true">
-            Visitor
-          </span>{/if}
+        <span class="nm-text">
+          {p.name}{#if p.knownAs && p.knownAs !== p.name}<span class="known"> · {p.knownAs}</span>{/if}
+        </span>{#if p.kind === 'visitor'}<span class="v-tag" aria-hidden="true"> Visitor </span>{/if}
       </span>
     </th>
     {#each weeks as w (w)}
@@ -378,6 +379,10 @@
 {#if toast}<div class="toast" role="status">{toast}</div>{/if}
 
 <style>
+  .known {
+    font-weight: 500;
+    color: var(--c-muted);
+  }
   .chart {
     margin: 0 0 0.75rem;
     padding: 0.75rem 0.9rem;

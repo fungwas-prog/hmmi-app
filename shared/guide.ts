@@ -145,7 +145,7 @@ export const GUIDE: GuideTopic[] = [
       'Something not in the list (a brick piling, a clean-up)? Choose “+ Add an activity…”, give its name and times, and take attendance for it. Planner events appear on their day by themselves.',
       'Family: after one person, tap Family to check in the rest of the household.',
       'Away: mark someone away with the reason (sick, travelling, funeral…).',
-      '+ Member / Visitor adds someone new, with their details.',
+      '+ Member / Visitor adds someone new, with their details. “Known as” keeps how the church addresses them (Bana Ruth, Bashi Joel, Sr Mirriam) beside their own name, and search finds either. Untick “Check them in…” when you are only adding names.',
     ],
     tips: ['Check-In works with no internet; the dot turns green once everything has been sent.'],
   },

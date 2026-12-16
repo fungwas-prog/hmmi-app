@@ -19,6 +19,8 @@ import { toActivity, type Activity } from '../../../shared/activities';
 export interface Person {
   id: string;
   name: string;
+  /** How the church addresses them (Bana Ruth), or null. */
+  knownAs: string | null;
   kind: 'member' | 'visitor';
   familyId: string | null;
   phone: string | null;
@@ -80,6 +82,7 @@ export class CheckInData {
           .map((d): Person => ({
             id: d.id,
             name: String(d.get('name') ?? ''),
+            knownAs: (d.get('knownAs') as string) || null,
             kind: d.get('kind') === 'visitor' ? 'visitor' : 'member',
             familyId: d.get('familyId') ?? null,
             phone: d.get('phone') ?? null,

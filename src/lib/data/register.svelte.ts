@@ -14,6 +14,7 @@ import { notifyOthers } from '../push';
 export interface RegisterPerson {
   id: string;
   name: string;
+  knownAs: string | null;
   kind: 'member' | 'visitor';
   active: boolean;
   familyId: string | null;
@@ -63,6 +64,7 @@ export class RegisterData {
           .map((d) => ({
             id: d.id,
             name: String(d.get('name') ?? ''),
+            knownAs: (d.get('knownAs') as string) || null,
             kind: d.get('kind') === 'visitor' ? ('visitor' as const) : ('member' as const),
             active: (d.get('status') ?? 'active') === 'active',
             familyId: d.get('familyId') ?? null,

@@ -16,6 +16,7 @@
   import AwayDialog from './AwayDialog.svelte';
   import AddPersonDialog from './AddPersonDialog.svelte';
   import FamilyCheckIn from './FamilyCheckIn.svelte';
+  import { matchesName } from '../../../shared/people';
   import Modal from '../../lib/Modal.svelte';
   import {
     activitiesFor,
@@ -100,7 +101,7 @@
   let q = $state('');
   const shown = $derived.by(() => {
     const needle = q.trim().toLowerCase();
-    return needle ? data.people.filter((p) => p.name.toLowerCase().includes(needle)) : data.people;
+    return needle ? data.people.filter((p) => matchesName(p, needle)) : data.people;
   });
   const toCheck = $derived(shown.filter((p) => !['present', 'away'].includes(data.marks.get(p.id)?.state ?? '')));
   const away = $derived(shown.filter((p) => data.marks.get(p.id)?.state === 'away'));
@@ -290,7 +291,9 @@
       >
         <span class="flag {f}" role="img" aria-label={FLAG_LABEL[f]} title={FLAG_LABEL[f]}></span>
         <div class="who">
-          <span class="name">{p.name}</span>
+          <span class="name">
+            {p.name}{#if p.knownAs && p.knownAs !== p.name}<span class="known"> · {p.knownAs}</span>{/if}
+          </span>
           <span class="sub" class:awaynote={mark?.state === 'away'}>
             {#if mark?.state === 'away' && mark.reason}<Icon name={AWAY_ICONS[mark.reason]} size={14} />
             {/if}{subtitle(p)}
@@ -410,6 +413,10 @@
 {/if}
 
 <style>
+  .known {
+    font-weight: 500;
+    color: var(--c-muted);
+  }
   .checkin {
     max-width: var(--measure-wide);
     margin: 0 auto;

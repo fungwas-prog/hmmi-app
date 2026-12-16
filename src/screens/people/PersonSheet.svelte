@@ -6,6 +6,7 @@
   import { FAMILY_ROLES, FAMILY_ROLE_LABEL, STATUSES, STATUS_LABEL } from '../../../shared/people';
   import Modal from '../../lib/Modal.svelte';
   import DetailsFields from '../../lib/forms/DetailsFields.svelte';
+  import KnownAsField from '../../lib/forms/KnownAsField.svelte';
   import { savePerson } from './actions';
   import AccessSection from './AccessSection.svelte';
   import FamilyTree from './FamilyTree.svelte';
@@ -139,6 +140,7 @@
         </select>
       </label>
     </div>
+    <KnownAsField bind:value={roll.knownAs} />
 
     <fieldset>
       <legend>Family</legend>

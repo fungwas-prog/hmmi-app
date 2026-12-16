@@ -22,6 +22,8 @@ import { rollUsable } from './roll';
 export interface RollEntry {
   id: string;
   name: string;
+  /** How the church addresses them (Bana Ruth, Sr Mirriam), '' if not given. */
+  knownAs: string;
   kind: 'member' | 'visitor';
   status: Status;
   familyId: string | null;
@@ -51,6 +53,7 @@ export function rollFrom(id: string, d: Record<string, unknown>): RollEntry {
   return {
     id,
     name: String(d.name ?? ''),
+    knownAs: typeof d.knownAs === 'string' ? d.knownAs : '',
     kind: d.kind === 'visitor' ? 'visitor' : 'member',
     status: (d.status as Status) ?? 'active',
     familyId: (d.familyId as string) ?? null,

@@ -59,6 +59,8 @@ export interface NewPerson {
   last: string;
   gender: 'Male' | 'Female' | null;
   phone: string;
+  /** How the church addresses them (Bana Ruth, Sr Mirriam), beside their own name. */
+  knownAs?: string;
 }
 
 /** Optional details from "More details". Only Elders (and the person) can read them back. */
@@ -129,10 +131,19 @@ export async function addPerson(
   requests: PersonRequests = emptyRequests(),
 ) {
   const id = `${p.kind === 'visitor' ? 'v' : 'm'}-${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`;
-  const name = [p.first.trim(), p.last.trim()].filter(Boolean).join(' ');
+  const known = p.knownAs?.trim().slice(0, 80) || null;
+  // Their own name; if the usher knows only how they are addressed, that for now (Names to check lists it).
+  const name = [p.first.trim(), p.last.trim()].filter(Boolean).join(' ') || known || '';
   await sync.submit({
     path: `people/${id}`,
-    data: { name, kind: p.kind, familyId: null, phone: clean(p.phone), gender: p.gender },
+    data: {
+      name,
+      kind: p.kind,
+      familyId: null,
+      phone: clean(p.phone),
+      gender: p.gender,
+      ...(known && known !== name ? { knownAs: known } : {}),
+    },
     byFields: ['createdBy', 'updatedBy'],
     stamp: ['createdAt', 'updatedAt'],
     label: `Add ${p.kind} ${name}`,

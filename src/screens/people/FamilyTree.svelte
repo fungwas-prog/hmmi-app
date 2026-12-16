@@ -165,6 +165,7 @@
     const created: RollEntry = {
       id,
       name: newName.trim(),
+      knownAs: '',
       kind: 'member',
       status: member ? 'active' : 'relative',
       familyId: null,

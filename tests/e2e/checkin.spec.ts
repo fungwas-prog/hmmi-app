@@ -254,3 +254,47 @@ test('an usher adds an activity not in the list and takes attendance for it', as
   await page.getByRole('combobox').first().selectOption({ label: 'Brick piling' });
   await expect(page.getByTestId('week-total').last()).toHaveText(/^1\//);
 });
+
+test('an usher adds someone known only as Bana Ruth, without checking her in, and finds her by that', async ({
+  page,
+}) => {
+  await openCheckIn(page);
+  await page.getByRole('button', { name: '+ Member / Visitor' }).click();
+  const d = page.getByRole('dialog');
+  await d.getByLabel('Form of address').selectOption('Bana');
+  await d.getByLabel('Child’s name').fill('ruth');
+  await expect(d.getByTestId('known-as')).toContainText('Known as Bana Ruth');
+  await d.getByLabel(/Check them in to today/).uncheck();
+  await d.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Welcome, Bana Ruth!' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Checked in' })).toHaveCount(0);
+
+  // Someone with their own name and how they are known: found by either.
+  await page.getByRole('button', { name: '+ Member / Visitor' }).click();
+  await d.getByLabel('First name').fill('Agnes');
+  await d.getByLabel('Last name (optional)').fill('Tembo');
+  await d.getByLabel('Form of address').selectOption('Bashi');
+  await d.getByLabel('Form of address').selectOption('Sr');
+  await d.getByLabel('Name used').fill('Agnes');
+  await d.getByLabel(/Check them in to today/).uncheck();
+  await d.getByRole('button', { name: 'Save' }).click();
+  await page.getByPlaceholder('Search name…').fill('sr agnes');
+  await expect(page.getByTestId('row').filter({ hasText: 'Agnes Tembo' })).toContainText('· Sr Agnes');
+
+  await expect
+    .poll(async () =>
+      (await readAll('people'))
+        .filter((p) => ['Bana Ruth', 'Agnes Tembo'].includes(String(p.data.name)))
+        .map((p) => [p.data.name, p.data.knownAs ?? null])
+        .sort(),
+    )
+    .toEqual([
+      ['Agnes Tembo', 'Sr Agnes'],
+      ['Bana Ruth', null],
+    ]);
+  // Nobody was marked present.
+  const ids = (await readAll('people'))
+    .filter((p) => ['Bana Ruth', 'Agnes Tembo'].includes(String(p.data.name)))
+    .map((p) => p.id);
+  expect((await readAll('attendance')).filter((a) => ids.includes(String(a.data.personId)))).toEqual([]);
+});

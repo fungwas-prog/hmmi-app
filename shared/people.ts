@@ -63,3 +63,55 @@ export function mergeTargets(merged: ReadonlyMap<string, string>): Map<string, s
   }
   return out;
 }
+
+/**
+ * How the church addresses someone: Bana / Bashi (the mother / father of a child, by the
+ * child's name), or a title (Br, Sr, Mrs, Apostle…) with the name used with it. Kept
+ * beside the person's own name, never instead of it, and searched like a name.
+ */
+export const ADDRESS_FORMS = [
+  'Bana',
+  'Bashi',
+  'Br',
+  'Sr',
+  'Mr',
+  'Mrs',
+  'Apostle',
+  'Elder',
+  'Pastor',
+  'Deacon',
+] as const;
+export type AddressForm = (typeof ADDRESS_FORMS)[number];
+export const ADDRESS_LABEL: Record<AddressForm, string> = {
+  Bana: 'Bana (mother of …)',
+  Bashi: 'Bashi (father of …)',
+  Br: 'Br (Brother)',
+  Sr: 'Sr (Sister)',
+  Mr: 'Mr',
+  Mrs: 'Mrs',
+  Apostle: 'Apostle',
+  Elder: 'Elder',
+  Pastor: 'Pastor',
+  Deacon: 'Deacon',
+};
+/** Bana and Bashi take the child's name; the others the name used with the title. */
+export const takesChild = (f: AddressForm | '') => f === 'Bana' || f === 'Bashi';
+
+/** "Bana" + "ruth" -> "Bana Ruth"; a form alone, or nothing. */
+export function knownAs(form: AddressForm | '', with_: string): string {
+  const w = with_.trim().replace(/\s+/g, ' ');
+  const name = w.replace(/\b\p{Ll}/gu, (c) => c.toUpperCase());
+  return form ? [form, name].filter(Boolean).join(' ').slice(0, 80) : name.slice(0, 80);
+}
+
+/** "Bana Ruth" -> { form: 'Bana', with: 'Ruth' }; a form not in the list stays as text. */
+export function splitKnownAs(text: string | null | undefined): { form: AddressForm | ''; with: string } {
+  const t = (text ?? '').trim();
+  const first = t.split(/\s+/)[0] ?? '';
+  const form = ADDRESS_FORMS.find((f) => f.toLowerCase() === first.toLowerCase());
+  return form ? { form, with: t.slice(first.length).trim() } : { form: '', with: t };
+}
+
+/** Matches a search against the name and the name the church uses. */
+export const matchesName = (p: { name: string; knownAs?: string | null }, needle: string) =>
+  p.name.toLowerCase().includes(needle) || (p.knownAs ?? '').toLowerCase().includes(needle);

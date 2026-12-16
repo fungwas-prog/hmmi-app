@@ -9,9 +9,20 @@ import type { PersonDetails } from '../checkin/actions';
 import { saveBirthday } from '../../lib/data/birthdays';
 import type { FamilyRole } from '../../../shared/people';
 
-type RollEdit = Pick<RollEntry, 'name' | 'kind' | 'status' | 'familyId' | 'familyRole' | 'phone' | 'gender'>;
+type RollEdit = Pick<RollEntry, 'name' | 'kind' | 'status' | 'familyId' | 'familyRole' | 'phone' | 'gender'> & {
+  knownAs?: string;
+};
 
-const ROLL_KEYS: (keyof RollEdit)[] = ['name', 'kind', 'status', 'familyId', 'familyRole', 'phone', 'gender'];
+const ROLL_KEYS: (keyof RollEdit)[] = [
+  'name',
+  'knownAs',
+  'kind',
+  'status',
+  'familyId',
+  'familyRole',
+  'phone',
+  'gender',
+];
 const PROFILE_KEYS = [
   'middleName',
   'email',

@@ -87,13 +87,13 @@ service cloud.firestore {
     // receipts). Anything more personal lives in people/{id}/private/profile,
     // which the Treasury cannot read.
     function rollFields() {
-      return ['name', 'familyId', 'familyRole', 'status', 'photoUrl', 'phone', 'gender', 'kind', 'mergedInto',
+      return ['name', 'knownAs', 'familyId', 'familyRole', 'status', 'photoUrl', 'phone', 'gender', 'kind', 'mergedInto',
               'fatherId', 'motherId', 'spouseIds',
               'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'opId', 'device', 'tapAt'];
     }
     function validRoll() {
       return data().keys().hasOnly(rollFields())
-        && str(data().name, 120)
+        && str(data().name, 120) && optStr('knownAs', 80)
         && data().kind in ['member', 'visitor']
         && optStr('familyId', 64) && optStr('photoUrl', 500) && optStr('phone', 32) && optStr('mergedInto', 64)
         && (!('gender' in data()) || data().gender in ['Male', 'Female', null])
