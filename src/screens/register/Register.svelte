@@ -279,7 +279,7 @@
     <p class="gaps no-print" data-testid="unrecorded">
       No register for {meeting.name} in the week{unrecorded.length > 1 ? 's' : ''} of {unrecorded
         .map((w) => fmt(w))
-        .join(', ')}: those weeks count against nobody. If it was held, an Elder can still add who came.
+        .join(', ')}: those weeks count against nobody.
     </p>
   {/if}
 
