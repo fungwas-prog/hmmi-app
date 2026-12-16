@@ -155,7 +155,6 @@ const split = (id: string) => {
   const [voice, sid] = id.split('#');
   return { voice: voice!, sid: sid ? Number(sid) : undefined };
 };
-const piperId = () => piperOf(speech.choice);
 
 /** Gets the next text ready while the current one is read (downloaded voices only). */
 export function prepare(text: string, voiceKey = speech.choice) {
