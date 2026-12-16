@@ -53,9 +53,10 @@ test('members read past sermon notes, search them, and open the readings in the 
   await page.getByRole('button', { name: 'Read John 10:27' }).click();
   const peek = page.getByTestId('bible-peek');
   await expect(peek).toContainText('My sheep hear my voice');
+  // The sheet's × closes it (the same as Escape or tapping outside).
   await page
     .getByRole('dialog', { name: /John 10:27/ })
-    .getByRole('button', { name: 'Close' })
+    .getByLabel('Close')
     .click();
   await expect(page.getByText('For the youth')).toBeVisible();
   // Or the whole Bible, over the page, with Back to it.

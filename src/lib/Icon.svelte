@@ -53,6 +53,7 @@
     TriangleAlert,
     Users,
     Volume2,
+    X,
     type IconNode,
   } from 'lucide';
 
@@ -110,6 +111,7 @@
     notes: NotebookPen,
     timer: Timer,
     back: ChevronLeft,
+    close: X,
   } satisfies Record<LucideName, IconNode>;
 
   export type { IconName };

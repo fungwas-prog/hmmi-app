@@ -191,6 +191,7 @@ textarea:focus {
 .form .chips label {
   display: inline-flex;
   align-items: center;
+  gap: 0.4rem;
   min-height: var(--tap);
   padding: 0 1rem;
   border: 1px solid var(--c-border);
@@ -302,11 +303,19 @@ textarea:focus {
 /* In a dialog, keep Save and Cancel in reach while scrolling a long form. */
 dialog .form .actions {
   position: sticky;
-  bottom: -1.25rem;
+  bottom: 0;
+  z-index: 2;
   margin: 1rem -1.25rem -1.25rem;
   padding: 0.75rem 1.25rem;
   background: var(--c-bg);
   border-top: 1px solid var(--c-border);
+}
+/* Phones (dialogs are bottom sheets): the bar sits on the gesture bar's space, not above it. */
+@media (max-width: 600px) {
+  dialog .form .actions {
+    margin-bottom: calc(-1.25rem - env(safe-area-inset-bottom));
+    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  }
 }
 
 /* Printing (Register as PDF): only the page content. */
