@@ -69,7 +69,7 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   const gen = pat.getByTestId('task').filter({ hasText: 'Generator' });
   await gen.getByRole('button', { name: /^Edit Generator/ }).click();
   const tdlg = pat.getByRole('dialog', { name: 'Task' });
-  await pick(tdlg, 'Who does it', 'Sam Sparky');
+  await pick(tdlg, 'Resources (who)', 'Sam Sparky');
   await tdlg.getByRole('button', { name: 'Save' }).click();
   await expect(gen).toContainText('Sam Sparky');
   await pat.getByRole('tab', { name: 'Budget' }).click();
@@ -364,4 +364,74 @@ test('a project can wait for its target date until its resources are known', asy
       return plan ? [plan.data.date, (await readAll(`plans/${plan.id}/tasks`)).map((t) => t.data.due)] : null;
     })
     .toEqual([null, [null, null, null, null]]);
+});
+
+test('tasks as a tree: items under a task, what each needs, and % done from completed tasks', async ({
+  browser,
+}, info) => {
+  const pat = await as(browser, info.project.use.baseURL, 'pat@example.com');
+  await openPlanner(pat);
+  await pat.getByRole('button', { name: '+ New plan' }).click();
+  const dlg = pat.getByRole('dialog', { name: 'New plan' });
+  await dlg.getByLabel('Start from').selectOption({ label: 'Blank plan' });
+  await dlg.getByLabel('Event').fill('Youth rally');
+  await dlg.getByLabel('Date').fill('2027-03-06');
+  await dlg.getByRole('button', { name: 'Start planning' }).click();
+  await expect(pat.getByRole('heading', { name: 'Youth rally' })).toBeVisible();
+  await pat.getByRole('tab', { name: 'Tasks' }).click();
+
+  const add = async (title: string, under?: string, extra?: { budget?: string; time?: string; who?: string }) => {
+    if (under) await pat.getByRole('button', { name: `Add an item under ${under}` }).click();
+    else await pat.getByRole('button', { name: '+ Task' }).click();
+    const d = pat.getByRole('dialog');
+    await d.getByLabel(under ? 'Item' : 'Task', { exact: true }).fill(title);
+    if (extra?.budget) await d.getByLabel('Budget (K)').fill(extra.budget);
+    if (extra?.time) await d.getByLabel('Time').fill(extra.time);
+    if (extra?.who) await pick(d, 'Resources (who)', extra.who);
+    await d.getByRole('button', { name: 'Save' }).click();
+    await expect(pat.getByTestId('task').filter({ hasText: title }).first()).toBeVisible();
+  };
+  await add('Make programme');
+  await add('Opening prayer', 'Make programme', { time: '19:00', who: 'Una Usher' });
+  await add('Opening remarks', 'Make programme');
+  await add('Advertise');
+  await add('Radio', 'Advertise', { budget: '300' });
+  await add('Flyers', 'Advertise', { budget: '150' });
+
+  const row = (t: string) => pat.getByTestId('task').filter({ hasText: t }).first();
+  await expect(row('Opening prayer')).toContainText('Resources: Una Usher · Time 19:00');
+  await expect(row('Advertise')).toContainText('Budget K 450.00');
+  await row('Radio').getByRole('checkbox').check();
+  await row('Flyers').getByRole('checkbox').check();
+  await expect(row('Advertise').getByTestId('branch-progress')).toHaveText('100% · 2/2');
+  await expect(row('Make programme').getByTestId('branch-progress')).toHaveText('0% · 0/2');
+  // The plan: completed tasks out of all (the items at the ends of the branches).
+  await expect(pat.getByTestId('task-progress')).toContainText('50% done · 2 of 4 tasks');
+  await row('Opening prayer').getByRole('button', { name: 'Confirm' }).click();
+  await expect(row('Opening prayer').getByRole('button', { name: '✓ Confirmed' })).toBeVisible();
+
+  await expect
+    .poll(async () => {
+      const plan = (await readAll('plans')).find((p) => p.data.title === 'Youth rally');
+      if (!plan) return null;
+      const ts = await readAll(`plans/${plan.id}/tasks`);
+      const byId = new Map(ts.map((t) => [t.id, t.data]));
+      return ts
+        .map((t) => [String(t.data.title), t.data.parentId ? String(byId.get(String(t.data.parentId))?.title) : null])
+        .sort();
+    })
+    .toEqual([
+      ['Advertise', null],
+      ['Flyers', 'Advertise'],
+      ['Make programme', null],
+      ['Opening prayer', 'Make programme'],
+      ['Opening remarks', 'Make programme'],
+      ['Radio', 'Advertise'],
+    ]);
+
+  // Removing a task removes its items too.
+  await row('Advertise').getByRole('button', { name: 'Remove Advertise' }).click();
+  await row('Advertise').getByRole('button', { name: 'Remove Advertise' }).click();
+  await expect(pat.getByTestId('task')).toHaveCount(3);
+  await expect(pat.getByTestId('task-progress')).toContainText('0% done · 0 of 2 tasks');
 });

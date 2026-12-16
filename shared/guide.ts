@@ -129,6 +129,7 @@ export const GUIDE: GuideTopic[] = [
       'The Project lead opens Team and adds people with a role: Moderator (the programme), Secretary (tasks), Budget officer (the whole budget), Budget contributor (adds and prices their own lines, e.g. the electricals), Project manager (the team and tasks), or any role with chosen rights.',
       'The lead decides who sees the plan: the team only, or the whole church, part by part (programme, tasks, budget).',
       'Moderators keep the run sheet: before the day, mark each item ✓ Ready once whoever leads it has confirmed; on the day, tick each item as it happens (the time is kept), add notes and add items as they come.',
+      'Tasks are a tree: a task (Make programme, Advertise) with its items under it (Opening prayer, Radio), each with its resources (who), budget, time and a Confirmed tick; ＋ adds an item under one. The plan shows its % done from the completed tasks, and each task the % of its items.',
       'Tasks: tick yours when done. Budget: each line has an estimate, a quote (where the price is from; attach the quotation’s photo) and who buys it; Elders approve once it has both; the buyer taps Bought and adds the receipt and a photo.',
       'Send reminders gives each person on the app their list, and a message to copy for those who are not. Programme sheet prints the programme with the church’s logo; Elders publish it to Home.',
       'Projects (a roof, a borehole): the Budget shows gifts confirmed, waiting, paid out and still needed. The lead, Elders and the Treasury see each gift (never who gave).',

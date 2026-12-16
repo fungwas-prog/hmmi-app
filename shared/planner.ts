@@ -110,6 +110,87 @@ export interface PlanTask extends Who {
   title: string;
   due: string | null;
   done: boolean;
+  /** The item it sits under (a tree: "Make programme" → "Opening prayer"), or none. */
+  parentId?: string | null;
+  /** Its place among the items beside it. */
+  order?: number;
+  /** What it needs: who (whoIds / whoOthers, the resources), the money and the time. */
+  budget?: number | null;
+  time?: string | null;
+  /** The resources are confirmed (the person agreed, the item is arranged). */
+  confirmed?: boolean;
+}
+
+export interface TaskNode {
+  task: PlanTask;
+  children: TaskNode[];
+  depth: number;
+}
+
+/** At most three levels: a task, its items, and theirs. */
+export const MAX_TASK_DEPTH = 3;
+
+/** The tasks as a tree: items under their parent, by their place, then date, then name. */
+export function taskTree(tasks: readonly PlanTask[]): TaskNode[] {
+  const ids = new Set(tasks.map((t) => t.id));
+  const kids = new Map<string | null, PlanTask[]>();
+  for (const t of tasks) {
+    // An item whose parent is gone sits at the top.
+    const p = t.parentId && ids.has(t.parentId) && t.parentId !== t.id ? t.parentId : null;
+    if (!kids.has(p)) kids.set(p, []);
+    kids.get(p)!.push(t);
+  }
+  const by = (a: PlanTask, b: PlanTask) =>
+    (a.order ?? 0) - (b.order ?? 0) || (a.due ?? '9').localeCompare(b.due ?? '9') || a.title.localeCompare(b.title);
+  const seen = new Set<string>();
+  const build = (parent: string | null, depth: number): TaskNode[] =>
+    (kids.get(parent) ?? [])
+      .filter((t) => !seen.has(t.id) && (seen.add(t.id), true))
+      .sort(by)
+      .map((task) => ({ task, depth, children: build(task.id, depth + 1) }));
+  return build(null, 0);
+}
+
+/** How far a branch is: its completed tasks (the items at the ends of the branches) out of all. */
+export function progressOf(node: TaskNode): { done: number; total: number; pct: number } {
+  if (!node.children.length) {
+    const done = node.task.done ? 1 : 0;
+    return { done, total: 1, pct: done * 100 };
+  }
+  let done = 0;
+  let total = 0;
+  for (const c of node.children) {
+    const p = progressOf(c);
+    done += p.done;
+    total += p.total;
+  }
+  return { done, total, pct: total ? Math.round((done / total) * 100) : 0 };
+}
+
+/** The whole plan's progress: completed tasks out of all, as a percentage. */
+export function planProgress(tasks: readonly PlanTask[]): { done: number; total: number; pct: number } {
+  let done = 0;
+  let total = 0;
+  for (const n of taskTree(tasks)) {
+    const p = progressOf(n);
+    done += p.done;
+    total += p.total;
+  }
+  return { done, total, pct: total ? Math.round((done / total) * 100) : 0 };
+}
+
+/** The money a branch needs: its own and all its items'. */
+export function branchBudget(node: TaskNode): number {
+  const own = node.task.budget ?? 0;
+  return Math.round((own + node.children.reduce((t, c) => t + branchBudget(c), 0)) * 100) / 100;
+}
+
+/** An item and everything under it (to remove a branch). */
+export function branchIds(tasks: readonly PlanTask[], id: string): string[] {
+  const out = [id];
+  for (let i = 0; i < out.length; i++)
+    for (const t of tasks) if (t.parentId === out[i] && !out.includes(t.id)) out.push(t.id);
+  return out;
 }
 export type LineStatus = 'proposed' | 'approved' | 'rejected' | 'bought';
 export const LINE_STATUS: Record<LineStatus, string> = {

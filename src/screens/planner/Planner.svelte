@@ -219,7 +219,15 @@
       notes?: string | null;
     }[] = template?.programme ?? [];
     // Without a date (a project waiting on its resources) the tasks have no due dates yet.
-    let todo: { title: string; due: string | null }[] = template
+    let todo: {
+      title: string;
+      due: string | null;
+      oldId?: string;
+      parentId?: string | null;
+      order?: number;
+      budget?: number | null;
+      time?: string | null;
+    }[] = template
       ? f.date
         ? datedTasks(template, f.date, today)
         : template.tasks.map((t) => ({ title: t.title, due: null }))
@@ -227,9 +235,11 @@
     let lines: { item: string; amount?: number }[] = template?.budget ?? [];
     if (source) {
       const db = await getDb();
-      const read = async (part: string) =>
-        (await getDocs(collection(db, `plans/${source.id}/${part}`)).catch(() => null))?.docs.map((d) => d.data()) ??
-        [];
+      const read = async (part: string): Promise<Record<string, unknown>[]> =>
+        (await getDocs(collection(db, `plans/${source.id}/${part}`)).catch(() => null))?.docs.map((d) => ({
+          ...d.data(),
+          _id: d.id,
+        })) ?? [];
       const shift = Math.round(
         (Date.parse(`${f.date}T12:00:00Z`) - Date.parse(`${source.date}T12:00:00Z`)) / 86_400_000,
       );
@@ -243,11 +253,19 @@
           who: (x.who as string) ?? null,
           notes: (x.notes as string) ?? null,
         }));
+      // The tasks keep their tree (each item under the same task), with new ids.
       todo = (await read('tasks')).map((x) => {
+        const tree = {
+          oldId: String(x._id),
+          parentId: typeof x.parentId === 'string' ? x.parentId : null,
+          order: Number(x.order ?? 0),
+          budget: typeof x.budget === 'number' ? x.budget : null,
+          time: typeof x.time === 'string' ? x.time : null,
+        };
         if (!f.date || !source.date || typeof x.due !== 'string' || !x.due)
-          return { title: String(x.title ?? ''), due: null };
+          return { title: String(x.title ?? ''), due: null, ...tree };
         const due = addDays(x.due, shift);
-        return { title: String(x.title ?? ''), due: due < today ? today : due };
+        return { title: String(x.title ?? ''), due: due < today ? today : due, ...tree };
       });
       lines = (await read('budget')).map((x) => ({ item: String(x.item ?? ''), amount: Number(x.amount ?? 0) }));
     }
@@ -257,10 +275,23 @@
         data: { whoIds: [], whoOthers: [], ...p, order: (i + 1) * 10 },
         label: `Programme: ${p.item}`,
       });
-    for (const x of todo)
+    const newIds = new Map(todo.map((x, i) => [x.oldId ?? `#${i}`, crypto.randomUUID().slice(0, 12)]));
+    for (const [i, x] of todo.entries())
       await sync.submit({
-        path: `plans/${id}/tasks/${crypto.randomUUID().slice(0, 12)}`,
-        data: { title: x.title, whoIds: [], whoOthers: [], who: null, due: x.due, done: false },
+        path: `plans/${id}/tasks/${newIds.get(x.oldId ?? `#${i}`)}`,
+        data: {
+          title: x.title,
+          whoIds: [],
+          whoOthers: [],
+          who: null,
+          due: x.due,
+          done: false,
+          parentId: (x.parentId && newIds.get(x.parentId)) || null,
+          order: Math.round(x.order ?? (i + 1) * 10),
+          budget: x.budget ?? null,
+          time: x.time ?? null,
+          confirmed: false,
+        },
         label: `Task: ${x.title}`,
       });
     // Lines are listed by id, so the id keeps the template's order.

@@ -36,6 +36,13 @@
     type PlanDoc,
     renumber,
     runSheet,
+    taskTree,
+    planProgress,
+    progressOf,
+    branchBudget,
+    branchIds,
+    MAX_TASK_DEPTH,
+    type TaskNode,
     quoted,
     lineWords,
     guestReminders,
@@ -126,11 +133,7 @@
   const who = (w: { whoIds: string[]; whoOthers: string[]; id?: string }) =>
     (w.id && stored.get(w.id)) || whoLine(w, nameOf);
   const sorted = $derived([...programme].sort((a, b) => a.order - b.order));
-  const todo = $derived(
-    [...tasks].sort((a, b) => Number(a.done) - Number(b.done) || (a.due ?? '9').localeCompare(b.due ?? '9')),
-  );
   const late = $derived(new Set(overdue(tasks, today).map((t) => t.id)));
-  const done = $derived(tasks.filter((t) => t.done).length);
   const approvedTotal = $derived(budgetTotal(budget.filter((l) => l.status === 'approved' || l.status === 'bought')));
   const spentTotal = $derived(budget.reduce((t, l) => t + (l.spent ?? 0), 0));
   // Waiting for the Elders: priced and quoted. Lines still needing a quote are counted apart.
@@ -227,6 +230,11 @@
         ),
         due: s(d.get('due')),
         done: d.get('done') === true,
+        parentId: s(d.get('parentId')),
+        order: Number(d.get('order') ?? 0),
+        budget: typeof d.get('budget') === 'number' ? (d.get('budget') as number) : null,
+        time: s(d.get('time')),
+        confirmed: d.get('confirmed') === true,
       }));
     });
   });
@@ -417,18 +425,101 @@
     done,
     doneBy: done ? name.slice(0, 120) || null : null,
     doneAt: done ? today : null,
+    parentId: t.parentId || null,
+    order: Math.round(t.order ?? 0),
+    budget: t.budget ?? null,
+    time: t.time || null,
+    confirmed: t.confirmed === true,
     ...whoData(t),
   });
-  async function toggle(t: PlanTask) {
-    // Keep the names as stored, so only the tick changes.
-    await put(`tasks/${t.id}`, { ...taskData(t, !t.done), who: stored.get(t.id) ?? null }, `Task: ${t.title}`);
+  // A tick changes only itself (so whoever it is given to may tick it, on any task).
+  async function tick(t: PlanTask, change: Record<string, unknown>, label: string) {
+    const sync = await syncFor(uid);
+    await sync.submit({ path: `plans/${plan.id}/tasks/${t.id}`, data: change, merge: true, label });
   }
+  async function toggle(t: PlanTask) {
+    const d = !t.done;
+    await tick(
+      t,
+      { done: d, doneBy: d ? name.slice(0, 120) || null : null, doneAt: d ? today : null },
+      `${d ? 'Done' : 'Not done'}: ${t.title}`,
+    );
+  }
+  async function toggleConfirmed(t: PlanTask) {
+    await tick(t, { confirmed: !t.confirmed }, `${t.confirmed ? 'Not confirmed' : 'Confirmed'}: ${t.title}`);
+  }
+  // The tree of tasks, and how far the plan is: completed tasks out of all.
+  const tree = $derived(taskTree(tasks));
+  const progress = $derived(planProgress(tasks));
+  let folded = $state<string[]>([]);
+  const fold = (id: string) => (folded = folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id]);
+  let budgetText = $state('');
+  function openTask(t: PlanTask | null, parent: PlanTask | null = null) {
+    if (t) {
+      editTask = { ...t };
+      budgetText = t.budget ? String(t.budget) : '';
+      return;
+    }
+    const siblings = tasks.filter((x) => (x.parentId ?? null) === (parent?.id ?? null));
+    editTask = {
+      id: '',
+      title: '',
+      whoIds: [],
+      whoOthers: [],
+      due: '',
+      done: false,
+      parentId: parent?.id ?? null,
+      order: Math.max(0, ...siblings.map((x) => x.order ?? 0)) + 10,
+      budget: null,
+      time: null,
+      confirmed: false,
+    };
+    budgetText = '';
+  }
+  // Where an item can go: the top, or under a task that is not in its own branch, within three levels.
+  const placesFor = (t: PlanTask) => {
+    const own = t.id ? branchIds(tasks, t.id) : [];
+    const depthOf = (id: string | null | undefined): number => {
+      let d = 0;
+      let cur = tasks.find((x) => x.id === id);
+      while (cur?.parentId && d < 5) {
+        d++;
+        cur = tasks.find((x) => x.id === cur!.parentId);
+      }
+      return d;
+    };
+    return tasks.filter((x) => !own.includes(x.id) && depthOf(x.id) < MAX_TASK_DEPTH - 1);
+  };
   async function saveTask(e: SubmitEvent) {
     e.preventDefault();
     const t = editTask!;
     if (!t.title.trim()) return;
-    await put(`tasks/${t.id || crypto.randomUUID().slice(0, 12)}`, taskData(t), `Task: ${t.title}`);
+    const money = budgetText.trim() ? parseAmount(budgetText) : null;
+    if (budgetText.trim() && money === null) return say('Enter the budget in kwacha, e.g. 150');
+    await put(
+      `tasks/${t.id || crypto.randomUUID().slice(0, 12)}`,
+      taskData({ ...t, budget: money }),
+      `Task: ${t.title}`,
+    );
     editTask = null;
+  }
+  async function removeBranch(t: PlanTask) {
+    const ids = branchIds(tasks, t.id);
+    if (sure !== `t-${t.id}`) {
+      sure = `t-${t.id}`;
+      return say(
+        ids.length > 1 ? `Tap ✕ again to remove it and its ${ids.length - 1} item(s)` : 'Tap ✕ again to remove it',
+      );
+    }
+    sure = '';
+    const sync = await syncFor(uid);
+    for (const id of ids.reverse())
+      await sync.submit({
+        path: `plans/${plan.id}/tasks/${id}`,
+        data: {},
+        delete: true,
+        label: `Remove from ${plan.title}`,
+      });
   }
 
   // ---- Budget ----
@@ -650,7 +741,7 @@
     </p>
     <p class="muted">
       <b>{countdown(plan.date, today)}</b>{see.tasks
-        ? ` · ${done} of ${tasks.length} tasks done${late.size ? ` · ${late.size} late` : ''}`
+        ? ` · ${progress.pct}% done (${progress.done} of ${progress.total} tasks)${late.size ? ` · ${late.size} late` : ''}`
         : ''}{see.budget ? ` · approved ${kwacha(approvedTotal)}` : ''}
     </p>
     {#if plan.members[personId]}<p class="mine">You are on the team: {plan.members[personId]!.role}</p>{/if}
@@ -738,38 +829,88 @@
 
     {#if !see.tasks}{@render locked('Tasks')}{:else}
       <section class="card part-tasks" aria-labelledby="task-title">
-        <h3 id="task-title">Tasks ({done}/{tasks.length})</h3>
-        <ul class="tasks">
-          {#each todo as t (t.id)}
-            <li class:late={late.has(t.id)} class:done={t.done} data-testid="task">
-              <label>
-                <input type="checkbox" checked={t.done} onchange={() => toggle(t)} disabled={!canTasks && !mine(t)} />
-                <span>
-                  {t.title}
-                  <span class="muted">
-                    {[who(t), t.due ? `by ${short(t.due)}` : null].filter(Boolean).join(' · ')}{late.has(t.id)
-                      ? ' · late'
-                      : ''}
-                  </span>
+        <h3 id="task-title">Tasks ({progress.done}/{progress.total})</h3>
+        {#if progress.total}
+          <div class="progress" data-testid="task-progress">
+            <div class="bar-out" aria-hidden="true"><div class="bar-in" style="width: {progress.pct}%"></div></div>
+            <span><b>{progress.pct}%</b> done · {progress.done} of {progress.total} tasks</span>
+          </div>
+        {/if}
+        {#snippet taskRow(n: TaskNode)}
+          {@const t = n.task}
+          {@const p = progressOf(n)}
+          {@const parent = n.children.length > 0}
+          {@const money = branchBudget(n)}
+          <li
+            class:late={late.has(t.id) && !parent}
+            class:done={parent ? p.pct === 100 : t.done}
+            class:parent
+            class:sub={n.depth > 0}
+            data-testid="task"
+            style="--depth: {n.depth}"
+          >
+            <div class="trow">
+              {#if parent}
+                <button
+                  class="fold"
+                  onclick={() => fold(t.id)}
+                  aria-expanded={!folded.includes(t.id)}
+                  aria-label="{folded.includes(t.id) ? 'Open' : 'Fold'} {t.title}"
+                >
+                  {folded.includes(t.id) ? '▸' : '▾'}
+                </button>
+              {:else}
+                <input
+                  type="checkbox"
+                  checked={t.done}
+                  onchange={() => toggle(t)}
+                  disabled={!canTasks && !mine(t)}
+                  aria-label="{t.title}: done"
+                />
+              {/if}
+              <span class="ttext">
+                <span class="ttitle">{t.title}</span>
+                {#if parent}<span class="pct" data-testid="branch-progress">{p.pct}% · {p.done}/{p.total}</span>{/if}
+                <span class="muted tmeta">
+                  {[
+                    who(t) ? `Resources: ${who(t)}` : null,
+                    money ? `Budget ${kwacha(money)}` : null,
+                    t.time ? `Time ${t.time}` : null,
+                    t.due ? `by ${short(t.due)}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}{late.has(t.id) && !parent ? ' · late' : ''}
                 </span>
-              </label>
+              </span>
+              {#if canTasks || mine(t)}
+                <button
+                  class="chip"
+                  class:on={t.confirmed}
+                  aria-pressed={t.confirmed === true}
+                  onclick={() => toggleConfirmed(t)}
+                >
+                  {t.confirmed ? '✓ Confirmed' : 'Confirm'}
+                </button>
+              {:else if t.confirmed}<span class="badge ok">Confirmed</span>{/if}
               {#if canTasks}<span class="tools">
-                  <button onclick={() => (editTask = { ...t })} aria-label="Edit {t.title}">
+                  {#if n.depth < MAX_TASK_DEPTH - 1}
+                    <button onclick={() => openTask(null, t)} aria-label="Add an item under {t.title}">＋</button>
+                  {/if}
+                  <button onclick={() => openTask(t)} aria-label="Edit {t.title}">
                     <Icon name="edit" size={18} />
                   </button>
-                  <button class="x" onclick={() => remove(`tasks/${t.id}`, t.id)} aria-label="Remove {t.title}">
-                    ✕
-                  </button>
+                  <button class="x" onclick={() => removeBranch(t)} aria-label="Remove {t.title}">✕</button>
                 </span>{/if}
-            </li>
-          {/each}
+            </div>
+          </li>
+          {#if parent && !folded.includes(t.id)}
+            {#each n.children as c (c.task.id)}{@render taskRow(c)}{/each}
+          {/if}
+        {/snippet}
+        <ul class="tasks tree">
+          {#each tree as n (n.task.id)}{@render taskRow(n)}{/each}
         </ul>
-        {#if canTasks}<button
-            class="btn small"
-            onclick={() => (editTask = { id: '', title: '', whoIds: [], whoOthers: [], due: '', done: false })}
-          >
-            + Task
-          </button>{/if}
+        {#if canTasks}<button class="btn small" onclick={() => openTask(null)}>+ Task</button>{/if}
       </section>
     {/if}
 
@@ -936,13 +1077,30 @@
 {/if}
 
 {#if editTask}
-  <Modal title={editTask.id ? 'Task' : 'New task'} onclose={() => (editTask = null)}>
+  <Modal title={editTask.id ? 'Task' : editTask.parentId ? 'New item' : 'New task'} onclose={() => (editTask = null)}>
     <form class="form" onsubmit={saveTask}>
       <label class="stack">
-        Task <input bind:value={editTask.title} maxlength="200" autocomplete="off" required />
+        {editTask.parentId ? 'Item' : 'Task'}
+        <input bind:value={editTask.title} maxlength="200" autocomplete="off" required />
       </label>
-      <PeoplePicker label="Who does it" bind:ids={editTask.whoIds} bind:others={editTask.whoOthers} />
-      <label class="stack">By <input type="date" bind:value={editTask.due} /></label>
+      <label class="stack">
+        Under
+        <select bind:value={editTask.parentId}>
+          <option value={null}>— the top (a task of its own) —</option>
+          {#each placesFor(editTask) as x (x.id)}<option value={x.id}>{x.title}</option>{/each}
+        </select>
+      </label>
+      <PeoplePicker label="Resources (who)" bind:ids={editTask.whoIds} bind:others={editTask.whoOthers} />
+      <div class="grid">
+        <label>
+          Budget (K) <input bind:value={budgetText} inputmode="decimal" autocomplete="off" placeholder="0.00" />
+        </label>
+        <label>Time <input type="time" bind:value={editTask.time} /></label>
+        <label>By <input type="date" bind:value={editTask.due} /></label>
+      </div>
+      <label class="check">
+        <input type="checkbox" bind:checked={editTask.confirmed} /> Confirmed (the resources are arranged)
+      </label>
       <div class="actions">
         <button type="button" class="btn" onclick={() => (editTask = null)}>Cancel</button>
         <button class="btn btn-primary">Save</button>
@@ -1400,6 +1558,75 @@
     color: var(--c-ok);
     font-weight: 600;
   }
+  /* The task tree: items indented under their task, each branch with its own progress. */
+  .progress {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0 0 0.5rem;
+    font-size: var(--text-sm);
+  }
+  .bar-out {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--c-bg);
+    overflow: hidden;
+  }
+  .bar-in {
+    height: 100%;
+    background: var(--c-ok);
+    border-radius: 999px;
+  }
+  .tree li {
+    /* Items sit under their task: indented, with a line down the left like a tree. */
+    margin-left: calc(var(--depth, 0) * 1.4rem);
+    padding-left: 0.4rem;
+  }
+  .tree li.sub {
+    border-left: 2px solid color-mix(in srgb, var(--c-brand) 35%, var(--c-border));
+  }
+  .tree li.parent .ttitle {
+    font-weight: 700;
+  }
+  .trow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.5rem;
+    width: 100%;
+  }
+  .ttext {
+    flex: 1 1 12rem;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.1rem 0.5rem;
+    align-items: baseline;
+  }
+  .tmeta {
+    flex-basis: 100%;
+    font-size: var(--text-sm);
+  }
+  .pct {
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    background: var(--c-ok-bg);
+    color: var(--c-ok);
+  }
+  .fold {
+    border: 0;
+    background: none;
+    min-width: 32px;
+    min-height: 32px;
+    cursor: pointer;
+    font-size: 1rem;
+  }
+  .tree input[type='checkbox'] {
+    width: 1.3rem;
+    height: 1.3rem;
+    margin: 0 0.35rem;
+  }
   .needs-quote {
     font-size: var(--text-sm);
     color: var(--c-muted);
@@ -1492,17 +1719,12 @@
   .ok {
     color: var(--c-ok);
   }
-  .tasks label {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-    flex: 1;
-  }
   .tasks input[type='checkbox'] {
     width: 22px;
     height: 22px;
   }
-  .tasks li.done span {
+  .tasks li.done .ttitle,
+  .tasks li.done .tmeta {
     text-decoration: line-through;
     color: var(--c-muted);
   }

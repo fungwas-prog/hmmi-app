@@ -290,3 +290,31 @@ describe('hired, not bought', () => {
     expect(text).toContain('• Buy: Candles');
   });
 });
+
+describe('the task tree', () => {
+  it('nests items under their task, counts completed tasks, and adds up the money', async () => {
+    const { taskTree, progressOf, planProgress, branchBudget, branchIds } = await import('../../shared/planner');
+    const t = (id: string, extra: Record<string, unknown> = {}) =>
+      ({ id, title: id, due: null, done: false, whoIds: [], whoOthers: [], ...extra }) as never;
+    const tasks = [
+      t('prog', { order: 10 }),
+      t('prayer', { parentId: 'prog', order: 10, done: true, budget: 0 }),
+      t('remarks', { parentId: 'prog', order: 20, budget: 50 }),
+      t('adverts', { order: 20 }),
+      t('radio', { parentId: 'adverts', order: 10, done: true, budget: 300 }),
+      t('flyers', { parentId: 'adverts', order: 20, done: true, budget: 150 }),
+      t('lost', { parentId: 'gone' }),
+    ];
+    const tree = taskTree(tasks);
+    expect(tree.map((n) => n.task.id)).toEqual(['lost', 'prog', 'adverts']);
+    expect(tree[1]!.children.map((n) => [n.task.id, n.depth])).toEqual([
+      ['prayer', 1],
+      ['remarks', 1],
+    ]);
+    expect(progressOf(tree[1]!)).toEqual({ done: 1, total: 2, pct: 50 });
+    expect(progressOf(tree[2]!)).toEqual({ done: 2, total: 2, pct: 100 });
+    expect(planProgress(tasks)).toEqual({ done: 3, total: 5, pct: 60 });
+    expect(branchBudget(tree[2]!)).toBe(450);
+    expect(branchIds(tasks, 'adverts').sort()).toEqual(['adverts', 'flyers', 'radio']);
+  });
+});
