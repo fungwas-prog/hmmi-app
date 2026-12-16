@@ -20,6 +20,7 @@
   import { addDays } from '../../../shared/attendance';
   import { DEFAULT_FUNDS } from '../../../shared/finance';
   import { isElder, isTreasurer, type Role } from '../../../shared/roles';
+  import { syncPlanActivity } from '../../lib/planActivity';
   import Plan from './Plan.svelte';
   import PeoplePicker from '../../lib/PeoplePicker.svelte';
 
@@ -188,6 +189,16 @@
       stamp: ['createdAt', 'updatedAt'],
       label: `Plan: ${f.title.trim()}`,
     });
+    // An event is offered in Check-In for its day.
+    if (kind === 'event')
+      await syncPlanActivity(sync, {
+        id,
+        kind,
+        title: f.title,
+        date: f.date,
+        startTime: f.startTime || null,
+        endTime: f.endTime || null,
+      });
     // The Treasury starts the project only: its tasks and budget are for the lead (or an Elder) to add.
     if (treasuryOnly) {
       starting = false;

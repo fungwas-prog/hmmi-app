@@ -368,6 +368,18 @@ describe('people', () => {
     const edit = { updatedBy: 'u-usher', updatedAt: serverTimestamp(), ...meta() };
     await assertSucceeds(updateDoc(doc(usher(), 'people/MEM0099'), { phone: '0977000222', ...edit }));
     await assertSucceeds(updateDoc(doc(usher(), 'people/MEM0099/private/profile'), { address: 'Area 6', ...edit }));
+    // Work and qualifications (optional), kept with the private details.
+    await assertSucceeds(
+      updateDoc(doc(usher(), 'people/MEM0099/private/profile'), {
+        employer: 'Kansanshi Mine',
+        qualifications: 'Diploma in Nursing',
+        ...edit,
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(usher(), 'people/MEM0099/private/profile'), { qualifications: 'x'.repeat(301), ...edit }),
+    );
+    await assertFails(getDoc(doc(treasurer(), 'people/MEM0099/private/profile')));
   });
 
   it('accepts a small JPEG portrait from an usher and refuses anything else', async () => {
@@ -1591,5 +1603,54 @@ describe('budget lines of one’s own', () => {
       setDoc(doc(jones(), `${L}spk`), line(['p-jones'], { amount: 1600, requestId: 'REQ-2027-AAAAA' })),
     );
     await assertSucceeds(deleteDoc(doc(deacon(), `${L}water`)));
+  });
+});
+
+describe('activities for Check-In', () => {
+  const act = (uid: string, extra: Record<string, unknown> = {}) => ({
+    name: 'Brick piling',
+    slug: 'brick-piling',
+    date: '2026-12-13',
+    startTime: '09:00',
+    endTime: '16:00',
+    planId: null,
+    by: uid,
+    at: serverTimestamp(),
+    ...meta(),
+    ...extra,
+  });
+  it('lets ushers add one for a day, and the Planner keep its own', async () => {
+    await assertSucceeds(setDoc(doc(usher(), 'activities/2026-12-13~brick-piling'), act('u-usher')));
+    await assertFails(
+      setDoc(doc(member(), 'activities/2026-12-14~brick-piling'), act('u-ann', { date: '2026-12-14' })),
+    );
+    await assertFails(setDoc(doc(usher(), 'activities/2026-12-13~other'), act('u-usher')));
+    await assertFails(
+      setDoc(doc(usher(), 'activities/2026-12-13~plan-x'), act('u-usher', { slug: 'plan-x', name: 'Sneaky' })),
+    );
+    await assertSucceeds(getDoc(doc(member(), 'activities/2026-12-13~brick-piling')));
+    await assertFails(deleteDoc(doc(usher(), 'activities/2026-12-13~brick-piling')));
+
+    await seed('plans/pl1', {
+      kind: 'event',
+      title: 'Overnight',
+      date: '2026-12-31',
+      status: 'planning',
+      members: { 'p-usher': { name: 'Uma', role: 'Usher', rights: [] } },
+      memberIds: ['p-usher'],
+    });
+    const planAct = (uid: string) =>
+      act(uid, {
+        name: 'Overnight',
+        slug: 'plan-pl1',
+        date: '2026-12-31',
+        startTime: '19:00',
+        endTime: '05:00',
+        planId: 'pl1',
+      });
+    await assertSucceeds(setDoc(doc(elder(), 'activities/plan-pl1'), planAct('u-elder')));
+    // On the team without the details right (an usher too): no.
+    await assertFails(setDoc(doc(usher(), 'activities/plan-pl1'), planAct('u-usher')));
+    await assertFails(setDoc(doc(elder(), 'activities/plan-other'), planAct('u-elder')));
   });
 });

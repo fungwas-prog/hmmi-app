@@ -68,6 +68,10 @@ export interface PersonDetails {
   address: string;
   birthDate: string;
   occupation: string;
+  /** Who they work for (optional). */
+  employer: string;
+  /** Qualifications: certificates, diplomas, degrees, trades (optional). */
+  qualifications: string;
   comingFrom: string;
   homeChurch: string;
   staying: 'visiting' | 'staying' | 'unsure' | null;
@@ -92,6 +96,8 @@ export const emptyDetails = (): PersonDetails => ({
   address: '',
   birthDate: '',
   occupation: '',
+  employer: '',
+  qualifications: '',
   comingFrom: '',
   homeChurch: '',
   staying: null,
@@ -138,6 +144,8 @@ export async function addPerson(
     address: clean(details.address),
     birthDate: clean(details.birthDate),
     occupation: clean(details.occupation),
+    employer: clean(details.employer),
+    qualifications: clean(details.qualifications),
     comingFrom: clean(details.comingFrom),
     homeChurch: clean(details.homeChurch),
     staying: details.staying,

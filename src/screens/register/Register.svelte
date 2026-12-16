@@ -17,6 +17,7 @@
 
   const meeting = $derived(
     data.meetings.find((m) => m.slug === slug) ??
+      data.activities.find((m) => m.slug === slug) ??
       data.meetings.find((m) => /sabbath/i.test(m.name)) ??
       data.meetings[0],
   );
@@ -134,7 +135,16 @@
     <label>
       <span class="visually-hidden">Meeting</span>
       <select value={meeting.slug} onchange={(e) => (slug = e.currentTarget.value)}>
-        {#each data.meetings as m (m.slug)}<option value={m.slug}>{m.name}</option>{/each}
+        <optgroup label="Meetings">
+          {#each data.meetings as m (m.slug)}<option value={m.slug}>{m.name}</option>{/each}
+        </optgroup>
+        {#if data.activities.length}
+          <optgroup label="Activities">
+            {#each data.activities.filter((a) => !data.meetings.some((m) => m.slug === a.slug)) as a (a.slug)}
+              <option value={a.slug}>{a.name}</option>
+            {/each}
+          </optgroup>
+        {/if}
       </select>
     </label>
     <label>

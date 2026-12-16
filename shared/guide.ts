@@ -141,6 +141,7 @@ export const GUIDE: GuideTopic[] = [
     for: ['usher', 'deacon', 'elder'],
     steps: [
       'Choose the meeting, search the name and tap to check them in. Tap again within 10 seconds to undo.',
+      'Something not in the list (a brick piling, a clean-up)? Choose “+ Add an activity…”, give its name and times, and take attendance for it. Planner events appear on their day by themselves.',
       'Family: after one person, tap Family to check in the rest of the household.',
       'Away: mark someone away with the reason (sick, travelling, funeral…).',
       '+ Member / Visitor adds someone new, with their details.',

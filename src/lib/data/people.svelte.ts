@@ -121,6 +121,8 @@ export class PeopleData {
       'address',
       'birthDate',
       'occupation',
+      'employer',
+      'qualifications',
       'comingFrom',
       'homeChurch',
     ] as const)

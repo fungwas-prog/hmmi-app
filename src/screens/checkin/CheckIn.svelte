@@ -16,6 +16,15 @@
   import AwayDialog from './AwayDialog.svelte';
   import AddPersonDialog from './AddPersonDialog.svelte';
   import FamilyCheckIn from './FamilyCheckIn.svelte';
+  import Modal from '../../lib/Modal.svelte';
+  import {
+    activitiesFor,
+    activityId,
+    activityLabel,
+    activitySlug,
+    asMeeting,
+    type Activity,
+  } from '../../../shared/activities';
 
   let { data, sync, today }: { data: CheckInData; sync: SyncEngine; today: string } = $props();
 
@@ -33,14 +42,56 @@
   const anyDay = $derived(data.meetings.filter((m) => m.days.length === 0));
   const others = $derived(data.meetings.filter((m) => m.days.length > 0 && !heldOn(m, today)));
 
+  // Activities (an usher's own, or a Planner event) held today, or last night past midnight.
+  const acts = $derived(activitiesFor(data.activities, today));
   let picked = $state<string | null>(null);
+  const activity = $derived<Activity | null>(
+    picked?.startsWith('act:') ? (acts.find((a) => a.id === picked!.slice(4)) ?? null) : null,
+  );
   const meeting = $derived.by<Meeting>(() => {
+    if (activity) return asMeeting(activity);
     const chosen = data.meetings.find((m) => m.slug === picked);
     if (chosen) return chosen;
     return todays.find((m) => /sabbath/i.test(m.name)) ?? todays[0] ?? anyDay[0] ?? data.meetings[0];
   });
-  const open = $derived(heldOn(meeting, today));
-  const svc = $derived<Service>({ id: serviceId(today, meeting.slug), date: today, meeting });
+  // With no regular meeting today, today's activity comes first.
+  $effect(() => {
+    if (picked === null && !todays.length && acts.length) picked = `act:${acts[0]!.id}`;
+  });
+  const open = $derived(activity ? true : heldOn(meeting, today));
+  // An activity's attendance is kept on its own date (an overnight's, on the night it began).
+  const svcDate = $derived(activity?.date ?? today);
+  const svc = $derived<Service>({ id: serviceId(svcDate, meeting.slug), date: svcDate, meeting });
+
+  // An usher adds an activity not in the list (a brick piling, a clean-up…).
+  let newAct = $state<{ name: string; startTime: string; endTime: string } | null>(null);
+  let actError = $state('');
+  async function addActivity(e: SubmitEvent) {
+    e.preventDefault();
+    const a = newAct!;
+    const name = a.name.trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (!name) return void (actError = 'Give the activity a name');
+    const slug = activitySlug(name);
+    if (data.meetings.some((m) => m.slug === slug)) return void (actError = `${name} is already in the list`);
+    const id = activityId(today, slug);
+    await sync.submit({
+      path: `activities/${id}`,
+      data: { name, slug, date: today, startTime: a.startTime || null, endTime: a.endTime || null, planId: null },
+      byFields: ['by'],
+      stamp: ['at'],
+      label: `Activity: ${name}`,
+    });
+    picked = `act:${id}`;
+    newAct = null;
+    actError = '';
+  }
+  function choose(v: string) {
+    if (v === 'new') {
+      newAct = { name: '', startTime: '', endTime: '' };
+      return;
+    }
+    picked = v;
+  }
 
   $effect(() => {
     data.watchService(svc.id);
@@ -133,7 +184,18 @@
   <div class="bar">
     <label class="meeting">
       <span class="visually-hidden">Meeting</span>
-      <select value={meeting.slug} onchange={(e) => (picked = e.currentTarget.value)}>
+      <select
+        value={activity ? `act:${activity.id}` : meeting.slug}
+        onchange={(e) => {
+          choose(e.currentTarget.value);
+          e.currentTarget.value = activity ? `act:${activity.id}` : meeting.slug;
+        }}
+      >
+        {#if acts.length}
+          <optgroup label="Activities today">
+            {#each acts as a (a.id)}<option value="act:{a.id}">{activityLabel(a)}</option>{/each}
+          </optgroup>
+        {/if}
         {#if todays.length}
           <optgroup label="Today">
             {#each todays as m (m.slug)}<option value={m.slug}>{m.name}</option>{/each}
@@ -153,6 +215,7 @@
             {/each}
           </optgroup>
         {/if}
+        <option value="new">+ Add an activity…</option>
       </select>
     </label>
     <div class="chips" aria-live="polite">
@@ -160,6 +223,28 @@
       <span class="chip"><strong>{memberCount}</strong> members</span>
     </div>
   </div>
+
+  {#if newAct}
+    <Modal title="Add an activity" onclose={() => (newAct = null)}>
+      <form class="form" onsubmit={addActivity}>
+        <p class="muted">
+          For today: something not in the list (a brick piling, a clean-up, a funeral). It is added for every usher.
+        </p>
+        <label class="stack">
+          Activity <input bind:value={newAct.name} maxlength="80" autocomplete="off" placeholder="e.g. Brick piling" />
+        </label>
+        <div class="grid">
+          <label>Starts <input type="time" bind:value={newAct.startTime} /></label>
+          <label>Ends <input type="time" bind:value={newAct.endTime} /></label>
+        </div>
+        {#if actError}<p class="error" role="alert">{actError}</p>{/if}
+        <div class="actions">
+          <button type="button" class="btn" onclick={() => (newAct = null)}>Cancel</button>
+          <button class="btn btn-primary">Add and take attendance</button>
+        </div>
+      </form>
+    </Modal>
+  {/if}
 
   {#if data.fromCache && data.ready}
     <p class="offline" role="status">
@@ -394,6 +479,9 @@
     padding: 1rem;
     border-radius: var(--radius);
     background: var(--c-surface);
+  }
+  .error {
+    color: var(--c-bad);
   }
   .closed h3 {
     margin: 0 0 0.5rem;

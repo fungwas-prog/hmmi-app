@@ -100,6 +100,9 @@ test('an usher records more details, a portrait and requests for a visitor', asy
   await d.getByText('More details').click();
   await d.getByLabel('Email').fill('Mwila.Mwansa@example.com');
   await d.getByLabel('Date of birth').fill('2009-05-01');
+  await d.getByLabel('Occupation or school').fill('Nurse');
+  await d.getByLabel('Employer (optional)').fill('Solwezi General Hospital');
+  await d.getByLabel('Qualifications (optional)').fill('Diploma in Nursing');
   await d.getByLabel('Town or area').fill('Kabwe');
   await d.getByLabel('Home church').fill('Kabwe Central SDA');
   await d.getByText('Come to stay').click();
@@ -124,6 +127,9 @@ test('an usher records more details, a portrait and requests for a visitor', asy
   expect(profile.data).toMatchObject({
     email: 'mwila.mwansa@example.com',
     birthDate: '2009-05-01',
+    occupation: 'Nurse',
+    employer: 'Solwezi General Hospital',
+    qualifications: 'Diploma in Nursing',
     comingFrom: 'Kabwe',
     homeChurch: 'Kabwe Central SDA',
     staying: 'staying',
@@ -215,4 +221,36 @@ test('an Elder applies a late change from the Conflicts list', async ({ page }) 
   await expect(page.getByRole('button', { name: 'Changes on this phone' }).getByRole('img')).toHaveAccessibleName(
     'Up to date',
   );
+});
+
+test('an usher adds an activity not in the list and takes attendance for it', async ({ page }) => {
+  await openCheckIn(page);
+  await page.getByRole('combobox').first().selectOption('+ Add an activity…');
+  const d = page.getByRole('dialog', { name: 'Add an activity' });
+  await d.getByLabel('Activity').fill('Brick piling');
+  await d.getByLabel('Starts').fill('09:00');
+  await d.getByLabel('Ends').fill('16:00');
+  await d.getByRole('button', { name: 'Add and take attendance' }).click();
+  await expect(page.getByRole('combobox').first()).toHaveValue(/^act:/);
+  await expect(page.getByRole('combobox').first().locator('option:checked')).toHaveText('Brick piling · 09:00–16:00');
+  await page.getByRole('button', { name: 'Check in Joseph Banda 1' }).click();
+  await expect(page.getByTestId('here-count')).toHaveText('1');
+
+  await expect
+    .poll(async () =>
+      (await readAll('attendance'))
+        .filter((r) => String(r.data.serviceId).endsWith('~brick-piling'))
+        .map((r) => [r.data.meeting, r.data.state]),
+    )
+    .toEqual([['Brick piling', 'present']]);
+  expect((await readAll('activities')).map((a) => [a.data.name, a.data.startTime, a.data.endTime])).toContainEqual([
+    'Brick piling',
+    '09:00',
+    '16:00',
+  ]);
+
+  // The Register lists it with the activities.
+  await openTab(page, 'Register');
+  await page.getByRole('combobox').first().selectOption({ label: 'Brick piling' });
+  await expect(page.getByTestId('week-total').last()).toHaveText(/^1\//);
 });

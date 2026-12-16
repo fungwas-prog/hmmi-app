@@ -2,7 +2,14 @@
   import Icon from '../../lib/Icon.svelte';
   /** One plan: details, programme (order of service), tasks, budget, and reminders to those taking part. */
   import { onDestroy, untrack } from 'svelte';
-  import { collection, doc, onSnapshot, type QueryDocumentSnapshot, type Unsubscribe } from 'firebase/firestore';
+  import {
+    collection,
+    doc,
+    getDoc,
+    onSnapshot,
+    type QueryDocumentSnapshot,
+    type Unsubscribe,
+  } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import Modal from '../../lib/Modal.svelte';
@@ -36,6 +43,8 @@
   import { isElder, isTreasurer, type Role } from '../../../shared/roles';
   import { checkRequest, totalsFrom, type Allocation, type Totals } from '../../../shared/projects';
   import { refreshProject } from '../../lib/projects';
+  import { syncPlanActivity } from '../../lib/planActivity';
+  import { planActivityId } from '../../../shared/activities';
   import { DEFAULT_FUNDS } from '../../../shared/finance';
   import { notifyOthers } from '../../lib/push';
 
@@ -287,6 +296,29 @@
   });
   onDestroy(() => stops.forEach((x) => x()));
 
+  // An event made before Check-In knew of the Planner (or changed elsewhere): its activity is
+  // brought into step when someone who may change the details opens it.
+  $effect(() => {
+    if (!canDetails || plan.kind === 'project' || !navigator.onLine) return;
+    const want = {
+      name: plan.title.trim().slice(0, 80),
+      date: plan.date,
+      startTime: plan.startTime,
+      endTime: plan.endTime,
+    };
+    void getDb().then(async (db) => {
+      const a = await getDoc(doc(db, 'activities', planActivityId(plan.id))).catch(() => null);
+      if (!a) return;
+      const same =
+        a.exists() &&
+        a.get('name') === want.name &&
+        a.get('date') === want.date &&
+        (a.get('startTime') ?? null) === (want.startTime || null) &&
+        (a.get('endTime') ?? null) === (want.endTime || null);
+      if (!same) await syncPlanActivity(await syncFor(uid), plan);
+    });
+  });
+
   async function put(path: string, data: Record<string, unknown>, label: string) {
     const sync = await syncFor(uid);
     await sync.submit({ path: `plans/${plan.id}/${path}`, data, label });
@@ -532,6 +564,14 @@
       byFields: ['updatedBy'],
       stamp: ['updatedAt'],
       label: `Plan: ${p.title}`,
+    });
+    await syncPlanActivity(sync, {
+      id: plan.id,
+      kind: plan.kind,
+      title: p.title,
+      date: p.date,
+      startTime: p.startTime || null,
+      endTime: p.endTime || null,
     });
     editPlan = null;
   }

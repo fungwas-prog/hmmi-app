@@ -83,6 +83,8 @@
     address: 'Address',
     birthDate: 'Date of birth',
     occupation: 'Occupation',
+    employer: 'Employer',
+    qualifications: 'Qualifications',
     comingFrom: 'Coming from',
     homeChurch: 'Home church',
     staying: 'Staying',

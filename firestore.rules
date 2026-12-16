@@ -133,13 +133,15 @@ service cloud.firestore {
       // Treasury does not.
       match /private/profile {
         function profileFields() {
-          return ['email', 'address', 'birthDate', 'joined', 'middleName', 'occupation', 'comingFrom', 'homeChurch',
+          return ['email', 'address', 'birthDate', 'joined', 'middleName', 'occupation', 'employer', 'qualifications',
+                  'comingFrom', 'homeChurch',
                   'staying', 'baptized', 'wantsBaptism', 'updatedAt', 'updatedBy', 'opId', 'device', 'tapAt'];
         }
         function validProfile() {
           return data().keys().hasOnly(profileFields())
             && optStr('email', 200) && optStr('address', 300) && optStr('middleName', 80)
-            && optStr('occupation', 120) && optStr('comingFrom', 200) && optStr('homeChurch', 200)
+            && optStr('occupation', 120) && optStr('employer', 120) && optStr('qualifications', 300)
+            && optStr('comingFrom', 200) && optStr('homeChurch', 200)
             && (!('birthDate' in data()) || data().birthDate == null || isDate(data().birthDate))
             && (!('joined' in data()) || data().joined == null || isDate(data().joined))
             && (!('staying' in data()) || data().staying in ['visiting', 'staying', 'unsure', null])
@@ -249,6 +251,31 @@ service cloud.firestore {
         && unchanged('serviceId') && unchanged('personId') && unchanged('serviceDate')
         && (isElder() || (isUsher() && inWindow() && data().tapAt >= resource.data.tapAt));
       allow delete: if false;
+    }
+
+    // Activities to take attendance for besides the regular meetings (a brick piling,
+    // an overnight): ushers add their own (<date>~<slug>); a Planner event keeps its
+    // own (plan-<planId>), written by whoever may change the plan's details.
+    match /activities/{activityId} {
+      function validActivity() {
+        return data().keys().hasOnly(['name', 'slug', 'date', 'startTime', 'endTime', 'planId',
+                                      'by', 'at', 'opId', 'device', 'tapAt'])
+          && str(data().name, 80) && data().slug is string && data().slug.matches('^[a-z0-9-]{1,48}$')
+          && isDate(data().date) && optStr('startTime', 5) && optStr('endTime', 5)
+          && byMe('by') && stampedNow('at') && opMeta();
+      }
+      function forPlan() {
+        return data().get('planId', null) is string && activityId == 'plan-' + data().planId
+          && data().slug == activityId
+          && can(get(/databases/$(database)/documents/plans/$(data().planId)).data, 'details');
+      }
+      function byUsher() {
+        return data().get('planId', null) == null && !data().slug.matches('^plan-.*')
+          && activityId == data().date + '~' + data().slug && isUsher();
+      }
+      allow read: if isMember();
+      allow create, update: if validActivity() && (byUsher() || forPlan());
+      allow delete: if isElder();
     }
 
     // Changes refused as too late, kept for an Elder to apply or dismiss.

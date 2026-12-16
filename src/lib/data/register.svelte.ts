@@ -6,6 +6,7 @@
 import { collection, doc, onSnapshot, query, where, type Firestore, type Unsubscribe } from 'firebase/firestore';
 import { DEFAULT_MEETINGS, weekStart, type AwayReason, type Meeting } from '../../../shared/attendance';
 import { onRoll } from '../../../shared/people';
+import { toActivity } from '../../../shared/activities';
 import { isElder, type Role } from '../../../shared/roles';
 import type { SyncEngine } from '../sync/engine';
 import { notifyOthers } from '../push';
@@ -27,6 +28,8 @@ export interface WeekMarks {
 export class RegisterData {
   people = $state<RegisterPerson[]>([]);
   meetings = $state<Meeting[]>(DEFAULT_MEETINGS);
+  /** Activities (one-offs and Planner events), one entry per name, newest first. */
+  activities = $state<Meeting[]>([]);
   /** Week start (Sunday) -> marks, for the chosen meeting. */
   weeks = $state<Map<string, WeekMarks>>(new Map());
   ready = $state(false);
@@ -80,6 +83,16 @@ export class RegisterData {
         (snap) => {
           const list = snap.get('meetings') as Meeting[] | undefined;
           if (Array.isArray(list) && list.length > 0) this.meetings = list;
+        },
+        () => {},
+      ),
+      onSnapshot(
+        collection(this.db, 'activities'),
+        (snap) => {
+          const all = snap.docs.map((d) => toActivity(d.id, d.data())).sort((a, b) => b.date.localeCompare(a.date));
+          const bySlug = new Map<string, Meeting>();
+          for (const a of all) if (!bySlug.has(a.slug)) bySlug.set(a.slug, { name: a.name, slug: a.slug, days: [] });
+          this.activities = [...bySlug.values()];
         },
         () => {},
       ),

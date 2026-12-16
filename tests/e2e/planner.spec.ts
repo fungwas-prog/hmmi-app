@@ -244,6 +244,14 @@ test('the overnight programme: moderators confirm who is ready, then tick it off
   await expect(pat.getByRole('heading', { name: 'Overnight Prayer Programme' })).toBeVisible();
   await expect(pat.getByTestId('programme-item')).toHaveCount(8);
   await expect(pat.getByTestId('budget-line')).toHaveCount(10);
+  // Offered in Check-In on its night.
+  await expect
+    .poll(async () =>
+      (await readAll('activities'))
+        .filter((a) => a.data.planId)
+        .map((a) => [a.data.name, a.data.date, a.data.startTime, a.data.endTime]),
+    )
+    .toContainEqual(['Overnight Prayer Programme', today, '19:00', '05:00']);
 
   // Una makes Sam a moderator.
   const una = await as(browser, base, 'una@example.com');

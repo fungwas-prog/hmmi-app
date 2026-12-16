@@ -14,6 +14,7 @@ import {
   type Meeting,
 } from '../../../shared/attendance';
 import { rollUsable } from './roll';
+import { toActivity, type Activity } from '../../../shared/activities';
 
 export interface Person {
   id: string;
@@ -40,6 +41,8 @@ export class CheckInData {
   /** Latest date each person was present before this week (for the colour flags). */
   lastSeen = $state<Map<string, string>>(new Map());
   meetings = $state<Meeting[]>(DEFAULT_MEETINGS);
+  /** Activities from yesterday on (ushers' own and Planner events). */
+  activities = $state<Activity[]>([]);
   /** True once the roll has come from the phone's copy or the server. */
   ready = $state(false);
   /** True while what is shown came only from the phone's copy. */
@@ -76,6 +79,14 @@ export class CheckInData {
           const shown = Array.isArray(list) ? list.filter((m) => !m.hidden) : [];
           if (shown.length > 0) this.meetings = shown;
         },
+        () => {},
+      ),
+    );
+
+    this.stops.push(
+      onSnapshot(
+        query(collection(this.db, 'activities'), where('date', '>=', addDays(today, -1))),
+        (snap) => (this.activities = snap.docs.map((d) => toActivity(d.id, d.data()))),
         () => {},
       ),
     );

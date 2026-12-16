@@ -34,7 +34,17 @@
   <div class="grid">
     <label>Middle name <input bind:value={details.middleName} autocomplete="off" autocapitalize="words" /></label>
     <label>Date of birth <input bind:value={details.birthDate} type="date" max={today} /></label>
-    <label>Occupation or school <input bind:value={details.occupation} autocomplete="off" /></label>
+    <label>Occupation or school <input bind:value={details.occupation} autocomplete="off" maxlength="120" /></label>
+    <label>Employer (optional) <input bind:value={details.employer} autocomplete="off" maxlength="120" /></label>
+    <label class="wide-field">
+      Qualifications (optional)
+      <input
+        bind:value={details.qualifications}
+        autocomplete="off"
+        maxlength="300"
+        placeholder="e.g. Diploma in Nursing, Grade 12, Electrician (trade test)"
+      />
+    </label>
   </div>
 </fieldset>
 
@@ -94,3 +104,9 @@
   </div>
   {#if photoError}<p class="error" role="alert">{photoError}</p>{/if}
 </fieldset>
+
+<style>
+  .wide-field {
+    grid-column: 1 / -1;
+  }
+</style>
