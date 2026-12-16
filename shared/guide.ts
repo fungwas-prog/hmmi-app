@@ -3,7 +3,7 @@
  * Topics carry the roles they are for, so each person sees theirs first.
  */
 import type { IconName } from './icons.js';
-import type { Role } from './roles.js';
+import type { Role, Tab } from './roles.js';
 
 export interface GuideTopic {
   id: string;
@@ -201,6 +201,18 @@ export const GUIDE: GuideTopic[] = [
     ],
   },
   {
+    id: 'deacons',
+    icon: 'deacons',
+    title: 'Deacons: the church’s things, and practical help',
+    for: ['deacon', 'elder', 'treasurer'],
+    steps: [
+      'The asset register: everything the church owns, where it is and its condition, with photos. + Add item adds one.',
+      '“Needs attention” lists what is broken or worn. Plan repair / replacement with what it will cost; Turn into cash request sends it to the Treasury; mark it Repaired or Replaced when done.',
+      'Help requests come to the Deacons in Care: a member asking for practical help, or what a care visit needs that is not money (a hamper, chairs, a tent). Take one, then mark it done.',
+      'In the Planner, a Deacon is often a Budget contributor: adds and prices their own budget lines (water, toilets, candles) for the Elders to approve.',
+    ],
+  },
+  {
     id: 'messages',
     icon: 'messages',
     title: 'Messages after a service',
@@ -247,6 +259,38 @@ export const GUIDE: GuideTopic[] = [
     ],
   },
 ];
+
+/** The help behind each page's “?”: the topics about that page, in order. */
+export const PAGE_HELP: Record<Tab, string[]> = {
+  home: ['home', 'start'],
+  checkin: ['checkin'],
+  register: ['register'],
+  finance: ['finance'],
+  expenses: ['expenses'],
+  care: ['care', 'care-team'],
+  people: ['people'],
+  hymns: ['hymns'],
+  bible: ['bible'],
+  messages: ['messages'],
+  deacons: ['deacons'],
+  roles: ['elders', 'admin'],
+  library: ['library', 'writing'],
+  admin: ['admin'],
+  planner: ['planner'],
+  guide: ['start'],
+  more: ['account', 'start'],
+};
+
+/** A page's help topics: those for this person first (a care-team topic only for the team). */
+export function pageHelp(tab: Tab, roles: readonly Role[]): GuideTopic[] {
+  const mine = (t: GuideTopic) =>
+    t.for === 'everyone' || roles.includes('admin') || t.for.some((r) => roles.includes(r));
+  const topics = (PAGE_HELP[tab] ?? ['start'])
+    .map((id) => GUIDE.find((t) => t.id === id))
+    .filter((t): t is GuideTopic => !!t);
+  const shown = topics.filter(mine);
+  return shown.length ? shown : topics.slice(0, 1);
+}
 
 /** Topics for this person: theirs first (by role), then the rest; filtered by a search. */
 export function guideFor(roles: readonly Role[], q = ''): { mine: GuideTopic[]; other: GuideTopic[] } {

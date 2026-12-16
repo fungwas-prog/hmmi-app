@@ -144,6 +144,8 @@
   let signingOut = $state(false);
   let warnUnsent = $state(false);
   let showOutbox = $state(false);
+  // The “?”: help for the page open now.
+  let showHelp = $state(false);
 
   let sureEverywhere = $state(false);
   async function everywhere() {
@@ -190,9 +192,14 @@
       {/if}
       <h1>{headerTitle}</h1>
     </div>
-    <button class="dot" onclick={() => (showOutbox = true)} aria-label="Changes on this phone">
-      <SyncDot />{#if connection.pending > 0}<span class="count">{connection.pending}</span>{/if}
-    </button>
+    <div class="head-tools">
+      <button class="help-btn" onclick={() => (showHelp = true)} aria-label="Help for this page" title="Help">
+        <span class="q" aria-hidden="true">?</span>
+      </button>
+      <button class="dot" onclick={() => (showOutbox = true)} aria-label="Changes on this phone">
+        <SyncDot />{#if connection.pending > 0}<span class="count">{connection.pending}</span>{/if}
+      </button>
+    </div>
   </header>
 
   <main id="main" tabindex="-1">
@@ -396,6 +403,21 @@
     </div>
   {/if}
 
+  {#if showHelp}
+    {#await import('../lib/PageHelp.svelte') then { default: PageHelp }}
+      <PageHelp
+        tab={current}
+        title={headerTitle === 'HMMI' ? 'Home' : headerTitle}
+        {roles}
+        onclose={() => (showHelp = false)}
+        onguide={() => {
+          showHelp = false;
+          go('guide');
+        }}
+      />
+    {/await}
+  {/if}
+
   {#if showOutbox}
     {#await import('../lib/OutboxPanel.svelte') then { default: OutboxPanel }}
       <OutboxPanel uid={user.uid} onclose={() => (showOutbox = false)} />
@@ -486,6 +508,40 @@
     50% {
       opacity: 0.85;
     }
+  }
+  .head-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+  /* A round “?” in the header, with a full 44px to tap. */
+  .help-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .help-btn .q {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 75%, transparent);
+    font-weight: 800;
+    font-size: 1rem;
+    line-height: 1;
+  }
+  .help-btn:hover .q,
+  .help-btn:focus-visible .q {
+    background: color-mix(in srgb, currentColor 16%, transparent);
   }
   .dot {
     display: inline-flex;
