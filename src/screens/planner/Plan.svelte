@@ -140,13 +140,15 @@
     copiedGuest = g.name;
   }
   const long = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    });
+    !d
+      ? 'not set yet (when the resources are ready)'
+      : new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+          timeZone: 'UTC',
+        });
   const short = (d: string) =>
     new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
@@ -546,13 +548,14 @@
   async function savePlan(e: SubmitEvent) {
     e.preventDefault();
     const p = editPlan!;
-    if (!p.title.trim() || !p.date) return;
+    // A project's target date can wait until its resources are known.
+    if (!p.title.trim() || (!p.date && p.kind !== 'project')) return;
     const sync = await syncFor(uid);
     await sync.submit({
       path: `plans/${plan.id}`,
       data: {
         title: p.title.trim().slice(0, 120),
-        date: p.date,
+        date: p.date || null,
         startTime: p.startTime || null,
         endTime: p.endTime || null,
         location: p.location?.trim() || null,
@@ -578,6 +581,7 @@
   }
   const sheetItems = $derived(sorted.map((p) => ({ time: p.time, item: p.item, who: who(p) || null })));
   async function publish() {
+    if (!plan.date) return say('Give it a date first (Details)');
     const sync = await syncFor(uid);
     await sync.submit({
       path: `programmes/${plan.id}`,
@@ -1117,7 +1121,11 @@
         </label>
       {/if}
       <div class="grid">
-        <label>Date <input type="date" bind:value={editPlan.date} required /></label>
+        {#if editPlan.kind === 'project'}
+          <label>Target date (optional) <input type="date" bind:value={editPlan.date} /></label>
+        {:else}
+          <label>Date <input type="date" bind:value={editPlan.date} required /></label>
+        {/if}
         <label>Starts <input type="time" bind:value={editPlan.startTime} /></label>
         <label>Ends <input type="time" bind:value={editPlan.endTime} /></label>
         <label>Where <input bind:value={editPlan.location} maxlength="200" /></label>

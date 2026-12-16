@@ -1503,6 +1503,9 @@ describe('Treasury-funded projects', () => {
   it('lets a Treasurer start and see projects, never event plans', async () => {
     await assertSucceeds(setDoc(doc(treasurer(), 'plans/roof'), project('u-tr1')));
     await assertFails(setDoc(doc(treasurer(), 'plans/party'), project('u-tr1', { kind: 'event' })));
+    // A project may wait for its target date; an event may not.
+    await assertSucceeds(setDoc(doc(treasurer(), 'plans/paint'), project('u-tr1', { date: null })));
+    await assertFails(setDoc(doc(elder(), 'plans/nodate'), project('u-elder', { kind: 'event', date: null })));
     const noKind = project('u-tr1') as Record<string, unknown>;
     delete noKind.kind;
     await assertFails(setDoc(doc(treasurer(), 'plans/noKind'), noKind));

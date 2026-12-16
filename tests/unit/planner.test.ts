@@ -256,3 +256,20 @@ describe('rights of one’s own lines', () => {
     expect(rightsFor(plan, 'x', true).has('lines')).toBe(true);
   });
 });
+
+describe('a project waiting for its target date', () => {
+  it('says so, and its reminders need no date', async () => {
+    const { countdown, reminderText } = await import('../../shared/planner');
+    expect(countdown('', '2026-12-16')).toBe('no target date yet');
+    expect(
+      reminderText(
+        { tasks: [{ id: 't', title: 'Get quotations', due: null } as never], parts: [], buying: [] },
+        {
+          title: 'Church building painting',
+          date: '',
+        },
+        'Martin',
+      ).split('\n')[0],
+    ).toBe('Dear Martin, a reminder for the Church building painting:');
+  });
+});

@@ -697,7 +697,10 @@ service cloud.firestore {
                                       'status', 'open', 'show', 'members', 'memberIds',
                                       'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
           && data().get('kind', 'event') in ['event', 'project'] && optStr('fund', 60)
-          && str(data().title, 120) && isDate(data().date) && optStr('startTime', 5) && optStr('endTime', 5)
+          && str(data().title, 120)
+          // A project may wait for its target date until its resources are known.
+          && (isDate(data().date) || (data().get('kind', 'event') == 'project' && data().get('date', null) == null))
+          && optStr('startTime', 5) && optStr('endTime', 5)
           && optStr('location', 200) && optStr('description', 2000) && optStr('team', 300)
           && data().status in ['planning', 'ready', 'done', 'cancelled']
           && data().get('open', false) is bool && data().get('show', {}) is map

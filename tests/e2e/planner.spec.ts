@@ -338,3 +338,23 @@ test('the overnight programme: moderators confirm who is ready, then tick it off
     })
     .toEqual([true]);
 });
+
+test('a project can wait for its target date until its resources are known', async ({ browser }, info) => {
+  const pat = await as(browser, info.project.use.baseURL, 'pat@example.com');
+  await openPlanner(pat);
+  await pat.getByRole('button', { name: '+ New plan' }).click();
+  const dlg = pat.getByRole('dialog', { name: 'New plan' });
+  await dlg.getByLabel('Start from').selectOption({ label: 'Funded project' });
+  await dlg.getByLabel('Project', { exact: true }).fill('Church building painting');
+  await dlg.getByRole('button', { name: 'Start planning' }).click();
+  await expect(pat.getByRole('heading', { name: 'Church building painting' })).toBeVisible();
+  await expect(pat.getByText('Target date: not set yet (when the resources are ready)')).toBeVisible();
+  await expect(pat.getByText('no target date yet')).toBeVisible();
+  await expect(pat.getByTestId('task')).toHaveCount(4);
+  await expect
+    .poll(async () => {
+      const plan = (await readAll('plans')).find((p) => p.data.title === 'Church building painting');
+      return plan ? [plan.data.date, (await readAll(`plans/${plan.id}/tasks`)).map((t) => t.data.due)] : null;
+    })
+    .toEqual([null, [null, null, null, null]]);
+});

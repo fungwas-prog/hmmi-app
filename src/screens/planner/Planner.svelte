@@ -65,13 +65,15 @@
   );
   const current = $derived(plans.find((p) => p.id === open) ?? null);
   const long = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    });
+    !d
+      ? 'date not set yet'
+      : new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+          timeZone: 'UTC',
+        });
 
   function toPlan(id: string, d: Record<string, unknown>): PlanDoc {
     const show = (d.show ?? {}) as Record<string, string>;
@@ -161,7 +163,8 @@
     e.preventDefault();
     error = '';
     if (!f.title.trim()) return void (error = `Give the ${kind} a name`);
-    if (!f.date) return void (error = kind === 'project' ? 'Choose a target date' : 'Choose the date');
+    // A project's target date can wait until its resources are known.
+    if (!f.date && kind !== 'project') return void (error = 'Choose the date');
     const id = crypto.randomUUID().slice(0, 12);
     const sync = await syncFor(uid);
     await sync.submit({
@@ -170,7 +173,7 @@
         kind,
         fund: kind === 'project' ? f.fund || null : null,
         title: f.title.trim().slice(0, 120),
-        date: f.date,
+        date: f.date || null,
         startTime: kind === 'project' ? null : f.startTime || null,
         endTime: kind === 'project' ? null : f.endTime || null,
         location: f.location.trim() || null,
@@ -215,7 +218,12 @@
       who?: string | null;
       notes?: string | null;
     }[] = template?.programme ?? [];
-    let todo = template ? datedTasks(template, f.date, today) : [];
+    // Without a date (a project waiting on its resources) the tasks have no due dates yet.
+    let todo: { title: string; due: string | null }[] = template
+      ? f.date
+        ? datedTasks(template, f.date, today)
+        : template.tasks.map((t) => ({ title: t.title, due: null }))
+      : [];
     let lines: { item: string; amount?: number }[] = template?.budget ?? [];
     if (source) {
       const db = await getDb();
@@ -236,7 +244,9 @@
           notes: (x.notes as string) ?? null,
         }));
       todo = (await read('tasks')).map((x) => {
-        const due = typeof x.due === 'string' ? addDays(x.due, shift) : f.date;
+        if (!f.date || !source.date || typeof x.due !== 'string' || !x.due)
+          return { title: String(x.title ?? ''), due: null };
+        const due = addDays(x.due, shift);
         return { title: String(x.title ?? ''), due: due < today ? today : due };
       });
       lines = (await read('budget')).map((x) => ({ item: String(x.item ?? ''), amount: Number(x.amount ?? 0) }));
@@ -355,7 +365,7 @@
             {#if plans.length}
               <optgroup label="A copy of an earlier plan">
                 {#each [...plans].sort((a, b) => b.date.localeCompare(a.date)) as p (p.id)}
-                  <option value="p{p.id}">{p.title} ({p.date.slice(0, 4)})</option>
+                  <option value="p{p.id}">{p.title}{p.date ? ` (${p.date.slice(0, 4)})` : ''}</option>
                 {/each}
               </optgroup>
             {/if}
@@ -368,7 +378,10 @@
       </label>
       {#if kind === 'project'}
         <div class="grid">
-          <label>Target date <input type="date" bind:value={f.date} min={today} /></label>
+          <label>
+            Target date (optional)
+            <input type="date" bind:value={f.date} min={today} />
+          </label>
           <label>
             Fund
             <select bind:value={f.fund}>

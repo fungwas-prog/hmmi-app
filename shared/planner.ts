@@ -186,13 +186,15 @@ export function reminderText(
   plan: { title: string; date: string },
   first: string,
 ): string {
-  const day = new Date(`${plan.date}T12:00:00Z`).toLocaleDateString('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    timeZone: 'UTC',
-  });
-  const lines = [`Dear ${first}, a reminder for the ${plan.title} on ${day}:`];
+  const day = plan.date
+    ? new Date(`${plan.date}T12:00:00Z`).toLocaleDateString('en-GB', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        timeZone: 'UTC',
+      })
+    : '';
+  const lines = [`Dear ${first}, a reminder for the ${plan.title}${day ? ` on ${day}` : ''}:`];
   for (const t of r.tasks) lines.push(`• ${t.title}${t.due ? ` (by ${t.due.slice(8)}/${t.due.slice(5, 7)})` : ''}`);
   for (const p of r.parts) lines.push(`• ${p.time ? `${p.time} ` : ''}${p.item}`);
   for (const b of r.buying) lines.push(`• Buy: ${b.item}`);
@@ -469,6 +471,8 @@ export function renumber<T extends { id: string; order: number }>(items: readonl
 
 /** "in 17 days", "tomorrow", "today", "3 days ago". */
 export function countdown(date: string, today: string): string {
+  // A project may not have a target date yet (it waits on its resources).
+  if (!date) return 'no target date yet';
   const days = Math.round((Date.parse(`${date}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000);
   if (days === 0) return 'today';
   if (days === 1) return 'tomorrow';

@@ -162,7 +162,7 @@ export class FinanceData {
         kind: 'project',
         fund: p.fund.slice(0, 60) || null,
         title: p.title.trim().slice(0, 120),
-        date: p.date,
+        date: p.date || null,
         startTime: null,
         endTime: null,
         location: null,

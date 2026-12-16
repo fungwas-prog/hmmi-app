@@ -23,7 +23,6 @@
   export async function resolve(): Promise<{ planId: string | null } | { error: string }> {
     if (choice !== 'new') return { planId: choice || null };
     if (!title.trim()) return { error: 'Give the new project a name' };
-    if (!date) return { error: 'Choose the project’s target date' };
     const person = lead.trim() ? data.people.find((p) => label(p) === lead.trim()) : null;
     if (lead.trim() && !person) return { error: 'Choose the Project lead from the list, or leave it empty' };
     const planId = await data.newProject({
@@ -56,7 +55,7 @@
 {#if choice === 'new'}
   <div class="grid new" data-testid="new-project">
     <label>Project name <input bind:value={title} maxlength="120" autocomplete="off" /></label>
-    <label>Target date <input type="date" bind:value={date} min={today} /></label>
+    <label>Target date (optional) <input type="date" bind:value={date} min={today} /></label>
     <label>
       Project lead (optional)
       <input bind:value={lead} list="fin-leads" autocomplete="off" placeholder="Start typing a name…" />
