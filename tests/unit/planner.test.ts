@@ -318,3 +318,91 @@ describe('the task tree', () => {
     expect(branchIds(tasks, 'adverts').sort()).toEqual(['adverts', 'flyers', 'radio']);
   });
 });
+
+describe('WBS rollup, blockers, programme branch and scoped assignments', () => {
+  it('rolls up leaf-only budgets, dates, progress and blockers cleanly', async () => {
+    const { taskTree, branchBudget, rollupNode, rollupPlan, programmeItemsFromTree, assignedTasksFor } =
+      await import('../../shared/planner');
+    const t = (id: string, extra: Record<string, unknown> = {}) =>
+      ({ id, title: id, due: null, done: false, whoIds: [], whoOthers: [], ...extra }) as never;
+
+    const tasks = [
+      // Programme subproject
+      t('prog', { order: 10, role: 'programme', whoIds: ['p-mod'] }),
+      t('open', { parentId: 'prog', order: 10, time: '19:00', done: true, confirmed: true, whoIds: ['p-mod'] }),
+      t('word', {
+        parentId: 'prog',
+        order: 20,
+        time: '21:00',
+        whoIds: ['p-pastor'],
+        budget: 800,
+        quote: 'Fuel receipt',
+      }),
+      // Electricals subproject (stale manual parent budget 9999 must be ignored!)
+      t('elec', { order: 20, budget: 9999, whoIds: ['p-sam'] }),
+      t('gen', {
+        parentId: 'elec',
+        order: 10,
+        due: '2026-12-14',
+        whoIds: ['p-sam'],
+        budget: 1800,
+        quote: 'Kansanshi Hire',
+        status: 'approved',
+      }),
+      t('bulbs', {
+        parentId: 'elec',
+        order: 20,
+        due: '2026-12-16',
+        done: true,
+        whoIds: ['p-sam'],
+        budget: 600,
+        quote: 'Hardware shop',
+        status: 'bought',
+        spent: 580,
+      }),
+      t('mixer', {
+        parentId: 'elec',
+        order: 30,
+        due: '2026-12-20',
+        budget: 1200,
+      }),
+      t('dropped', {
+        parentId: 'elec',
+        order: 40,
+        budget: 500,
+        status: 'rejected',
+      }),
+    ];
+
+    const tree = taskTree(tasks);
+    const elec = tree.find((n) => n.task.id === 'elec')!;
+    // Summary node ignores stale parent budget (9999) and rejected leaf (500): 1800 + 600 + 1200 = 3600
+    expect(branchBudget(elec)).toBe(3600);
+
+    const elecRoll = rollupNode(elec, { today: '2026-12-16', eventDate: '2026-12-18' });
+    expect(elecRoll.isSummary).toBe(true);
+    expect(elecRoll.est).toBe(3600);
+    expect(elecRoll.approved).toBe(2400);
+    expect(elecRoll.spent).toBe(580);
+    expect(elecRoll.startDate).toBe('2026-12-14');
+    expect(elecRoll.endDate).toBe('2026-12-20');
+    expect(elecRoll.overdueCount).toBe(1); // gen (12-14 < 12-16)
+    expect(elecRoll.lateAfterEventCount).toBe(1); // mixer (12-20 > 12-18)
+    expect(elecRoll.needQuoteCount).toBe(1); // mixer (no quote)
+    expect(elecRoll.unassignedCount).toBe(2); // mixer + dropped
+    expect(elecRoll.health).toBe('blocked');
+
+    const whole = rollupPlan(tasks, { today: '2026-12-16', eventDate: '2026-12-18' });
+    expect(whole.est).toBe(4400); // 3600 + 800
+    expect(whole.waitingApprovalCount).toBe(1); // word (quoted, proposed)
+    expect(whole.waitingApprovalAmount).toBe(800);
+    expect(whole.blockers.some((b) => b.kind === 'waiting-approval' && b.audience === 'elder')).toBe(true);
+
+    // ProgrammeSheet pulls ordered leaves from the programme branch
+    expect(programmeItemsFromTree(tasks).map((x) => x.id)).toEqual(['open', 'word']);
+
+    // Scoped mobile ownership: Sam owns elec so he gets elec + all its descendants
+    expect(assignedTasksFor(tasks, 'p-sam').map((x) => x.id)).toEqual(['elec', 'gen', 'bulbs', 'mixer', 'dropped']);
+    expect(assignedTasksFor(tasks, 'p-pastor').map((x) => x.id)).toEqual(['word']);
+  });
+});

@@ -1293,6 +1293,70 @@ describe('planner', () => {
       setDoc(doc(sparky(), 'plans/p1/tasks/t1'), { ...task, done: true, doneBy: 'Sam', doneAt: '2026-12-20' }),
     );
     await assertFails(setDoc(doc(sparky(), 'plans/p1/tasks/t1'), { ...task, title: 'Something else', done: true }));
+    // WBS leaf procurement: assigned member prices & quotes; Elders approve only once quoted; assigned marks bought.
+    await assertSucceeds(
+      setDoc(doc(sparky(), 'plans/p1/tasks/t1'), {
+        ...task,
+        done: true,
+        doneBy: 'Sam',
+        doneAt: '2026-12-20',
+        budget: 1800,
+        quote: 'Kansanshi Hire',
+        hired: true,
+        status: 'proposed',
+        decidedBy: null,
+      }),
+    );
+    await assertFails(
+      setDoc(doc(sparky(), 'plans/p1/tasks/t1'), {
+        ...task,
+        done: true,
+        doneBy: 'Sam',
+        doneAt: '2026-12-20',
+        budget: 1800,
+        quote: 'Kansanshi Hire',
+        status: 'approved',
+      }),
+    );
+    await assertFails(
+      setDoc(doc(elder(), 'plans/p1/tasks/t1'), {
+        ...task,
+        done: true,
+        doneBy: 'Sam',
+        doneAt: '2026-12-20',
+        budget: 1800,
+        quote: null,
+        status: 'approved',
+        decidedBy: 'Elder',
+      }),
+    );
+    await assertSucceeds(
+      setDoc(doc(elder(), 'plans/p1/tasks/t1'), {
+        ...task,
+        done: true,
+        doneBy: 'Sam',
+        doneAt: '2026-12-20',
+        budget: 1800,
+        quote: 'Kansanshi Hire',
+        hired: true,
+        status: 'approved',
+        decidedBy: 'Elder',
+      }),
+    );
+    await assertSucceeds(
+      setDoc(doc(sparky(), 'plans/p1/tasks/t1'), {
+        ...task,
+        done: true,
+        doneBy: 'Sam',
+        doneAt: '2026-12-20',
+        budget: 1800,
+        quote: 'Kansanshi Hire',
+        hired: true,
+        status: 'bought',
+        decidedBy: 'Elder',
+        spent: 1750,
+      }),
+    );
 
     const line = (extra: Record<string, unknown> = {}) => ({
       item: 'Fuel',
@@ -1531,7 +1595,10 @@ describe('Treasury-funded projects', () => {
     await seed('plans/roof/tasks/t1', { title: 'Quotes', done: false });
     await seed('plans/night/budget/l1', { item: 'Food', amount: 100, status: 'approved' });
     await assertSucceeds(getDoc(doc(treasurer(), 'plans/roof/budget/l1')));
-    await assertFails(getDoc(doc(treasurer(), 'plans/roof/tasks/t1')));
+    // A project's tasks too (its purchases live there), but never an event plan's.
+    await assertSucceeds(getDoc(doc(treasurer(), 'plans/roof/tasks/t1')));
+    await seed('plans/night/tasks/t1', { title: 'Food', done: false });
+    await assertFails(getDoc(doc(treasurer(), 'plans/night/tasks/t1')));
     await assertFails(getDoc(doc(treasurer(), 'plans/night/budget/l1')));
   });
 

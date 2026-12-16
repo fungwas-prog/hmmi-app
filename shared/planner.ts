@@ -114,11 +114,24 @@ export interface PlanTask extends Who {
   parentId?: string | null;
   /** Its place among the items beside it. */
   order?: number;
+  /** Marks a subproject branch as the Order of Service (feeds ProgrammeSheet & Run Sheet). */
+  role?: 'programme' | null;
   /** What it needs: who (whoIds / whoOthers, the resources), the money and the time. */
   budget?: number | null;
   time?: string | null;
   /** The resources are confirmed (the person agreed, the item is arranged). */
   confirmed?: boolean;
+  /** Team-only notes (also used by Moderators on Programme leaves). */
+  notes?: string | null;
+  /** On the day: CAT HH:MM when ticked done. */
+  doneTime?: string | null;
+  /** Leaf-level procurement & approval (rolled up automatically to parent subprojects). */
+  quote?: string | null;
+  status?: LineStatus | null;
+  decidedBy?: string | null;
+  spent?: number | null;
+  requestId?: string | null;
+  hired?: boolean;
 }
 
 export interface TaskNode {
@@ -179,10 +192,237 @@ export function planProgress(tasks: readonly PlanTask[]): { done: number; total:
   return { done, total, pct: total ? Math.round((done / total) * 100) : 0 };
 }
 
-/** The money a branch needs: its own and all its items'. */
+/**
+ * The money a branch needs (MS Project rule: summary nodes sum their children so
+ * manual parent costs can never double-count; rejected leaves count as 0).
+ */
 export function branchBudget(node: TaskNode): number {
-  const own = node.task.budget ?? 0;
-  return Math.round((own + node.children.reduce((t, c) => t + branchBudget(c), 0)) * 100) / 100;
+  if (node.children.length) {
+    return Math.round(node.children.reduce((t, c) => t + branchBudget(c), 0) * 100) / 100;
+  }
+  if (node.task.status === 'rejected') return 0;
+  return Math.round((node.task.budget ?? 0) * 100) / 100;
+}
+
+/** A priced leaf task the Elders can approve: positive budget with a quote source. */
+export const taskQuoted = (t: Pick<PlanTask, 'budget' | 'quote'>) => (t.budget ?? 0) > 0 && !!t.quote?.trim();
+
+export type NodeHealth = 'on-track' | 'attention' | 'blocked';
+export type BlockerKind =
+  'overdue' | 'after-event' | 'missing-quote' | 'waiting-approval' | 'unassigned' | 'unconfirmed';
+
+export interface NodeBlocker {
+  kind: BlockerKind;
+  count: number;
+  amount?: number;
+  label: string;
+  audience: 'elder' | 'lead' | 'budget' | 'team';
+  taskIds: string[];
+}
+
+export interface NodeRollup {
+  isSummary: boolean;
+  done: number;
+  total: number;
+  pct: number;
+  complete: boolean;
+  est: number;
+  approved: number;
+  spent: number;
+  startDate: string | null;
+  endDate: string | null;
+  ready: number;
+  readyTotal: number;
+  overdueCount: number;
+  lateAfterEventCount: number;
+  unassignedCount: number;
+  needQuoteCount: number;
+  waitingApprovalCount: number;
+  waitingApprovalAmount: number;
+  health: NodeHealth;
+  blockers: NodeBlocker[];
+}
+
+function collectLeaves(node: TaskNode, out: PlanTask[] = []): PlanTask[] {
+  if (!node.children.length) {
+    out.push(node.task);
+    return out;
+  }
+  for (const c of node.children) collectLeaves(c, out);
+  return out;
+}
+
+function rollupLeaves(
+  leaves: readonly PlanTask[],
+  isSummary: boolean,
+  ctx: { today: string; eventDate?: string | null },
+): NodeRollup {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const total = leaves.length;
+  const done = leaves.filter((t) => t.done).length;
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  const ready = leaves.filter((t) => t.confirmed || t.done).length;
+
+  let est = 0;
+  let approved = 0;
+  let spent = 0;
+  let startDate: string | null = null;
+  let endDate: string | null = null;
+
+  const overdueIds: string[] = [];
+  const afterEventIds: string[] = [];
+  const unassignedIds: string[] = [];
+  const needQuoteIds: string[] = [];
+  const waitingApprovalIds: string[] = [];
+  let waitingApprovalAmount = 0;
+
+  for (const t of leaves) {
+    const st: LineStatus = t.status ?? 'proposed';
+    const amt = t.budget ?? 0;
+    if (amt > 0) {
+      if (st !== 'rejected') est += amt;
+      if (st === 'approved' || st === 'bought') approved += amt;
+      if (st === 'proposed') {
+        if (taskQuoted(t)) {
+          waitingApprovalIds.push(t.id);
+          waitingApprovalAmount += amt;
+        } else {
+          needQuoteIds.push(t.id);
+        }
+      }
+    }
+    if (t.spent && t.spent > 0) spent += t.spent;
+    if (t.due) {
+      if (!startDate || t.due < startDate) startDate = t.due;
+      if (!endDate || t.due > endDate) endDate = t.due;
+      if (!t.done && t.due < ctx.today) overdueIds.push(t.id);
+      if (!t.done && ctx.eventDate && t.due > ctx.eventDate) afterEventIds.push(t.id);
+    }
+    if (!t.done && !t.whoIds.length && !t.whoOthers.length) unassignedIds.push(t.id);
+  }
+
+  est = r2(est);
+  approved = r2(approved);
+  spent = r2(spent);
+  waitingApprovalAmount = r2(waitingApprovalAmount);
+
+  const blockers: NodeBlocker[] = [];
+  if (overdueIds.length) {
+    blockers.push({
+      kind: 'overdue',
+      count: overdueIds.length,
+      label: `${overdueIds.length} overdue ${overdueIds.length === 1 ? 'task' : 'tasks'}`,
+      audience: 'lead',
+      taskIds: overdueIds,
+    });
+  }
+  if (afterEventIds.length) {
+    blockers.push({
+      kind: 'after-event',
+      count: afterEventIds.length,
+      label: `${afterEventIds.length} due after the event date`,
+      audience: 'lead',
+      taskIds: afterEventIds,
+    });
+  }
+  if (waitingApprovalIds.length) {
+    blockers.push({
+      kind: 'waiting-approval',
+      count: waitingApprovalIds.length,
+      amount: waitingApprovalAmount,
+      label: `${waitingApprovalIds.length} quoted ${waitingApprovalIds.length === 1 ? 'item' : 'items'} waiting for Elders`,
+      audience: 'elder',
+      taskIds: waitingApprovalIds,
+    });
+  }
+  if (needQuoteIds.length) {
+    blockers.push({
+      kind: 'missing-quote',
+      count: needQuoteIds.length,
+      label: `${needQuoteIds.length} priced ${needQuoteIds.length === 1 ? 'item needs' : 'items need'} a quote`,
+      audience: 'budget',
+      taskIds: needQuoteIds,
+    });
+  }
+  if (unassignedIds.length) {
+    blockers.push({
+      kind: 'unassigned',
+      count: unassignedIds.length,
+      label: `${unassignedIds.length} unassigned`,
+      audience: 'lead',
+      taskIds: unassignedIds,
+    });
+  }
+
+  const health: NodeHealth =
+    overdueIds.length || afterEventIds.length
+      ? 'blocked'
+      : needQuoteIds.length || waitingApprovalIds.length || unassignedIds.length
+        ? 'attention'
+        : 'on-track';
+
+  return {
+    isSummary,
+    done,
+    total,
+    pct,
+    complete: total > 0 && done === total,
+    est,
+    approved,
+    spent,
+    startDate,
+    endDate,
+    ready,
+    readyTotal: total,
+    overdueCount: overdueIds.length,
+    lateAfterEventCount: afterEventIds.length,
+    unassignedCount: unassignedIds.length,
+    needQuoteCount: needQuoteIds.length,
+    waitingApprovalCount: waitingApprovalIds.length,
+    waitingApprovalAmount,
+    health,
+    blockers,
+  };
+}
+
+/** Background rollup for a single WBS node (Subproject or Leaf). */
+export function rollupNode(node: TaskNode, ctx: { today: string; eventDate?: string | null }): NodeRollup {
+  return rollupLeaves(collectLeaves(node), node.children.length > 0, ctx);
+}
+
+/** Background rollup for the whole Cover Project from its task tree. */
+export function rollupPlan(tasks: readonly PlanTask[], ctx: { today: string; eventDate?: string | null }): NodeRollup {
+  const leaves: PlanTask[] = [];
+  for (const n of taskTree(tasks)) collectLeaves(n, leaves);
+  return rollupLeaves(leaves, true, ctx);
+}
+
+/** Ordered leaf items under the Programme subproject branch (role === 'programme'). */
+export function programmeItemsFromTree(tasks: readonly PlanTask[]): PlanTask[] {
+  const out: PlanTask[] = [];
+  const walk = (nodes: readonly TaskNode[], inProg: boolean) => {
+    for (const n of nodes) {
+      const next = inProg || n.task.role === 'programme';
+      if (n.children.length) walk(n.children, next);
+      else if (next) out.push(n.task);
+    }
+  };
+  walk(taskTree(tasks), false);
+  return out;
+}
+
+/** Tasks assigned to a person: their own tasks plus everything under a subproject they lead/own. */
+export function assignedTasksFor(tasks: readonly PlanTask[], personId: string): PlanTask[] {
+  const out: PlanTask[] = [];
+  const walk = (nodes: readonly TaskNode[], inherited: boolean) => {
+    for (const n of nodes) {
+      const mine = inherited || n.task.whoIds.includes(personId);
+      if (mine) out.push(n.task);
+      if (n.children.length) walk(n.children, mine);
+    }
+  };
+  walk(taskTree(tasks), false);
+  return out;
 }
 
 /** An item and everything under it (to remove a branch). */

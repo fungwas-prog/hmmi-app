@@ -753,27 +753,72 @@ service cloud.firestore {
           && validWho() && opMeta();
         allow delete: if can(plan(), 'programme');
       }
-      // Tasks: those with the tasks right keep them; anyone on the team ticks off their own.
+      // Tasks (WBS tree): those with the tasks right keep the tree; assigned team members
+      // update only their own item (ticking done, confirming, pricing/quoting, or marking bought);
+      // Elders approve priced leaf items once quoted.
       match /tasks/{taskId} {
         function task() {
           return data().keys().hasOnly(['title', 'who', 'whoIds', 'whoOthers', 'due', 'done', 'doneBy', 'doneAt',
-                                        'parentId', 'order', 'budget', 'time', 'confirmed',
+                                        'parentId', 'order', 'role', 'budget', 'time', 'confirmed',
+                                        'notes', 'doneTime', 'quote', 'status', 'decidedBy', 'spent', 'requestId', 'hired',
                                         'opId', 'device', 'tapAt'])
             && str(data().title, 200) && validWho()
-            // The tree: the item it sits under, its place, and what it needs (money, time, confirmed).
+            // The tree: parent, place, optional programme branch marker, money, time, confirmed, notes.
             && optStr('parentId', 64) && data().get('order', 0) is int
+            && (!('role' in data()) || data().role in ['programme', null])
             && (data().get('budget', null) == null
                 || ((data().budget is int || data().budget is float) && data().budget >= 0 && data().budget < 100000000))
             && optStr('time', 5) && data().get('confirmed', false) is bool
+            && optStr('notes', 500) && optStr('doneTime', 5)
+            && optStr('quote', 300) && optStr('decidedBy', 120) && optStr('requestId', 40)
+            && data().get('status', 'proposed') in ['proposed', 'approved', 'rejected', 'bought']
+            && (data().get('spent', null) == null
+                || ((data().spent is int || data().spent is float) && data().spent >= 0 && data().spent < 100000000))
+            && data().get('hired', false) is bool
             && (data().get('due', null) == null || isDate(data().due)) && data().done is bool
             && opMeta();
         }
-        allow read: if sees(plan(), 'tasks');
-        allow create: if can(plan(), 'tasks') && task();
-        allow update: if task() && (can(plan(), 'tasks')
-          || (onTeam(plan()) && myPerson() in resource.data.get('whoIds', [])
-              && changed().hasOnly(['done', 'doneBy', 'doneAt', 'confirmed', 'opId', 'device', 'tapAt'])));
-        allow delete: if can(plan(), 'tasks');
+        function wasTask() { return resource.data.get('status', 'proposed'); }
+        function taskQuotedIfApproving(before) {
+          return data().get('status', 'proposed') != 'approved' || before == 'approved'
+            || ((data().get('budget', 0) is int || data().get('budget', 0) is float) && data().get('budget', 0) > 0
+                && data().get('quote', null) is string && data().quote.size() > 0);
+        }
+        // Worked out once per request (the rules have a budget of steps per request).
+        function taskWrite(before) {
+          let p = plan();
+          let r = rightsIn(p);
+          let keeper = isMember() && ('tasks' in r || 'lead' in r);
+          let st = data().get('status', 'proposed');
+          let mine = isMember() && myPerson() in p.get('memberIds', [])
+            && myPerson() in resource.data.get('whoIds', []);
+          let ch = changed();
+          return (isElder() && taskQuotedIfApproving(before))
+            || (keeper && st in ['proposed', 'bought']
+                && (before == st
+                    || (before in ['approved', 'rejected'] && st == 'proposed')
+                    || (before == 'approved' && st == 'bought')))
+            // Assigned member ticks done, confirms, or adds notes on their own item.
+            || (mine && ch.hasOnly(['done', 'doneBy', 'doneAt', 'doneTime', 'confirmed', 'notes', 'opId', 'device', 'tapAt']))
+            // Assigned member prices & quotes their own unbought item (resets approval if changed).
+            || (mine && before != 'bought' && st == 'proposed' && data().get('decidedBy', null) == null
+                && ch.hasOnly(['budget', 'quote', 'hired', 'status', 'decidedBy', 'notes', 'opId', 'device', 'tapAt']))
+            // Assigned member records actual spend once Elders approved the item.
+            || (mine && before == 'approved' && st == 'bought'
+                && ch.hasOnly(['status', 'spent', 'done', 'doneBy', 'doneAt', 'doneTime', 'opId', 'device', 'tapAt']));
+        }
+        function taskCreate() {
+          let p = plan();
+          let r = rightsIn(p);
+          return (isElder() && taskQuotedIfApproving('proposed'))
+            || (isMember() && ('tasks' in r || 'lead' in r) && data().get('status', 'proposed') == 'proposed'
+                && data().get('spent', null) == null && data().get('requestId', null) == null
+                && data().get('decidedBy', null) == null);
+        }
+        allow read: if sees(plan(), 'tasks') || treasuryProject(plan());
+        allow create: if task() && taskCreate();
+        allow update: if task() && taskWrite(wasTask());
+        allow delete: if isElder() || (can(plan(), 'tasks') && wasTask() == 'proposed');
       }
       // A budget line: an estimate and who buys it. Elders approve or turn it down; the
       // buyer then records what it cost. Changing an approved estimate sends it back for approval.
