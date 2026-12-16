@@ -1171,6 +1171,18 @@ describe('planner', () => {
     await assertFails(getDoc(doc(member(), 'plans/p1')));
     await assertFails(getDoc(doc(care(), 'plans/p1')));
 
+    // A funded project: its kind and fund; the kind cannot be changed afterwards.
+    await assertSucceeds(
+      setDoc(
+        doc(elder(), 'plans/proj1'),
+        plan('u-elder', { kind: 'project', fund: 'Building Fund', startTime: null, endTime: null }),
+      ),
+    );
+    await assertFails(setDoc(doc(elder(), 'plans/bad1'), plan('u-elder', { kind: 'festival' })));
+    const upd = { updatedBy: 'u-elder', updatedAt: serverTimestamp(), ...meta() };
+    await assertSucceeds(updateDoc(doc(elder(), 'plans/proj1'), { fund: 'Special Projects', ...upd }));
+    await assertFails(updateDoc(doc(elder(), 'plans/proj1'), { kind: 'event', ...upd }));
+
     const item = {
       order: 10,
       time: '20:00',

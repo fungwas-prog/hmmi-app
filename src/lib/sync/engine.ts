@@ -8,6 +8,7 @@
  *  - Nothing is lost silently: a refused write ends as superseded, referred or attention.
  */
 import {
+  deleteDoc,
   doc,
   getDocFromServer,
   serverTimestamp,
@@ -26,6 +27,8 @@ export interface SubmitInput {
   stamp?: string[];
   byFields?: string[];
   referTo?: string;
+  /** Remove the record instead (data is ignored). */
+  delete?: boolean;
   /** Defaults to now; tests pass their own to stage races between ushers. */
   tapAt?: number;
 }
@@ -82,6 +85,7 @@ export class SyncEngine {
       tapAt,
       label: input.label,
       referTo: input.referTo,
+      ...(input.delete ? { delete: true } : {}),
       state: 'pending',
       createdAt: this.now(),
       attempts: 0,
@@ -154,7 +158,8 @@ export class SyncEngine {
     await this.opts.store.put(op);
     try {
       // Resolves only when the database confirms; while offline it waits in Firestore's own queue.
-      await setDoc(doc(this.opts.db, op.path), this.document(op), { merge: op.merge });
+      if (op.delete) await deleteDoc(doc(this.opts.db, op.path));
+      else await setDoc(doc(this.opts.db, op.path), this.document(op), { merge: op.merge });
       return this.finish(op, 'done');
     } catch (e) {
       const err = e as FirestoreError;
@@ -167,6 +172,8 @@ export class SyncEngine {
   private async refused(op: Op): Promise<OpState> {
     try {
       const current = await getDocFromServer(doc(this.opts.db, op.path));
+      // A removal of something already gone: done.
+      if (op.delete && !current.exists()) return this.finish(op, 'done');
       // A retry of a change that did get through (the reply was lost): nothing more to do.
       if (current.get('opId') === op.opId) return this.finish(op, 'done');
       const theirs = current.get('tapAt') as Timestamp | undefined;

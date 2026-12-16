@@ -63,12 +63,15 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   await expect(pat.getByTestId('programme-item').last()).toContainText('Holy Communion · Una Usher, The Elders');
 
   // Sam gets the generator, and the fuel to buy; the Elder approves the fuel.
+  // On a phone the plan shows one part at a time: Programme, Tasks or Budget.
+  await pat.getByRole('tab', { name: 'Tasks' }).click();
   const gen = pat.getByTestId('task').filter({ hasText: 'Generator' });
   await gen.getByRole('button', { name: /^Edit Generator/ }).click();
   const tdlg = pat.getByRole('dialog', { name: 'Task' });
   await pick(tdlg, 'Who does it', 'Sam Sparky');
   await tdlg.getByRole('button', { name: 'Save' }).click();
   await expect(gen).toContainText('Sam Sparky');
+  await pat.getByRole('tab', { name: 'Budget' }).click();
   const fuel = pat.getByTestId('budget-line').filter({ hasText: 'Fuel for the generator' });
   await fuel.getByRole('button', { name: 'Edit Fuel for the generator' }).click();
   const ldlg = pat.getByRole('dialog', { name: 'Budget line' });
@@ -119,9 +122,11 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   await expect(sam.getByText('You are on the team: Electrician')).toBeVisible();
   await expect(sam.getByRole('button', { name: '+ Task' })).toHaveCount(0);
   await expect(sam.getByRole('button', { name: '+ Programme item' })).toHaveCount(0);
+  await sam.getByRole('tab', { name: 'Tasks' }).click();
   await expect(sam.getByTestId('task').filter({ hasText: 'Decorations' }).getByRole('checkbox')).toBeDisabled();
   await sam.getByTestId('task').filter({ hasText: 'Generator' }).getByRole('checkbox').check();
   await expect(sam.getByRole('heading', { name: 'Tasks (1/8)' })).toBeVisible();
+  await sam.getByRole('tab', { name: 'Budget' }).click();
   const sfuel = sam.getByTestId('budget-line').filter({ hasText: 'Fuel for the generator' });
   await sfuel.getByRole('button', { name: 'Bought' }).click();
   await sam
@@ -157,4 +162,58 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   await zed.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Home' }).click();
   await zed.getByRole('button', { name: 'Programme' }).click();
   await expect(zed.getByTestId('programme-sheet')).toContainText('Crossing over with God');
+});
+
+test('a funded project from its template; filters; a copy of a plan; removing works with no signal', async ({
+  browser,
+}, info) => {
+  test.setTimeout(180_000);
+  const pat = await as(browser, info.project.use.baseURL, 'pat@example.com');
+  await openPlanner(pat);
+  await pat.getByRole('button', { name: '+ New plan' }).click();
+  let dlg = pat.getByRole('dialog', { name: 'New plan' });
+  await dlg.getByLabel('Start from').selectOption({ label: 'Funded project' });
+  await dlg.getByLabel('Project', { exact: true }).fill('Church roof');
+  await dlg.getByLabel('Target date').fill('2027-06-30');
+  await dlg.getByRole('combobox', { name: /^Fund\b/ }).selectOption('Building Fund');
+  await dlg.getByRole('button', { name: 'Start planning' }).click();
+  await expect(pat.getByRole('heading', { name: 'Church roof' })).toBeVisible();
+  await expect(pat.getByText('Project · Building Fund')).toBeVisible();
+  await expect(pat.getByTestId('task')).toHaveCount(4);
+  await expect(pat.getByTestId('budget-line')).toHaveCount(3);
+
+  // Removing a budget line with no signal: gone once the signal returns.
+  await pat.getByRole('tab', { name: 'Budget' }).click();
+  await pat.context().setOffline(true);
+  const transport = pat.getByTestId('budget-line').filter({ hasText: 'Transport and delivery' });
+  await transport.getByRole('button', { name: /Remove/ }).click();
+  await transport.getByRole('button', { name: /Remove/ }).click();
+  await expect(pat.getByTestId('budget-line')).toHaveCount(2);
+  await pat.context().setOffline(false);
+  await expect
+    .poll(async () => {
+      const plan = (await readAll('plans')).find((p) => p.data.title === 'Church roof')!;
+      return (await readAll(`plans/${plan.id}/budget`)).length;
+    })
+    .toBe(2);
+
+  // The list: projects and events apart.
+  await pat.getByRole('button', { name: '‹ All plans' }).click();
+  await pat.getByRole('button', { name: 'Projects' }).click();
+  await expect(pat.getByTestId('plan')).toHaveText([/Church roof/]);
+  await pat.getByRole('button', { name: 'Events' }).click();
+  await expect(pat.getByTestId('plan').filter({ hasText: 'Church roof' })).toHaveCount(0);
+  await pat.getByRole('button', { name: 'All', exact: true }).click();
+
+  // A copy of the project: its tasks and budget come along.
+  await pat.getByRole('button', { name: '+ New plan' }).click();
+  dlg = pat.getByRole('dialog', { name: 'New plan' });
+  await dlg.getByLabel('Start from').selectOption({ label: 'Church roof (2027)' });
+  await expect(dlg.getByLabel('Project', { exact: true })).toHaveValue('Church roof');
+  await dlg.getByLabel('Project', { exact: true }).fill('Church roof, phase 2');
+  await dlg.getByLabel('Target date').fill('2027-12-31');
+  await dlg.getByRole('button', { name: 'Start planning' }).click();
+  await expect(pat.getByRole('heading', { name: 'Church roof, phase 2' })).toBeVisible();
+  await expect(pat.getByTestId('task')).toHaveCount(4);
+  await expect(pat.getByTestId('budget-line')).toHaveCount(2);
 });

@@ -212,6 +212,25 @@ describe('three offline ushers on one service', () => {
     expect(counts.at(-1)).toEqual({ pending: 0, attention: 0 });
   });
 
+  it('removes a record through the outbox too; removing what is already gone is done', async () => {
+    const u = usher('del');
+    await u.sync.submit({
+      path: 'birthdays/p-zed',
+      data: { name: 'Zed Banda', md: '12-25' },
+      byFields: ['updatedBy'],
+      stamp: ['updatedAt'],
+      label: 'Birthday',
+    });
+    await u.sync.settled();
+    const gone = await u.sync.submit({ path: 'birthdays/p-zed', data: {}, delete: true, label: 'Remove birthday' });
+    const again = await u.sync.submit({ path: 'birthdays/p-zed', data: {}, delete: true, label: 'Remove again' });
+    await u.sync.settled();
+    const { getDoc, doc } = await import('firebase/firestore');
+    expect((await getDoc(doc(u.db, 'birthdays/p-zed'))).exists()).toBe(false);
+    const done = (await u.sync.list()).filter((o) => o.opId === gone.opId || o.opId === again.opId).map((o) => o.state);
+    expect(done).toEqual(['done', 'done']);
+  });
+
   it('adds a visitor made offline and checks them in under the id made on the phone', async () => {
     const u = usher('visitor');
     const { addPerson, checkIn } = await import('../../src/screens/checkin/actions');

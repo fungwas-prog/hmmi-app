@@ -641,9 +641,10 @@ service cloud.firestore {
     match /plans/{planId} {
       function plan() { return get(/databases/$(database)/documents/plans/$(planId)).data; }
       function validPlan() {
-        return data().keys().hasOnly(['title', 'date', 'startTime', 'endTime', 'location', 'description', 'team',
+        return data().keys().hasOnly(['kind', 'fund', 'title', 'date', 'startTime', 'endTime', 'location', 'description', 'team',
                                       'status', 'open', 'show', 'members', 'memberIds',
                                       'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+          && data().get('kind', 'event') in ['event', 'project'] && optStr('fund', 60)
           && str(data().title, 120) && isDate(data().date) && optStr('startTime', 5) && optStr('endTime', 5)
           && optStr('location', 200) && optStr('description', 2000) && optStr('team', 300)
           && data().status in ['planning', 'ready', 'done', 'cancelled']
@@ -653,7 +654,8 @@ service cloud.firestore {
           && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
       }
       function detailsOnly() {
-        return changed().hasOnly(['title', 'date', 'startTime', 'endTime', 'location', 'description', 'team', 'status',
+        // (Whether it is an event or a project is set when it starts.)
+        return changed().hasOnly(['fund', 'title', 'date', 'startTime', 'endTime', 'location', 'description', 'team', 'status',
                                   'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt']);
       }
       function teamOnly() {
@@ -668,7 +670,8 @@ service cloud.firestore {
         let team = 'lead' in r || 'team' in r;
         return (details && team) || (details && detailsOnly()) || (team && teamOnly());
       }
-      allow update: if (isElder() || (isMember() && updateAllowed())) && validPlan();
+      allow update: if (isElder() || (isMember() && updateAllowed())) && validPlan()
+        && data().get('kind', 'event') == resource.data.get('kind', 'event');
       allow delete: if isElder();
 
       match /programme/{itemId} {

@@ -42,6 +42,8 @@ export interface Op {
   label: string;
   /** Where to send this change if the database refuses it as too late (an Elder reviews it there). */
   referTo?: string;
+  /** Remove the record instead of writing it (works offline like any change). */
+  delete?: boolean;
   state: OpState;
   createdAt: number;
   finishedAt?: number;

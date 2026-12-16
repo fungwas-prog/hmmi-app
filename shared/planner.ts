@@ -24,6 +24,8 @@ export const ROLE_PRESETS: { role: string; rights: Right[]; note: string }[] = [
 ];
 export type Part = 'programme' | 'tasks' | 'budget';
 export type Visibility = 'everyone' | 'team';
+/** An event on a date, or a funded project (building, equipment, mission) that runs until done. */
+export type PlanKind = 'event' | 'project';
 
 export interface TeamMember {
   name: string;
@@ -50,6 +52,9 @@ export function seesPart(
 
 export interface PlanDoc {
   id: string;
+  kind: PlanKind;
+  /** The Treasury fund a project's money comes into (e.g. Building Fund). */
+  fund: string | null;
   /** Open to the whole church (else the team and Elders only). */
   open: boolean;
   show: Record<Part, Visibility>;
@@ -130,8 +135,34 @@ export function remindersFor(
   return [...out.values()];
 }
 
-/** The reminder message for one person. */
-export function reminderText(r: Reminder, plan: { title: string; date: string }, first: string): string {
+/**
+ * What people not on the app (a guest preacher, "Youth choir") have to do, so the lead can
+ * copy their reminder into WhatsApp.
+ */
+export function guestReminders(
+  tasks: readonly PlanTask[],
+  programme: readonly ProgrammeItem[],
+  budget: readonly BudgetLine[],
+): (Pick<Reminder, 'tasks' | 'parts' | 'buying'> & { name: string })[] {
+  const out = new Map<string, Pick<Reminder, 'tasks' | 'parts' | 'buying'> & { name: string }>();
+  const of = (raw: string) => {
+    const name = raw.trim();
+    const key = name.toLowerCase();
+    return out.get(key) ?? out.set(key, { name, tasks: [], parts: [], buying: [] }).get(key)!;
+  };
+  for (const t of tasks) if (!t.done) for (const n of t.whoOthers) if (n.trim()) of(n).tasks.push(t);
+  for (const p of [...programme].sort((a, b) => a.order - b.order))
+    for (const n of p.whoOthers) if (n.trim()) of(n).parts.push(p);
+  for (const b of budget) if (b.status === 'approved') for (const n of b.whoOthers) if (n.trim()) of(n).buying.push(b);
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The reminder message for one person (on the app or not). */
+export function reminderText(
+  r: Pick<Reminder, 'tasks' | 'parts' | 'buying'>,
+  plan: { title: string; date: string },
+  first: string,
+): string {
   const day = new Date(`${plan.date}T12:00:00Z`).toLocaleDateString('en-GB', {
     weekday: 'long',
     day: 'numeric',
@@ -148,6 +179,7 @@ export function reminderText(r: Reminder, plan: { title: string; date: string },
 
 export interface Template {
   name: string;
+  kind?: PlanKind;
   title: string;
   startTime: string;
   endTime: string;
@@ -194,6 +226,136 @@ export const TEMPLATES: Template[] = [
     ],
   },
   {
+    name: 'Special Sabbath / Guest Speaker',
+    kind: 'event',
+    title: 'Special Sabbath Service',
+    startTime: '09:00',
+    endTime: '13:00',
+    programme: [
+      prog('09:00', 'Sabbath school and opening prayer'),
+      prog('10:00', 'Praise and worship'),
+      prog('10:30', 'Welcome and announcements'),
+      prog('10:45', 'Choir and special song'),
+      prog('11:00', 'Guest speaker (Word)'),
+      prog('12:15', 'Prayer and benediction'),
+      prog('12:30', 'Fellowship lunch'),
+    ],
+    tasks: [
+      { title: 'Confirm guest speaker, topic and travel', daysBefore: 21 },
+      { title: 'Announce in church and on WhatsApp', daysBefore: 14 },
+      { title: 'Arrange hospitality and lunch', daysBefore: 7 },
+      { title: 'Prepare sound, projector and choir', daysBefore: 3 },
+      { title: 'Assign ushers and protocol for guest', daysBefore: 2 },
+    ],
+    budget: [
+      { item: 'Guest transport / fuel' },
+      { item: 'Fellowship lunch and water' },
+      { item: 'Speaker honorarium' },
+    ],
+  },
+  {
+    name: 'Conference / Camp Meeting',
+    kind: 'event',
+    title: 'Church Conference',
+    startTime: '08:30',
+    endTime: '17:00',
+    programme: [
+      prog('08:30', 'Arrival and registration'),
+      prog('09:00', 'Morning devotion and praise'),
+      prog('09:45', 'Session 1'),
+      prog('11:15', 'Tea break'),
+      prog('11:45', 'Session 2'),
+      prog('13:00', 'Lunch fellowship'),
+      prog('14:30', 'Workshops / Q&A'),
+      prog('16:00', 'Closing prayer and commissioning'),
+    ],
+    tasks: [
+      { title: 'Confirm venue, speakers and theme', daysBefore: 30 },
+      { title: 'Open registration and announce dates', daysBefore: 21 },
+      { title: 'Catering plan and drinking water', daysBefore: 10 },
+      { title: 'Sound, generator, tents and chairs', daysBefore: 7 },
+      { title: 'First aid, security and parking', daysBefore: 5 },
+      { title: 'Print programmes and name tags', daysBefore: 3 },
+    ],
+    budget: [
+      { item: 'Venue / tents and chairs' },
+      { item: 'Catering and water' },
+      { item: 'Sound and generator fuel' },
+      { item: 'Printed materials' },
+      { item: 'Speaker hospitality' },
+    ],
+  },
+  {
+    name: 'Wedding / Dedication',
+    kind: 'event',
+    title: 'Wedding Service',
+    startTime: '10:00',
+    endTime: '12:30',
+    programme: [
+      prog('10:00', 'Guests seated and prelude'),
+      prog('10:15', 'Processional'),
+      prog('10:30', 'Opening prayer and welcome'),
+      prog('10:45', 'Worship song'),
+      prog('11:00', 'Word and charge'),
+      prog('11:30', 'Vows, rings and blessing'),
+      prog('12:00', 'Signing and presentation'),
+      prog('12:15', 'Recessional and photos'),
+    ],
+    tasks: [
+      { title: 'Confirm officiating minister and counselling', daysBefore: 30 },
+      { title: 'Rehearsal with wedding party', daysBefore: 3 },
+      { title: 'Church cleaning and floral decor', daysBefore: 2 },
+      { title: 'Sound, microphones and choir', daysBefore: 2 },
+      { title: 'Ushers and seating plan', daysBefore: 2 },
+    ],
+    budget: [
+      { item: 'Church cleaning and decor' },
+      { item: 'Sound / generator fuel' },
+      { item: 'Water for ushers and choir' },
+    ],
+  },
+  {
+    name: 'Memorial Service',
+    kind: 'event',
+    title: 'Memorial Service',
+    startTime: '10:00',
+    endTime: '12:00',
+    programme: [
+      prog('10:00', 'Opening hymn and prayer'),
+      prog('10:15', 'Scripture reading'),
+      prog('10:30', 'Life tribute and family remarks'),
+      prog('11:00', 'Choir song of comfort'),
+      prog('11:15', 'Word of hope'),
+      prog('11:45', 'Closing prayer and benediction'),
+    ],
+    tasks: [
+      { title: 'Liaise with the bereaved family on tributes', daysBefore: 4 },
+      { title: 'Confirm preacher and choir', daysBefore: 3 },
+      { title: 'Prepare sound, projector and seating', daysBefore: 1 },
+      { title: 'Coordinate care team and refreshments', daysBefore: 1 },
+    ],
+    budget: [
+      { item: 'Drinking water and refreshments' },
+      { item: 'Printed order of service' },
+      { item: 'Transport support' },
+    ],
+  },
+  {
+    name: 'Funded project',
+    kind: 'project',
+    title: '',
+    startTime: '',
+    endTime: '',
+    programme: [],
+    tasks: [
+      { title: 'Define scope and gather supplier quotations', daysBefore: 21 },
+      { title: 'Submit project budget for Elders’ approval', daysBefore: 14 },
+      { title: 'Inspect work and collect all receipts', daysBefore: 3 },
+      { title: 'Share completion report with church leadership', daysBefore: 0 },
+    ],
+    budget: [{ item: 'Materials / equipment' }, { item: 'Labour / contractor' }, { item: 'Transport and delivery' }],
+  },
+  {
     name: 'Blank plan',
     title: '',
     startTime: '',
@@ -216,8 +378,30 @@ export function overdue(tasks: readonly PlanTask[], today: string): PlanTask[] {
   return tasks.filter((t) => !t.done && t.due && t.due < today);
 }
 
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** The budget asked for: every line except those the Elders turned down. */
 export function budgetTotal(lines: readonly BudgetLine[]): number {
-  return Math.round(lines.reduce((s, l) => s + (l.amount || 0), 0) * 100) / 100;
+  return round2(lines.filter((l) => l.status !== 'rejected').reduce((s, l) => s + (l.amount || 0), 0));
+}
+
+/** The budget the Elders approved (bought lines included). */
+export function approvedBudget(lines: readonly BudgetLine[]): number {
+  return round2(
+    lines.filter((l) => l.status === 'approved' || l.status === 'bought').reduce((s, l) => s + (l.amount || 0), 0),
+  );
+}
+
+/** Still being planned: an event until its day, a project until it is done or cancelled. */
+export function isActivePlan(p: Pick<PlanDoc, 'kind' | 'date' | 'status'>, today: string): boolean {
+  return p.kind === 'project' ? p.status !== 'done' && p.status !== 'cancelled' : p.date >= today;
+}
+
+/** A plan's programme order, renumbered 10, 20, 30… (two items can share a number after copying). */
+export function renumber<T extends { id: string; order: number }>(items: readonly T[]): Map<string, number> {
+  return new Map(
+    [...items].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id)).map((x, i) => [x.id, (i + 1) * 10]),
+  );
 }
 
 /** "in 17 days", "tomorrow", "today", "3 days ago". */

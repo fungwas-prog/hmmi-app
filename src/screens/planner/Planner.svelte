@@ -1,12 +1,24 @@
 <script lang="ts">
-  /** The Planner: church events and their plans. Elders start a plan (from a template); leaders work on it. */
+  /**
+   * The Planner: church events and funded projects, and their plans. Elders start a plan
+   * (from a template, or by copying an earlier one); leaders work on it.
+   */
   import { onDestroy } from 'svelte';
-  import { collection, onSnapshot, query, where, type Query, type Unsubscribe } from 'firebase/firestore';
+  import { collection, getDocs, onSnapshot, query, where, type Query, type Unsubscribe } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import Modal from '../../lib/Modal.svelte';
   import { churchDate } from '../../../shared/attendance';
-  import { TEMPLATES, countdown, datedTasks, type PlanDoc, type TeamMember } from '../../../shared/planner';
+  import {
+    TEMPLATES,
+    countdown,
+    datedTasks,
+    isActivePlan,
+    type PlanDoc,
+    type TeamMember,
+  } from '../../../shared/planner';
+  import { addDays } from '../../../shared/attendance';
+  import { DEFAULT_FUNDS } from '../../../shared/finance';
   import { isElder, type Role } from '../../../shared/roles';
   import Plan from './Plan.svelte';
   import PeoplePicker from '../../lib/PeoplePicker.svelte';
@@ -29,13 +41,24 @@
   let open = $state<string | null>(sessionStorage.getItem('hmmi:plan'));
   let starting = $state(false);
   let showPast = $state(false);
-  let f = $state({ template: 0, title: '', date: '', startTime: '', endTime: '', location: '' });
+  // "t3" a template, "p<id>" a copy of an earlier plan.
+  let f = $state({ from: 't0', title: '', date: '', startTime: '', endTime: '', location: '', fund: '' });
+  const template = $derived(f.from.startsWith('t') ? TEMPLATES[Number(f.from.slice(1))]! : null);
+  const source = $derived(f.from.startsWith('p') ? plans.find((p) => p.id === f.from.slice(1)) : undefined);
+  const kind = $derived(template?.kind ?? source?.kind ?? 'event');
+  type Filter = 'all' | 'event' | 'project' | 'mine';
+  let filter = $state<Filter>((sessionStorage.getItem('hmmi:plan-filter') as Filter | null) ?? 'all');
+  const fits = (p: PlanDoc) => filter === 'all' || (filter === 'mine' ? !!p.members[personId] : p.kind === filter);
   let error = $state('');
   const stops: Unsubscribe[] = [];
 
   const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
-  const upcoming = $derived(plans.filter((p) => p.date >= today).sort((a, b) => a.date.localeCompare(b.date)));
-  const past = $derived(plans.filter((p) => p.date < today).sort((a, b) => b.date.localeCompare(a.date)));
+  const upcoming = $derived(
+    plans.filter((p) => fits(p) && isActivePlan(p, today)).sort((a, b) => a.date.localeCompare(b.date)),
+  );
+  const past = $derived(
+    plans.filter((p) => fits(p) && !isActivePlan(p, today)).sort((a, b) => b.date.localeCompare(a.date)),
+  );
   const current = $derived(plans.find((p) => p.id === open) ?? null);
   const long = (d: string) =>
     new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
@@ -51,6 +74,8 @@
     const vis = (v: string | undefined, dflt: 'everyone' | 'team') => (v === 'everyone' || v === 'team' ? v : dflt);
     return {
       id,
+      kind: d.kind === 'project' ? 'project' : 'event',
+      fund: s(d.fund),
       title: String(d.title ?? ''),
       date: String(d.date ?? ''),
       startTime: s(d.startTime),
@@ -98,17 +123,19 @@
     else sessionStorage.removeItem('hmmi:plan');
   }
 
-  function pick(i: number) {
-    const t = TEMPLATES[i]!;
+  function pick(from: string) {
+    const t = from.startsWith('t') ? TEMPLATES[Number(from.slice(1))]! : null;
+    const p = from.startsWith('p') ? plans.find((x) => x.id === from.slice(1)) : undefined;
     const y = Number(today.slice(0, 4));
     f = {
-      template: i,
-      title: t.title,
+      from,
+      title: t?.title ?? (p ? `${p.title}` : ''),
       // A crossover is on 31 December.
-      date: t.name === 'Crossover night' ? `${today.slice(5) > '12-31' ? y + 1 : y}-12-31` : '',
-      startTime: t.startTime,
-      endTime: t.endTime,
-      location: '',
+      date: t?.name === 'Crossover night' ? `${today.slice(5) > '12-31' ? y + 1 : y}-12-31` : '',
+      startTime: t?.startTime ?? p?.startTime ?? '',
+      endTime: t?.endTime ?? p?.endTime ?? '',
+      location: p?.location ?? '',
+      fund: p?.fund ?? (t?.kind === 'project' ? 'Building Fund' : ''),
     };
   }
 
@@ -127,18 +154,19 @@
   async function start(e: SubmitEvent) {
     e.preventDefault();
     error = '';
-    if (!f.title.trim()) return void (error = 'Give the event a name');
-    if (!f.date) return void (error = 'Choose the date');
-    const t = TEMPLATES[f.template]!;
+    if (!f.title.trim()) return void (error = `Give the ${kind} a name`);
+    if (!f.date) return void (error = kind === 'project' ? 'Choose a target date' : 'Choose the date');
     const id = crypto.randomUUID().slice(0, 12);
     const sync = await syncFor(uid);
     await sync.submit({
       path: `plans/${id}`,
       data: {
+        kind,
+        fund: kind === 'project' ? f.fund || null : null,
         title: f.title.trim().slice(0, 120),
         date: f.date,
-        startTime: f.startTime || null,
-        endTime: f.endTime || null,
+        startTime: kind === 'project' ? null : f.startTime || null,
+        endTime: kind === 'project' ? null : f.endTime || null,
         location: f.location.trim() || null,
         description: null,
         team: null,
@@ -155,22 +183,59 @@
       stamp: ['createdAt', 'updatedAt'],
       label: `Plan: ${f.title.trim()}`,
     });
-    for (const [i, p] of t.programme.entries())
+    // The programme, tasks and budget: from the template, or copied from the earlier plan
+    // (tasks moved by as many days as the date moved; amounts kept, approvals not).
+    let programme: {
+      time?: string | null;
+      item: string;
+      whoIds?: string[];
+      whoOthers?: string[];
+      who?: string | null;
+      notes?: string | null;
+    }[] = template?.programme ?? [];
+    let todo = template ? datedTasks(template, f.date, today) : [];
+    let lines: { item: string; amount?: number }[] = template?.budget ?? [];
+    if (source) {
+      const db = await getDb();
+      const read = async (part: string) =>
+        (await getDocs(collection(db, `plans/${source.id}/${part}`)).catch(() => null))?.docs.map((d) => d.data()) ??
+        [];
+      const shift = Math.round(
+        (Date.parse(`${f.date}T12:00:00Z`) - Date.parse(`${source.date}T12:00:00Z`)) / 86_400_000,
+      );
+      programme = (await read('programme'))
+        .sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0))
+        .map((x) => ({
+          time: (x.time as string) ?? null,
+          item: String(x.item ?? ''),
+          whoIds: (x.whoIds as string[]) ?? [],
+          whoOthers: (x.whoOthers as string[]) ?? [],
+          who: (x.who as string) ?? null,
+          notes: (x.notes as string) ?? null,
+        }));
+      todo = (await read('tasks')).map((x) => {
+        const due = typeof x.due === 'string' ? addDays(x.due, shift) : f.date;
+        return { title: String(x.title ?? ''), due: due < today ? today : due };
+      });
+      lines = (await read('budget')).map((x) => ({ item: String(x.item ?? ''), amount: Number(x.amount ?? 0) }));
+    }
+    for (const [i, p] of programme.entries())
       await sync.submit({
         path: `plans/${id}/programme/${crypto.randomUUID().slice(0, 12)}`,
-        data: { ...p, order: i * 10 },
+        data: { whoIds: [], whoOthers: [], ...p, order: (i + 1) * 10 },
         label: `Programme: ${p.item}`,
       });
-    for (const x of datedTasks(t, f.date, today))
+    for (const x of todo)
       await sync.submit({
         path: `plans/${id}/tasks/${crypto.randomUUID().slice(0, 12)}`,
         data: { title: x.title, whoIds: [], whoOthers: [], who: null, due: x.due, done: false },
         label: `Task: ${x.title}`,
       });
-    for (const b of t.budget)
+    // Lines are listed by id, so the id keeps the template's order.
+    for (const [i, b] of lines.entries())
       await sync.submit({
-        path: `plans/${id}/budget/${crypto.randomUUID().slice(0, 12)}`,
-        data: { item: b.item, amount: 0, status: 'proposed', whoIds: [], whoOthers: [], requestId: null },
+        path: `plans/${id}/budget/${String(i).padStart(2, '0')}${crypto.randomUUID().slice(0, 10)}`,
+        data: { item: b.item, amount: b.amount ?? 0, status: 'proposed', whoIds: [], whoOthers: [], requestId: null },
         label: `Budget: ${b.item}`,
       });
     starting = false;
@@ -188,7 +253,9 @@
         <button
           class="btn btn-primary"
           onclick={() => {
-            pick(0);
+            pick('t0');
+            leadIds = [];
+            leadOthers = [];
             starting = true;
           }}
         >
@@ -196,17 +263,39 @@
         </button>
       {/if}
     </div>
+    <div class="filters" role="group" aria-label="Show">
+      {#each [['all', 'All'], ['event', 'Events'], ['project', 'Projects'], ['mine', 'My teams']] as [k, label] (k)}
+        <button
+          aria-pressed={filter === k}
+          class:on={filter === k}
+          onclick={() => {
+            filter = k as Filter;
+            sessionStorage.setItem('hmmi:plan-filter', k);
+          }}
+        >
+          {label}
+        </button>
+      {/each}
+    </div>
     {#if !ready}
       <p class="muted" aria-busy="true">Opening…</p>
     {:else if !upcoming.length}
       <p class="muted">
-        No events being planned. {elder ? 'Tap “+ New plan” to start one, for example the crossover night.' : ''}
+        {filter === 'all' ? 'Nothing being planned.' : 'Nothing here.'}
+        {elder && filter !== 'mine' ? 'Tap “+ New plan” to start one, for example the crossover night.' : ''}
       </p>
     {/if}
     {#each upcoming as p (p.id)}
       <button class="plan" onclick={() => show(p.id)} data-testid="plan">
-        <b>{p.title}</b>
-        <span class="muted">{long(p.date)}{p.startTime ? ` · ${p.startTime}` : ''} · {countdown(p.date, today)}</span>
+        <b>
+          {#if p.kind === 'project'}<span class="tag">Project</span>
+          {/if}{p.title}
+        </b>
+        <span class="muted">
+          {p.kind === 'project' ? `Target ${long(p.date)}${p.fund ? ` · ${p.fund}` : ''}` : long(p.date)}{p.startTime
+            ? ` · ${p.startTime}`
+            : ''} · {countdown(p.date, today)}
+        </span>
         <span class="status s-{p.status}">
           {p.status === 'ready' ? 'Ready' : p.status === 'cancelled' ? 'Cancelled' : 'Planning'}
         </span>
@@ -214,7 +303,7 @@
     {/each}
     {#if past.length}
       <button class="link" onclick={() => (showPast = !showPast)}>
-        {showPast ? 'Hide' : 'Show'} past events ({past.length})
+        {showPast ? 'Hide' : 'Show'} past and finished ({past.length})
       </button>
       {#if showPast}
         {#each past as p (p.id)}
@@ -232,25 +321,53 @@
     <form class="form" onsubmit={start}>
       <label class="stack">
         Start from
-        <select value={f.template} onchange={(e) => pick(Number(e.currentTarget.value))}>
-          {#each TEMPLATES as t, i (t.name)}<option value={i}>{t.name}</option>{/each}
+        <select value={f.from} onchange={(e) => pick(e.currentTarget.value)}>
+          <optgroup label="A template">
+            {#each TEMPLATES as t, i (t.name)}<option value="t{i}">{t.name}</option>{/each}
+          </optgroup>
+          {#if plans.length}
+            <optgroup label="A copy of an earlier plan">
+              {#each [...plans].sort((a, b) => b.date.localeCompare(a.date)) as p (p.id)}
+                <option value="p{p.id}">{p.title} ({p.date.slice(0, 4)})</option>
+              {/each}
+            </optgroup>
+          {/if}
         </select>
       </label>
-      <label class="stack">Event <input bind:value={f.title} maxlength="120" autocomplete="off" /></label>
-      <div class="grid">
-        <label>Date <input type="date" bind:value={f.date} min={today} /></label>
-        <label>Starts <input type="time" bind:value={f.startTime} /></label>
-        <label>Ends <input type="time" bind:value={f.endTime} /></label>
-        <label>
-          Where <input bind:value={f.location} maxlength="200" autocomplete="off" placeholder="Main church" />
-        </label>
-      </div>
+      <label class="stack">
+        {kind === 'project' ? 'Project' : 'Event'}
+        <input bind:value={f.title} maxlength="120" autocomplete="off" />
+      </label>
+      {#if kind === 'project'}
+        <div class="grid">
+          <label>Target date <input type="date" bind:value={f.date} min={today} /></label>
+          <label>
+            Fund
+            <select bind:value={f.fund}>
+              {#each DEFAULT_FUNDS as fd (fd.name)}<option value={fd.name}>{fd.name}</option>{/each}
+            </select>
+          </label>
+        </div>
+      {:else}
+        <div class="grid">
+          <label>Date <input type="date" bind:value={f.date} min={today} /></label>
+          <label>Starts <input type="time" bind:value={f.startTime} /></label>
+          <label>Ends <input type="time" bind:value={f.endTime} /></label>
+          <label>
+            Where <input bind:value={f.location} maxlength="200" autocomplete="off" placeholder="Main church" />
+          </label>
+        </div>
+      {/if}
       <PeoplePicker label="Project lead (can add the rest of the team)" bind:ids={leadIds} bind:others={leadOthers} />
-      {#if TEMPLATES[f.template]!.programme.length}
+      {#if source}
         <p class="muted">
-          Starts with a programme of {TEMPLATES[f.template]!.programme.length} items, {TEMPLATES[f.template]!.tasks
-            .length}
-          tasks and a budget to fill in. Change anything afterwards.
+          Copies its programme, tasks (moved to the new date) and budget items (to be approved again). Change anything
+          afterwards.
+        </p>
+      {:else if template && (template.programme.length || template.tasks.length)}
+        <p class="muted">
+          Starts with {template.programme.length ? `a programme of ${template.programme.length} items, ` : ''}{template
+            .tasks.length} tasks and a budget to fill in. Change anything afterwards.
         </p>
       {/if}
       {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -289,6 +406,32 @@
     border-radius: var(--radius);
     color: inherit;
     cursor: pointer;
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .filters button {
+    min-height: 36px;
+    padding: 0 0.85rem;
+    border: 1px solid var(--c-border);
+    border-radius: 999px;
+    background: var(--c-surface);
+    font-weight: 600;
+    font-size: var(--text-sm);
+  }
+  .filters button.on {
+    background: var(--c-brand);
+    border-color: var(--c-brand);
+    color: var(--c-brand-ink);
+  }
+  .tag {
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    background: var(--c-accent);
+    color: var(--c-brand);
+    font-size: 0.8125rem;
   }
   .plan.past {
     border-left-color: var(--c-border);

@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { TEMPLATES, budgetTotal, countdown, datedTasks, overdue, type PlanTask } from '../../shared/planner';
+import {
+  TEMPLATES,
+  approvedBudget,
+  budgetTotal,
+  countdown,
+  datedTasks,
+  guestReminders,
+  isActivePlan,
+  overdue,
+  renumber,
+  type BudgetLine,
+  type PlanTask,
+} from '../../shared/planner';
 import { screensFor } from '../../shared/roles';
 
 describe('the Planner', () => {
@@ -128,5 +140,87 @@ describe('planner reminders', () => {
       ].join('\n'),
     );
     expect(whoLine(programme[1]!, (id) => ({ joe: 'Joe Mwale' })[id])).toBe('Joe Mwale, Guest');
+  });
+});
+
+describe('projects and more templates', () => {
+  const line = (id: string, amount: number, status: BudgetLine['status']): BudgetLine => ({
+    id,
+    item: id,
+    amount,
+    status,
+    decidedBy: null,
+    spent: null,
+    requestId: null,
+    whoIds: [],
+    whoOthers: [],
+  });
+  it('counts the budget without rejected lines, and what the Elders approved', () => {
+    const b = [
+      line('a', 100, 'proposed'),
+      line('b', 50, 'rejected'),
+      line('c', 30, 'approved'),
+      line('d', 20, 'bought'),
+    ];
+    expect(budgetTotal(b)).toBe(150);
+    expect(approvedBudget(b)).toBe(50);
+  });
+  it('keeps a project active until it is done; an event until its day', () => {
+    expect(isActivePlan({ kind: 'project', date: '2026-01-01', status: 'planning' }, '2026-12-16')).toBe(true);
+    expect(isActivePlan({ kind: 'project', date: '2027-01-01', status: 'done' }, '2026-12-16')).toBe(false);
+    expect(isActivePlan({ kind: 'event', date: '2026-12-01', status: 'planning' }, '2026-12-16')).toBe(false);
+    expect(isActivePlan({ kind: 'event', date: '2026-12-31', status: 'ready' }, '2026-12-16')).toBe(true);
+  });
+  it('has the new templates, one of them a project', () => {
+    expect(TEMPLATES.map((t) => t.name)).toEqual(
+      expect.arrayContaining([
+        'Special Sabbath / Guest Speaker',
+        'Conference / Camp Meeting',
+        'Wedding / Dedication',
+        'Memorial Service',
+        'Funded project',
+      ]),
+    );
+    expect(TEMPLATES.find((t) => t.name === 'Funded project')!.kind).toBe('project');
+  });
+  it('renumbers a programme so items sharing a number can still move', () => {
+    const order = renumber([
+      { id: 'b', order: 10 },
+      { id: 'a', order: 10 },
+      { id: 'c', order: 5 },
+    ]);
+    expect([...order.entries()]).toEqual([
+      ['c', 10],
+      ['a', 20],
+      ['b', 30],
+    ]);
+  });
+  it('gathers what people not on the app have to do', () => {
+    const t = (id: string, who: string[], done = false): PlanTask => ({
+      id,
+      title: id,
+      whoIds: [],
+      whoOthers: who,
+      due: null,
+      done,
+    });
+    const g = guestReminders(
+      [t('Bring the generator', ['Youth choir']), t('Old', ['Youth choir'], true)],
+      [
+        {
+          id: 'p',
+          order: 10,
+          time: '20:00',
+          item: 'Special song',
+          whoIds: [],
+          whoOthers: ['youth choir '],
+          notes: null,
+        },
+      ],
+      [],
+    );
+    expect(g).toHaveLength(1);
+    expect(g[0]!.tasks.map((x) => x.title)).toEqual(['Bring the generator']);
+    expect(g[0]!.parts.map((x) => x.item)).toEqual(['Special song']);
   });
 });

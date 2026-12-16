@@ -2,7 +2,7 @@
   import Icon from '../../lib/Icon.svelte';
   /** One plan: details, programme (order of service), tasks, budget, and reminders to those taking part. */
   import { onDestroy } from 'svelte';
-  import { collection, deleteDoc, doc, getDoc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
+  import { collection, doc, onSnapshot, type QueryDocumentSnapshot, type Unsubscribe } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import Modal from '../../lib/Modal.svelte';
@@ -27,10 +27,13 @@
     type BudgetLine,
     type LineStatus,
     type PlanDoc,
+    renumber,
+    guestReminders,
     type PlanTask,
     type ProgrammeItem,
   } from '../../../shared/planner';
   import { isElder, type Role } from '../../../shared/roles';
+  import { DEFAULT_FUNDS } from '../../../shared/finance';
   import { notifyOthers } from '../../lib/push';
 
   let {
@@ -51,12 +54,14 @@
   const canTasks = $derived(my.has('tasks'));
   const canBudget = $derived(my.has('budget'));
   const canTeam = $derived(my.has('team'));
-  // svelte-ignore state_referenced_locally
-  const see = {
-    programme: seesPart(plan, 'programme', personId, isElder(roles)),
-    tasks: seesPart(plan, 'tasks', personId, isElder(roles)),
-    budget: seesPart(plan, 'budget', personId, isElder(roles)),
-  };
+  // Follows the plan: someone added to the team (or a part opened to all) sees it at once.
+  const see = $derived({
+    programme: seesPart(plan, 'programme', personId, elder),
+    tasks: seesPart(plan, 'tasks', personId, elder),
+    budget: seesPart(plan, 'budget', personId, elder),
+  });
+  // Phones show one part at a time.
+  let tab = $state<'programme' | 'tasks' | 'budget'>('programme');
   const mine = (w: { whoIds: string[] }) => w.whoIds.includes(personId);
   let teamOpen = $state(false);
   let receiptsOf = $state('');
@@ -97,6 +102,12 @@
   const spentTotal = $derived(budget.reduce((t, l) => t + (l.spent ?? 0), 0));
   const waiting = $derived(budget.filter((l) => l.status === 'proposed' && l.amount > 0));
   const reminders = $derived(remindersFor(tasks, programme, budget));
+  const guests = $derived(guestReminders(tasks, programme, budget));
+  let copiedGuest = $state('');
+  async function copyGuest(g: (typeof guests)[number]) {
+    await navigator.clipboard?.writeText(reminderText(g, plan, g.name.split(' ')[0] || 'friend')).catch(() => {});
+    copiedGuest = g.name;
+  }
   const long = (d: string) =>
     new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
       weekday: 'long',
@@ -113,8 +124,8 @@
     setTimeout(() => (toast = ''), 2500);
   }
 
-  void getDb().then((db) => {
-    const base = `plans/${plan.id}`;
+  // The roll (names and phones), once.
+  void getDb().then((db) =>
     stops.push(
       onSnapshot(
         collection(db, 'people'),
@@ -127,67 +138,98 @@
           )),
         () => {},
       ),
-      ...(!see.programme
-        ? []
-        : [
-            onSnapshot(collection(db, `${base}/programme`), (snap) => {
-              for (const d of snap.docs) stored.set(d.id, (d.get('who') as string | null) ?? null);
-              programme = snap.docs.map((d) => ({
-                id: d.id,
-                order: Number(d.get('order') ?? 0),
-                time: s(d.get('time')),
-                item: String(d.get('item') ?? ''),
-                whoIds: list(d.get('whoIds')),
-                whoOthers: list(d.get('whoOthers')).concat(
-                  !d.get('whoOthers') && s(d.get('who')) ? [String(d.get('who'))] : [],
-                ),
-                notes: s(d.get('notes')),
-              }));
-            }),
-          ]),
-      ...(!see.tasks
-        ? []
-        : [
-            onSnapshot(collection(db, `${base}/tasks`), (snap) => {
-              for (const d of snap.docs) stored.set(d.id, (d.get('who') as string | null) ?? null);
-              tasks = snap.docs.map((d) => ({
-                id: d.id,
-                title: String(d.get('title') ?? ''),
-                whoIds: list(d.get('whoIds')),
-                whoOthers: list(d.get('whoOthers')).concat(
-                  !d.get('whoOthers') && s(d.get('who')) ? [String(d.get('who'))] : [],
-                ),
-                due: s(d.get('due')),
-                done: d.get('done') === true,
-              }));
-            }),
-          ]),
-      ...(!see.budget
-        ? []
-        : [
-            onSnapshot(collection(db, `${base}/budget`), (snap) => {
-              for (const d of snap.docs) stored.set(d.id, (d.get('who') as string | null) ?? null);
-              budget = snap.docs.map((d) => ({
-                id: d.id,
-                item: String(d.get('item') ?? ''),
-                amount: Number(d.get('amount') ?? 0),
-                whoIds: list(d.get('whoIds')),
-                whoOthers: list(d.get('whoOthers')),
-                status: (d.get('status') as LineStatus) ?? 'proposed',
-                decidedBy: s(d.get('decidedBy')),
-                spent: typeof d.get('spent') === 'number' ? (d.get('spent') as number) : null,
-                requestId: s(d.get('requestId')),
-              }));
-              for (const b of budget)
-                if (b.requestId && !reqStatus[b.requestId])
-                  void getDoc(doc(db, 'expenseRequests', b.requestId))
-                    .then((r) => {
-                      if (r.exists()) reqStatus = { ...reqStatus, [b.requestId!]: r.get('status') as RequestStatus };
-                    })
-                    .catch(() => {});
-            }),
-          ]),
-    );
+    ),
+  );
+  // Each part listened to while it can be seen (and started when it can be).
+  function listen(path: string, on: (docs: QueryDocumentSnapshot[]) => void) {
+    let stop: Unsubscribe | null = null;
+    let gone = false;
+    void getDb().then((db) => {
+      if (!gone)
+        stop = onSnapshot(
+          collection(db, path),
+          (snap) => on(snap.docs),
+          () => {},
+        );
+    });
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }
+  $effect(() => {
+    if (!see.programme) return;
+    return listen(`plans/${plan.id}/programme`, (docs) => {
+      for (const d of docs) stored.set(d.id, (d.get('who') as string | null) ?? null);
+      programme = docs.map((d) => ({
+        id: d.id,
+        order: Number(d.get('order') ?? 0),
+        time: s(d.get('time')),
+        item: String(d.get('item') ?? ''),
+        whoIds: list(d.get('whoIds')),
+        whoOthers: list(d.get('whoOthers')).concat(
+          !d.get('whoOthers') && s(d.get('who')) ? [String(d.get('who'))] : [],
+        ),
+        notes: s(d.get('notes')),
+      }));
+    });
+  });
+  $effect(() => {
+    if (!see.tasks) return;
+    return listen(`plans/${plan.id}/tasks`, (docs) => {
+      for (const d of docs) stored.set(d.id, (d.get('who') as string | null) ?? null);
+      tasks = docs.map((d) => ({
+        id: d.id,
+        title: String(d.get('title') ?? ''),
+        whoIds: list(d.get('whoIds')),
+        whoOthers: list(d.get('whoOthers')).concat(
+          !d.get('whoOthers') && s(d.get('who')) ? [String(d.get('who'))] : [],
+        ),
+        due: s(d.get('due')),
+        done: d.get('done') === true,
+      }));
+    });
+  });
+  $effect(() => {
+    if (!see.budget) return;
+    return listen(`plans/${plan.id}/budget`, (docs) => {
+      for (const d of docs) stored.set(d.id, (d.get('who') as string | null) ?? null);
+      budget = docs.map((d) => ({
+        id: d.id,
+        item: String(d.get('item') ?? ''),
+        amount: Number(d.get('amount') ?? 0),
+        whoIds: list(d.get('whoIds')),
+        whoOthers: list(d.get('whoOthers')),
+        status: (d.get('status') as LineStatus) ?? 'proposed',
+        decidedBy: s(d.get('decidedBy')),
+        spent: typeof d.get('spent') === 'number' ? (d.get('spent') as number) : null,
+        requestId: s(d.get('requestId')),
+      }));
+    });
+  });
+  // Where each line's request to the Treasury has got to, kept up to date (for those who may see it).
+  const requestIds = $derived([...new Set(budget.map((b) => b.requestId).filter((x): x is string => !!x))].join(','));
+  $effect(() => {
+    const ids = requestIds ? requestIds.split(',') : [];
+    const offs: (() => void)[] = [];
+    let gone = false;
+    void getDb().then((db) => {
+      for (const id of ids)
+        if (!gone)
+          offs.push(
+            onSnapshot(
+              doc(db, 'expenseRequests', id),
+              (r) => {
+                if (r.exists()) reqStatus = { ...reqStatus, [id]: r.get('status') as RequestStatus };
+              },
+              () => {},
+            ),
+          );
+    });
+    return () => {
+      gone = true;
+      offs.forEach((o) => o());
+    };
   });
   onDestroy(() => stops.forEach((x) => x()));
 
@@ -201,7 +243,9 @@
       return say('Tap ✕ again to remove it');
     }
     sure = '';
-    await deleteDoc(doc(await getDb(), `plans/${plan.id}/${path}`)).catch(() => say('Not allowed'));
+    // Through the outbox, so it also works with no signal (sent when it returns).
+    const sync = await syncFor(uid);
+    await sync.submit({ path: `plans/${plan.id}/${path}`, data: {}, delete: true, label: `Remove from ${plan.title}` });
   }
   const whoData = (w: { whoIds: string[]; whoOthers: string[]; id?: string }) => {
     // Fresh names from the roll; those who cannot read the roll keep the saved ones.
@@ -236,15 +280,17 @@
     const i = sorted.indexOf(p);
     const other = sorted[i + dir];
     if (!other) return;
-    const data = (x: ProgrammeItem, order: number) => ({
-      order,
-      time: x.time,
-      item: x.item,
-      notes: x.notes,
-      ...whoData(x),
-    });
-    await put(`programme/${p.id}`, data(p, other.order), `Move ${p.item}`);
-    await put(`programme/${other.id}`, data(other, p.order), `Move ${other.item}`);
+    // Renumbered first (10, 20, 30…), so two items with the same number still swap.
+    const order = renumber(sorted);
+    order.set(p.id, order.get(other.id)!);
+    order.set(other.id, (i + 1) * 10);
+    for (const x of sorted)
+      if (order.get(x.id) !== x.order)
+        await put(
+          `programme/${x.id}`,
+          { order: order.get(x.id), time: x.time, item: x.item, notes: x.notes, ...whoData(x) },
+          `Move ${x.item}`,
+        );
   }
 
   // ---- Tasks ----
@@ -383,6 +429,7 @@
         description: p.description?.trim() || null,
         team: p.team?.trim() || null,
         status: p.status,
+        ...(p.kind === 'project' ? { fund: p.fund?.trim().slice(0, 60) || null } : {}),
       },
       merge: true,
       byFields: ['updatedBy'],
@@ -447,8 +494,9 @@
 
   <header class="head">
     <h2 id="plan-title">{plan.title}</h2>
+    {#if plan.kind === 'project'}<p class="kind">Project{plan.fund ? ` · ${plan.fund}` : ''}</p>{/if}
     <p>
-      {long(plan.date)}{plan.startTime
+      {plan.kind === 'project' ? 'Target date: ' : ''}{long(plan.date)}{plan.startTime
         ? ` · ${plan.startTime}${plan.endTime ? `–${plan.endTime}` : ''}`
         : ''}{plan.location ? ` · ${plan.location}` : ''}
     </p>
@@ -469,173 +517,187 @@
   </header>
 
   {#snippet locked(title: string)}
-    <section class="card locked">
+    <section class="card locked part-{title.toLowerCase()}">
       <h3>{title}</h3>
       <p class="muted"><Icon name="lock" size={16} /> For the team.</p>
     </section>
   {/snippet}
 
-  {#if !see.programme}{@render locked('Programme')}{:else}
-    <section class="card" aria-labelledby="prog-title">
-      <h3 id="prog-title">Programme</h3>
-      {#if !sorted.length}<p class="muted">No items yet.</p>{/if}
-      <ol class="prog">
-        {#each sorted as p, i (p.id)}
-          <li data-testid="programme-item">
-            <span class="time">{p.time ?? ''}</span>
-            <span class="what">
-              <b>{p.item}</b>{#if who(p)}<span class="muted">{` · ${who(p)}`}</span>{/if}{#if p.notes}<br /><span
-                  class="muted"
-                >
-                  {p.notes}
-                </span>{/if}
-            </span>
-            {#if canProg}<span class="tools">
-                <button onclick={() => move(p, -1)} disabled={i === 0} aria-label="Move {p.item} up">▲</button>
-                <button onclick={() => move(p, 1)} disabled={i === sorted.length - 1} aria-label="Move {p.item} down">
-                  ▼
-                </button>
-                <button onclick={() => (editProg = { ...p })} aria-label="Edit {p.item}">
-                  <Icon name="edit" size={18} />
-                </button>
-                <button class="x" onclick={() => remove(`programme/${p.id}`, p.id)} aria-label="Remove {p.item}">
-                  ✕
-                </button>
-              </span>{/if}
-          </li>
-        {/each}
-      </ol>
-      {#if canProg}<button class="btn small" onclick={newItem}>+ Programme item</button>{/if}
-    </section>
-  {/if}
+  <div class="tabs" role="tablist" aria-label="Parts of the plan">
+    {#each [['programme', 'Programme'], ['tasks', 'Tasks'], ['budget', 'Budget']] as [k, label] (k)}
+      <button role="tab" aria-selected={tab === k} class:on={tab === k} onclick={() => (tab = k as typeof tab)}>
+        {label}
+      </button>
+    {/each}
+  </div>
 
-  {#if !see.tasks}{@render locked('Tasks')}{:else}
-    <section class="card" aria-labelledby="task-title">
-      <h3 id="task-title">Tasks ({done}/{tasks.length})</h3>
-      <ul class="tasks">
-        {#each todo as t (t.id)}
-          <li class:late={late.has(t.id)} class:done={t.done} data-testid="task">
-            <label>
-              <input type="checkbox" checked={t.done} onchange={() => toggle(t)} disabled={!canTasks && !mine(t)} />
-              <span>
-                {t.title}
-                <span class="muted">
-                  {[who(t), t.due ? `by ${short(t.due)}` : null].filter(Boolean).join(' · ')}{late.has(t.id)
-                    ? ' · late'
-                    : ''}
-                </span>
+  <div class="parts" data-tab={tab}>
+    {#if !see.programme}{@render locked('Programme')}{:else}
+      <section class="card part-programme" aria-labelledby="prog-title">
+        <h3 id="prog-title">Programme</h3>
+        {#if !sorted.length}<p class="muted">No items yet.</p>{/if}
+        <ol class="prog">
+          {#each sorted as p, i (p.id)}
+            <li data-testid="programme-item">
+              <span class="time">{p.time ?? ''}</span>
+              <span class="what">
+                <b>{p.item}</b>{#if who(p)}<span class="muted">{` · ${who(p)}`}</span>{/if}{#if p.notes}<br /><span
+                    class="muted"
+                  >
+                    {p.notes}
+                  </span>{/if}
               </span>
-            </label>
-            {#if canTasks}<span class="tools">
-                <button onclick={() => (editTask = { ...t })} aria-label="Edit {t.title}">
-                  <Icon name="edit" size={18} />
-                </button>
-                <button class="x" onclick={() => remove(`tasks/${t.id}`, t.id)} aria-label="Remove {t.title}">✕</button>
-              </span>{/if}
-          </li>
-        {/each}
-      </ul>
-      {#if canTasks}<button
-          class="btn small"
-          onclick={() => (editTask = { id: '', title: '', whoIds: [], whoOthers: [], due: '', done: false })}
-        >
-          + Task
-        </button>{/if}
-    </section>
-  {/if}
+              {#if canProg}<span class="tools">
+                  <button onclick={() => move(p, -1)} disabled={i === 0} aria-label="Move {p.item} up">▲</button>
+                  <button onclick={() => move(p, 1)} disabled={i === sorted.length - 1} aria-label="Move {p.item} down">
+                    ▼
+                  </button>
+                  <button onclick={() => (editProg = { ...p })} aria-label="Edit {p.item}">
+                    <Icon name="edit" size={18} />
+                  </button>
+                  <button class="x" onclick={() => remove(`programme/${p.id}`, p.id)} aria-label="Remove {p.item}">
+                    ✕
+                  </button>
+                </span>{/if}
+            </li>
+          {/each}
+        </ol>
+        {#if canProg}<button class="btn small" onclick={newItem}>+ Programme item</button>{/if}
+      </section>
+    {/if}
 
-  {#if !see.budget}{@render locked('Budget')}{:else}
-    <section class="card" aria-labelledby="bud-title">
-      <h3 id="bud-title">Budget · {kwacha(budgetTotal(budget))}</h3>
-      <p class="muted">
-        Approved {kwacha(approvedTotal)}{spentTotal ? ` · spent ${kwacha(spentTotal)}` : ''}{waiting.length
-          ? ` · ${waiting.length} waiting for the Elders`
-          : ''}
-      </p>
-      {#if elder && waiting.length > 1}
-        <button class="btn small" onclick={approveAll}>✓ Approve all {waiting.length}</button>
-      {/if}
-      <ul class="lines">
-        {#each budget as l (l.id)}
-          <li data-testid="budget-line" class="st-{l.status}">
-            <div class="row1">
-              <span class="what">{l.item} <b>{kwacha(l.amount)}</b></span>
-              <span class="badge">{LINE_STATUS[l.status]}{l.decidedBy ? ` · ${l.decidedBy}` : ''}</span>
-            </div>
-            <div class="muted">
-              {who(l) ? `Buying: ${who(l)}` : 'Nobody given to buy it yet'}{l.spent !== null
-                ? ` · spent ${kwacha(l.spent)}`
-                : ''}{l.requestId
-                ? ` · ${l.requestId}${reqStatus[l.requestId] ? ` (${STATUS_LABEL[reqStatus[l.requestId]!]})` : ''}`
-                : ''}
-            </div>
-            {#if receiptsOf === l.id}
-              <Attachments
-                {uid}
-                collectionPath="plans/{plan.id}/budget/{l.id}/files"
-                storagePrefix="plans/{plan.id}/{l.id}"
-                canAdd={canBudget || mine(l)}
-                labels={['Receipt', 'Photo of what was bought', 'Quotation', 'Other']}
-                title="Receipts and photos"
-              />
-            {/if}
-            <div class="tools wrap">
-              <button
-                class="btn small"
-                onclick={() => (receiptsOf = receiptsOf === l.id ? '' : l.id)}
-                aria-expanded={receiptsOf === l.id}
-              >
-                <Icon name="attach" size={18} /> Receipts
-              </button>
-              {#if elder && (l.status === 'proposed' || l.status === 'rejected') && l.amount > 0}
-                <button class="btn small ok" onclick={() => decide(l, 'approved')}>✓ Approve</button>
+    {#if !see.tasks}{@render locked('Tasks')}{:else}
+      <section class="card part-tasks" aria-labelledby="task-title">
+        <h3 id="task-title">Tasks ({done}/{tasks.length})</h3>
+        <ul class="tasks">
+          {#each todo as t (t.id)}
+            <li class:late={late.has(t.id)} class:done={t.done} data-testid="task">
+              <label>
+                <input type="checkbox" checked={t.done} onchange={() => toggle(t)} disabled={!canTasks && !mine(t)} />
+                <span>
+                  {t.title}
+                  <span class="muted">
+                    {[who(t), t.due ? `by ${short(t.due)}` : null].filter(Boolean).join(' · ')}{late.has(t.id)
+                      ? ' · late'
+                      : ''}
+                  </span>
+                </span>
+              </label>
+              {#if canTasks}<span class="tools">
+                  <button onclick={() => (editTask = { ...t })} aria-label="Edit {t.title}">
+                    <Icon name="edit" size={18} />
+                  </button>
+                  <button class="x" onclick={() => remove(`tasks/${t.id}`, t.id)} aria-label="Remove {t.title}">
+                    ✕
+                  </button>
+                </span>{/if}
+            </li>
+          {/each}
+        </ul>
+        {#if canTasks}<button
+            class="btn small"
+            onclick={() => (editTask = { id: '', title: '', whoIds: [], whoOthers: [], due: '', done: false })}
+          >
+            + Task
+          </button>{/if}
+      </section>
+    {/if}
+
+    {#if !see.budget}{@render locked('Budget')}{:else}
+      <section class="card part-budget" aria-labelledby="bud-title">
+        <h3 id="bud-title">Budget · {kwacha(budgetTotal(budget))}</h3>
+        <p class="muted">
+          Approved {kwacha(approvedTotal)}{spentTotal ? ` · spent ${kwacha(spentTotal)}` : ''}{waiting.length
+            ? ` · ${waiting.length} waiting for the Elders`
+            : ''}
+        </p>
+        {#if elder && waiting.length > 1}
+          <button class="btn small" onclick={approveAll}>✓ Approve all {waiting.length}</button>
+        {/if}
+        <ul class="lines">
+          {#each budget as l (l.id)}
+            <li data-testid="budget-line" class="st-{l.status}">
+              <div class="row1">
+                <span class="what">{l.item} <b>{kwacha(l.amount)}</b></span>
+                <span class="badge">{LINE_STATUS[l.status]}{l.decidedBy ? ` · ${l.decidedBy}` : ''}</span>
+              </div>
+              <div class="muted">
+                {who(l) ? `Buying: ${who(l)}` : 'Nobody given to buy it yet'}{l.spent !== null
+                  ? ` · spent ${kwacha(l.spent)}`
+                  : ''}{l.requestId
+                  ? ` · ${l.requestId}${reqStatus[l.requestId] ? ` (${STATUS_LABEL[reqStatus[l.requestId]!]})` : ''}`
+                  : ''}
+              </div>
+              {#if receiptsOf === l.id}
+                <Attachments
+                  {uid}
+                  collectionPath="plans/{plan.id}/budget/{l.id}/files"
+                  storagePrefix="plans/{plan.id}/{l.id}"
+                  canAdd={canBudget || mine(l)}
+                  labels={['Receipt', 'Photo of what was bought', 'Quotation', 'Other']}
+                  title="Receipts and photos"
+                />
               {/if}
-              {#if elder && l.status === 'proposed'}
-                <button class="btn small" onclick={() => decide(l, 'rejected')}>Not approved</button>
-              {/if}
-              {#if l.status === 'approved' && (canBudget || mine(l))}
-                {#if !l.requestId && canBudget}
-                  <button class="btn small" onclick={() => askTreasury(l)}>
-                    {#if sure === `req-${l.id}`}Tap again{:else}<Icon name="cash" size={18} /> Ask Treasury{/if}
+              <div class="tools wrap">
+                <button
+                  class="btn small"
+                  onclick={() => (receiptsOf = receiptsOf === l.id ? '' : l.id)}
+                  aria-expanded={receiptsOf === l.id}
+                >
+                  <Icon name="attach" size={18} /> Receipts
+                </button>
+                {#if elder && (l.status === 'proposed' || l.status === 'rejected') && l.amount > 0}
+                  <button class="btn small ok" onclick={() => decide(l, 'approved')}>✓ Approve</button>
+                {/if}
+                {#if elder && l.status === 'proposed'}
+                  <button class="btn small" onclick={() => decide(l, 'rejected')}>Not approved</button>
+                {/if}
+                {#if l.status === 'approved' && (canBudget || mine(l))}
+                  {#if !l.requestId && canBudget}
+                    <button class="btn small" onclick={() => askTreasury(l)}>
+                      {#if sure === `req-${l.id}`}Tap again{:else}<Icon name="cash" size={18} /> Ask Treasury{/if}
+                    </button>
+                  {/if}
+                  <button class="btn small" onclick={() => (spending = { ...l, text: String(l.amount) })}>
+                    <Icon name="receipt" size={18} /> Bought
                   </button>
                 {/if}
-                <button class="btn small" onclick={() => (spending = { ...l, text: String(l.amount) })}>
-                  <Icon name="receipt" size={18} /> Bought
-                </button>
-              {/if}
-              {#if canBudget}
-                <button
-                  onclick={() => (editLine = { ...l, text: l.amount ? String(l.amount) : '' })}
-                  aria-label="Edit {l.item}"
-                >
-                  <Icon name="edit" size={18} />
-                </button>
-                <button class="x" onclick={() => remove(`budget/${l.id}`, l.id)} aria-label="Remove {l.item}">✕</button>
-              {/if}
-            </div>
-          </li>
-        {/each}
-      </ul>
-      {#if canBudget}<button
-          class="btn small"
-          onclick={() =>
-            (editLine = {
-              id: '',
-              item: '',
-              amount: 0,
-              status: 'proposed',
-              decidedBy: null,
-              spent: null,
-              requestId: null,
-              whoIds: [],
-              whoOthers: [],
-              text: '',
-            })}
-        >
-          + Budget line
-        </button>{/if}
-    </section>
-  {/if}
+                {#if canBudget}
+                  <button
+                    onclick={() => (editLine = { ...l, text: l.amount ? String(l.amount) : '' })}
+                    aria-label="Edit {l.item}"
+                  >
+                    <Icon name="edit" size={18} />
+                  </button>
+                  <button class="x" onclick={() => remove(`budget/${l.id}`, l.id)} aria-label="Remove {l.item}">
+                    ✕
+                  </button>
+                {/if}
+              </div>
+            </li>
+          {/each}
+        </ul>
+        {#if canBudget}<button
+            class="btn small"
+            onclick={() =>
+              (editLine = {
+                id: '',
+                item: '',
+                amount: 0,
+                status: 'proposed',
+                decidedBy: null,
+                spent: null,
+                requestId: null,
+                whoIds: [],
+                whoOthers: [],
+                text: '',
+              })}
+          >
+            + Budget line
+          </button>{/if}
+      </section>
+    {/if}
+  </div>
 </section>
 
 {#if teamOpen}
@@ -717,6 +779,33 @@
 
 {#if reminding}
   <Modal title="Send reminders" onclose={() => (reminding = false)}>
+    {#if guests.length}
+      <h3 class="sub">Not on the app</h3>
+      <p class="muted">Copy each message and send it on WhatsApp or by SMS.</p>
+      <ul class="remind">
+        {#each guests as g (g.name)}
+          <li data-testid="guest-reminder">
+            <span>
+              <b>{g.name}</b>
+              <span class="muted">
+                {[
+                  g.tasks.length && `${g.tasks.length} task${g.tasks.length > 1 ? 's' : ''}`,
+                  g.parts.length && `${g.parts.length} in the programme`,
+                  g.buying.length && `${g.buying.length} to buy`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </span>
+            <button class="btn small" onclick={() => copyGuest(g)}>
+              <Icon name="copy" size={18} />
+              {copiedGuest === g.name ? 'Copied' : 'Copy'}
+            </button>
+          </li>
+        {/each}
+      </ul>
+      <h3 class="sub">On the app</h3>
+    {/if}
     {#if !reminders.length}
       <p class="muted">Nobody on the roll has an unfinished task, a part in the programme or something to buy yet.</p>
     {:else}
@@ -780,7 +869,19 @@
 {#if editPlan}
   <Modal title="Details" onclose={() => (editPlan = null)}>
     <form class="form" onsubmit={savePlan}>
-      <label class="stack">Event <input bind:value={editPlan.title} maxlength="120" required /></label>
+      <label class="stack">
+        {editPlan.kind === 'project' ? 'Project' : 'Event'}
+        <input bind:value={editPlan.title} maxlength="120" required />
+      </label>
+      {#if editPlan.kind === 'project'}
+        <label class="stack">
+          Fund (where its money comes in)
+          <select bind:value={editPlan.fund}>
+            <option value={null}>—</option>
+            {#each DEFAULT_FUNDS as f (f.name)}<option value={f.name}>{f.name}</option>{/each}
+          </select>
+        </label>
+      {/if}
       <div class="grid">
         <label>Date <input type="date" bind:value={editPlan.date} required /></label>
         <label>Starts <input type="time" bind:value={editPlan.startTime} /></label>
@@ -848,6 +949,68 @@
   }
   .desc {
     white-space: pre-wrap;
+  }
+  /* Phones: one part at a time, chosen with the tabs. Wider: all parts, two columns from 1024 px. */
+  .tabs {
+    display: flex;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .tabs button {
+    flex: 1;
+    min-height: var(--tap);
+    border: 0;
+    background: var(--c-surface);
+    font-weight: 600;
+    color: var(--c-muted);
+  }
+  .tabs button.on {
+    background: var(--c-brand);
+    color: var(--c-brand-ink);
+  }
+  .parts {
+    display: grid;
+    gap: 0.75rem;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+  .parts > :global(.card) {
+    width: auto;
+    max-width: none;
+    margin: 0;
+  }
+  @media (max-width: 719px) {
+    .parts[data-tab='programme'] > :not(.part-programme),
+    .parts[data-tab='tasks'] > :not(.part-tasks),
+    .parts[data-tab='budget'] > :not(.part-budget) {
+      display: none;
+    }
+  }
+  @media (min-width: 720px) {
+    .tabs {
+      display: none;
+    }
+  }
+  @media (min-width: 1024px) {
+    .parts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .part-budget {
+      grid-column: 1 / -1;
+    }
+  }
+  .kind {
+    margin: 0;
+    color: var(--c-brand);
+    font-weight: 700;
+    font-size: var(--text-sm);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  h3.sub {
+    margin: 0.75rem 0 0.25rem;
+    font-size: var(--text);
   }
   .card {
     background: var(--c-surface);
