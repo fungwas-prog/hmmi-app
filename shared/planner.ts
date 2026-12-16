@@ -180,6 +180,15 @@ export function guestReminders(
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** A budget line for something hired (a genset, chairs, a tent) rather than bought. */
+export const isHire = (item: string) => /\bhir(e|ed|ing)\b/i.test(item);
+/** How a line reads: buying, or hiring. */
+export function lineWords(item: string) {
+  return isHire(item)
+    ? { doing: 'Hiring', nobody: 'Nobody given to hire it yet', done: 'Hired', who: 'Who hires it', verb: 'Hire' }
+    : { doing: 'Buying', nobody: 'Nobody given to buy it yet', done: 'Bought', who: 'Who buys it', verb: 'Buy' };
+}
+
 /** The reminder message for one person (on the app or not). */
 export function reminderText(
   r: Pick<Reminder, 'tasks' | 'parts' | 'buying'>,
@@ -197,7 +206,7 @@ export function reminderText(
   const lines = [`Dear ${first}, a reminder for the ${plan.title}${day ? ` on ${day}` : ''}:`];
   for (const t of r.tasks) lines.push(`• ${t.title}${t.due ? ` (by ${t.due.slice(8)}/${t.due.slice(5, 7)})` : ''}`);
   for (const p of r.parts) lines.push(`• ${p.time ? `${p.time} ` : ''}${p.item}`);
-  for (const b of r.buying) lines.push(`• Buy: ${b.item}`);
+  for (const b of r.buying) lines.push(`• ${lineWords(b.item).verb}: ${b.item}`);
   lines.push('Thank you and God bless. – HMMI');
   return lines.join('\n');
 }

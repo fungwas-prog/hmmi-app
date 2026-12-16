@@ -273,3 +273,20 @@ describe('a project waiting for its target date', () => {
     ).toBe('Dear Martin, a reminder for the Church building painting:');
   });
 });
+
+describe('hired, not bought', () => {
+  it('reads a hire as hiring, and its reminder says Hire', async () => {
+    const { lineWords, reminderText } = await import('../../shared/planner');
+    expect(lineWords('Genset hire').doing).toBe('Hiring');
+    expect(lineWords('Hired chairs ×50').done).toBe('Hired');
+    expect(lineWords('Mixer ×1').doing).toBe('Buying');
+    expect(lineWords('Chairs').who).toBe('Who buys it');
+    const text = reminderText(
+      { tasks: [], parts: [], buying: [{ item: 'Genset hire' } as never, { item: 'Candles' } as never] },
+      { title: 'Overnight', date: '2026-12-31' },
+      'Martin',
+    );
+    expect(text).toContain('• Hire: Genset hire');
+    expect(text).toContain('• Buy: Candles');
+  });
+});

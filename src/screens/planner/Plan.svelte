@@ -36,6 +36,7 @@
     type PlanDoc,
     renumber,
     runSheet,
+    lineWords,
     guestReminders,
     type PlanTask,
     type ProgrammeItem,
@@ -812,7 +813,7 @@
                 <span class="badge">{LINE_STATUS[l.status]}{l.decidedBy ? ` · ${l.decidedBy}` : ''}</span>
               </div>
               <div class="muted">
-                {who(l) ? `Buying: ${who(l)}` : 'Nobody given to buy it yet'}{l.spent !== null
+                {who(l) ? `${lineWords(l.item).doing}: ${who(l)}` : lineWords(l.item).nobody}{l.spent !== null
                   ? ` · spent ${kwacha(l.spent)}`
                   : ''}{totals.requested[l.id]
                   ? ` · asked of the Treasury ${kwacha(totals.requested[l.id]!)}`
@@ -851,7 +852,8 @@
                     </button>
                   {/if}
                   <button class="btn small" onclick={() => (spending = { ...l, text: String(l.amount) })}>
-                    <Icon name="receipt" size={18} /> Bought
+                    <Icon name="receipt" size={18} />
+                    {lineWords(l.item).done}
                   </button>
                 {/if}
                 {#if ownLine(l)}
@@ -947,7 +949,7 @@
       <label class="stack">
         Estimate (K) <input bind:value={editLine.text} inputmode="decimal" autocomplete="off" placeholder="0.00" />
       </label>
-      <PeoplePicker label="Who buys it" bind:ids={editLine.whoIds} bind:others={editLine.whoOthers} />
+      <PeoplePicker label={lineWords(editLine.item).who} bind:ids={editLine.whoIds} bind:others={editLine.whoOthers} />
       {#if !elder && editLine.status !== 'proposed'}
         <p class="muted">Changing the estimate sends it back to the Elders for approval.</p>
       {/if}
@@ -960,7 +962,7 @@
 {/if}
 
 {#if spending}
-  <Modal title="Bought: {spending.item}" onclose={() => (spending = null)}>
+  <Modal title="{lineWords(spending.item).done}: {spending.item}" onclose={() => (spending = null)}>
     <form class="form" onsubmit={saveSpent}>
       <label class="stack">
         What it cost (K) <input bind:value={spending.text} inputmode="decimal" autocomplete="off" />
