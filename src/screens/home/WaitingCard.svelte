@@ -119,8 +119,11 @@
 </script>
 
 {#if lines.length || news.length}
-  <section class="waiting" aria-labelledby="wait-title" data-testid="waiting">
-    <h2 id="wait-title">Waiting for you</h2>
+  <section class="waiting" class:act={lines.length > 0} aria-labelledby="wait-title" data-testid="waiting">
+    <h2 id="wait-title">
+      Waiting for you
+      <span class="badge">{lines.length + news.length}</span>
+    </h2>
     <ul>
       {#each lines as l (l.key)}
         <li>
@@ -158,12 +161,33 @@
     background: var(--c-surface);
     border: 1px solid var(--c-border);
     border-left: 4px solid var(--c-brand);
-    border-radius: var(--radius);
-    padding: 0.75rem 1rem;
+    border-radius: var(--radius-lg);
+    padding: 0.85rem 1.1rem;
+    box-shadow: var(--shadow-sm);
+  }
+  /* Something needs this person: amber, so it stands out from news and birthdays. */
+  .waiting.act {
+    border-left-color: var(--c-wait);
   }
   h2 {
-    margin: 0 0 0.3rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 0.35rem;
     font-size: var(--text-lg);
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.6rem;
+    height: 1.6rem;
+    padding: 0 0.45rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--c-wait) 22%, transparent);
+    color: var(--c-text);
+    font-size: var(--text-sm);
+    font-weight: 700;
   }
   ul {
     list-style: none;
@@ -181,8 +205,13 @@
     background: none;
     color: inherit;
     text-align: left;
-    padding: 0.3rem 0;
+    padding: 0.4rem 0.25rem;
+    border-radius: 6px;
     cursor: pointer;
+    transition: background-color 0.12s ease;
+  }
+  .line:hover {
+    background: var(--c-surface-hover);
   }
   li:first-child .line {
     border-top: 0;

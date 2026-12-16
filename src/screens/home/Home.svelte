@@ -329,9 +329,12 @@
 
 <div class="home">
   <section class="hero" aria-labelledby="who">
-    <h2 id="who">{greeting}, {first}</h2>
-    <p class="date">{long(today)}{sabbath ? ` · ${sabbath}` : ''}</p>
-    {#if fasting}<p class="fast"><Icon name="care" size={18} /> {fasting}</p>{/if}
+    <div class="hero-text">
+      <h2 id="who">{greeting}, {first}</h2>
+      <p class="date">{long(today)}{sabbath ? ` · ${sabbath}` : ''}</p>
+      {#if fasting}<p class="fast"><Icon name="care" size={18} /> <span>{fasting}</span></p>{/if}
+    </div>
+    <img class="crest" src="/logo-256.png" alt="" width="56" height="56" />
   </section>
 
   <TodayCard {uid} {elder} name={name || fallbackName} />
@@ -530,9 +533,26 @@
     gap: 0.75rem;
   }
   .hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
     padding: 1rem 1.25rem;
-    border-radius: var(--radius);
-    background: var(--c-band);
+    border-radius: var(--radius-lg);
+    border: 1px solid color-mix(in srgb, var(--c-brand) 18%, var(--c-border));
+    background: linear-gradient(135deg, var(--c-band), var(--c-accent));
+    box-shadow: var(--shadow-sm);
+  }
+  .hero-text {
+    min-width: 0;
+  }
+  /* The church crest: round, on its own white disc in both light and dark. */
+  .crest {
+    flex: none;
+    border-radius: 50%;
+    background: #fff;
+    object-fit: cover;
+    box-shadow: var(--shadow-sm);
   }
   .hero h2 {
     margin: 0;
@@ -542,6 +562,9 @@
     margin: 0.25rem 0 0;
   }
   .fast {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
     margin: 0.5rem 0 0;
     font-weight: 600;
   }
@@ -559,8 +582,9 @@
   .panel {
     background: var(--c-surface);
     border: 1px solid var(--c-border);
-    border-radius: var(--radius);
-    padding: 0.75rem 1rem;
+    border-radius: var(--radius-lg);
+    padding: 0.85rem 1.1rem;
+    box-shadow: var(--shadow-sm);
   }
   .panel h3 {
     margin: 0 0 0.5rem;

@@ -197,7 +197,12 @@
     {#snippet row(p: Person)}
       {@const mark = data.marks.get(p.id)}
       {@const f = flag(p)}
-      <li class="row" data-testid="row">
+      <li
+        class="row"
+        class:is-here={mark?.state === 'present'}
+        class:is-away={mark?.state === 'away'}
+        data-testid="row"
+      >
         <span class="flag {f}" role="img" aria-label={FLAG_LABEL[f]} title={FLAG_LABEL[f]}></span>
         <div class="who">
           <span class="name">{p.name}</span>
@@ -333,6 +338,23 @@
     justify-content: space-between;
     margin-bottom: 0.75rem;
   }
+  /* Search and + stay in reach while the usher scrolls the roll. */
+  .tools {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    margin: -0.5rem 0 0.75rem;
+    padding: 0.5rem 0;
+    background: var(--c-bg);
+    border-bottom: 1px solid color-mix(in srgb, var(--c-border) 65%, transparent);
+    /* One line on a phone, so the bar takes little of the screen. */
+    flex-wrap: nowrap;
+  }
+  .tools .btn {
+    flex: none;
+    white-space: nowrap;
+    padding: 0 0.9rem;
+  }
   select,
   input[type='search'] {
     min-height: var(--tap);
@@ -346,6 +368,7 @@
   }
   .search {
     flex: 1 1 12rem;
+    min-width: 0;
   }
   .search input {
     width: 100%;
@@ -389,16 +412,26 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
     background: var(--c-surface);
     border: 1px solid var(--c-border);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
   }
   .row {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.5rem 0.75rem;
+    padding: 0.55rem 0.75rem;
     min-height: 60px;
+    transition: background-color 0.15s ease;
+  }
+  /* Tinted rows, readable at the door in bright light. */
+  .row.is-here {
+    background: color-mix(in srgb, var(--c-ok-bg) 70%, var(--c-surface));
+  }
+  .row.is-away {
+    background: color-mix(in srgb, var(--c-band) 55%, var(--c-surface));
   }
   .row + .row {
     border-top: 1px solid var(--c-border);
@@ -418,6 +451,9 @@
     color: var(--c-muted);
   }
   .sub.awaynote {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
     color: var(--c-brand);
   }
   .flag {
@@ -473,7 +509,7 @@
     left: 50%;
     transform: translateX(-50%);
     bottom: calc(72px + env(safe-area-inset-bottom));
-    z-index: 20;
+    z-index: 40;
     display: flex;
     gap: 0.75rem;
     align-items: center;

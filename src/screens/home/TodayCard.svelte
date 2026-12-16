@@ -146,9 +146,10 @@
   .today {
     background: var(--c-surface);
     border: 1px solid var(--c-border);
-    border-left: 4px solid var(--c-accent, var(--c-brand));
-    border-radius: var(--radius);
-    padding: 0.75rem 1rem;
+    border-left: 4px solid var(--c-brand);
+    border-radius: var(--radius-lg);
+    padding: 0.85rem 1.1rem;
+    box-shadow: var(--shadow-sm);
   }
   h2 {
     margin: 0 0 0.4rem;
