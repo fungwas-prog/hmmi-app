@@ -127,6 +127,7 @@ export const GUIDE: GuideTopic[] = [
       'The Treasury can also start a project: + New project in the Planner, or “+ A new project…” when recording a gift in Finance (that gift is then the project’s first).',
       'The Project lead opens Team and adds people with a role: Moderator (the programme), Secretary (tasks), Budget officer, Electrician (their own tasks) or any role with chosen rights.',
       'The lead decides who sees the plan: the team only, or the whole church, part by part (programme, tasks, budget).',
+      'Moderators keep the run sheet: before the day, mark each item ✓ Ready once whoever leads it has confirmed; on the day, tick each item as it happens (the time is kept), add notes and add items as they come.',
       'Tasks: tick yours when done. Budget: each line has an estimate and who buys it; Elders approve; the buyer taps Bought and adds the receipt and a photo.',
       'Send reminders gives each person on the app their list, and a message to copy for those who are not. Programme sheet prints the programme with the church’s logo; Elders publish it to Home.',
       'Projects (a roof, a borehole): the Budget shows gifts confirmed, waiting, paid out and still needed. The lead, Elders and the Treasury see each gift (never who gave).',

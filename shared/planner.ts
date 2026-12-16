@@ -81,6 +81,20 @@ export interface ProgrammeItem extends Who {
   time: string | null;
   item: string;
   notes: string | null;
+  /** Before the day: whoever leads it has confirmed they are ready. */
+  ready?: boolean;
+  /** On the day: it has happened (ticked off by a moderator), and when. */
+  done?: boolean;
+  doneAt?: string | null;
+}
+
+/** How a programme stands: items, how many are confirmed ready, how many done. */
+export function runSheet(items: readonly Pick<ProgrammeItem, 'ready' | 'done'>[]) {
+  return {
+    total: items.length,
+    ready: items.filter((p) => p.ready || p.done).length,
+    done: items.filter((p) => p.done).length,
+  };
 }
 export interface PlanTask extends Who {
   id: string;
@@ -223,6 +237,46 @@ export const TEMPLATES: Template[] = [
       { item: 'Fuel for the generator' },
       { item: 'Decorations' },
       { item: 'Transport' },
+    ],
+  },
+  {
+    name: 'Overnight prayer',
+    kind: 'event',
+    title: 'Overnight Prayer Programme',
+    startTime: '19:00',
+    endTime: '05:00',
+    programme: [
+      prog('19:00', 'Start: opening prayer and welcome'),
+      prog('', 'Intercession'),
+      prog('', 'Singing'),
+      prog('', 'Spiritual motivation'),
+      prog('', 'Drama and poetry'),
+      prog('', 'Singing'),
+      prog('', 'Testimonies'),
+      prog('05:00', 'Closing prayer and blessing'),
+    ],
+    tasks: [
+      { title: 'Confirm everyone on the programme (and who stands in)', daysBefore: 7 },
+      { title: 'Adverts: radio station, Facebook, flyers, banner', daysBefore: 10 },
+      { title: 'Check prices of the electricals and generator', daysBefore: 7 },
+      { title: 'Ushers on duty', daysBefore: 5 },
+      { title: 'Security on duty', daysBefore: 5 },
+      { title: 'Translators', daysBefore: 5 },
+      { title: 'Children: who looks after them', daysBefore: 5 },
+      { title: 'Water, toilets (bulbs, rope, bucket)', daysBefore: 2 },
+      { title: 'Set up the speakers and sound check', daysBefore: 0 },
+    ],
+    budget: [
+      { item: 'Generator ×1 (and fuel)' },
+      { item: 'Mixer ×1' },
+      { item: 'Microphones ×3' },
+      { item: 'Speakers ×2' },
+      { item: 'Bulbs ×10, bulb holders, switches ×2, socket outlet' },
+      { item: 'Fans ×2' },
+      { item: 'Cables and power pack' },
+      { item: 'Candles' },
+      { item: 'Toilet: 2 bulbs, 2 bulb holders' },
+      { item: 'Water' },
     ],
   },
   {

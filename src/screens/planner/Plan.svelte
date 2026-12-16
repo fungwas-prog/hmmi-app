@@ -10,7 +10,7 @@
   import ProgrammeSheet from '../../lib/ProgrammeSheet.svelte';
   import TeamSheet from './TeamSheet.svelte';
   import Attachments from '../../lib/Attachments.svelte';
-  import { churchDate } from '../../../shared/attendance';
+  import { addDays, churchDate } from '../../../shared/attendance';
   import { kwacha, parseAmount } from '../../../shared/finance';
   import { requestNumber, STATUS_LABEL, type RequestStatus } from '../../../shared/expenses';
   import { whatsApp } from '../../../shared/messages';
@@ -28,6 +28,7 @@
     type LineStatus,
     type PlanDoc,
     renumber,
+    runSheet,
     guestReminders,
     type PlanTask,
     type ProgrammeItem,
@@ -186,6 +187,9 @@
           !d.get('whoOthers') && s(d.get('who')) ? [String(d.get('who'))] : [],
         ),
         notes: s(d.get('notes')),
+        ready: d.get('ready') === true,
+        done: d.get('done') === true,
+        doneAt: s(d.get('doneAt')),
       }));
     });
   });
@@ -302,24 +306,50 @@
   // ---- Programme ----
   function newItem() {
     const last = sorted.at(-1);
-    editProg = { id: '', order: (last?.order ?? 0) + 10, time: '', item: '', whoIds: [], whoOthers: [], notes: '' };
+    // On the day, an item added as it happens gets the time now.
+    editProg = {
+      id: '',
+      order: (last?.order ?? 0) + 10,
+      time: plan.date === today || plan.date === addDays(today, -1) ? clock() : '',
+      item: '',
+      whoIds: [],
+      whoOthers: [],
+      notes: '',
+    };
   }
+  // Everything an item keeps, so a change to one part never drops another.
+  const itemData = (p: ProgrammeItem, change: Partial<ProgrammeItem> = {}) => {
+    const x = { ...p, ...change };
+    return {
+      order: x.order,
+      time: x.time || null,
+      item: x.item.trim().slice(0, 200),
+      notes: x.notes?.trim().slice(0, 500) || null,
+      ready: x.ready === true,
+      done: x.done === true,
+      doneAt: x.done ? x.doneAt || null : null,
+      ...whoData(x),
+    };
+  };
   async function saveItem(e: SubmitEvent) {
     e.preventDefault();
     const p = editProg!;
     if (!p.item.trim()) return;
-    await put(
-      `programme/${p.id || crypto.randomUUID().slice(0, 12)}`,
-      {
-        order: p.order,
-        time: p.time || null,
-        item: p.item.trim().slice(0, 200),
-        notes: p.notes?.trim() || null,
-        ...whoData(p),
-      },
-      `Programme: ${p.item}`,
-    );
+    await put(`programme/${p.id || crypto.randomUUID().slice(0, 12)}`, itemData(p), `Programme: ${p.item}`);
     editProg = null;
+  }
+  // The moderators' run sheet: confirmed ready before the day, ticked off as it happens.
+  const sheetNow = $derived(runSheet(programme));
+  const clock = () => new Date().toTimeString().slice(0, 5);
+  async function setReady(p: ProgrammeItem) {
+    await put(`programme/${p.id}`, itemData(p, { ready: !p.ready }), `Ready: ${p.item}`);
+  }
+  async function setDone(p: ProgrammeItem) {
+    await put(
+      `programme/${p.id}`,
+      itemData(p, { done: !p.done, doneAt: p.done ? null : clock() }),
+      `${p.done ? 'Not done' : 'Done'}: ${p.item}`,
+    );
   }
   async function move(p: ProgrammeItem, dir: -1 | 1) {
     const i = sorted.indexOf(p);
@@ -331,11 +361,7 @@
     order.set(other.id, (i + 1) * 10);
     for (const x of sorted)
       if (order.get(x.id) !== x.order)
-        await put(
-          `programme/${x.id}`,
-          { order: order.get(x.id), time: x.time, item: x.item, notes: x.notes, ...whoData(x) },
-          `Move ${x.item}`,
-        );
+        await put(`programme/${x.id}`, itemData(x, { order: order.get(x.id)! }), `Move ${x.item}`);
   }
 
   // ---- Tasks ----
@@ -597,17 +623,35 @@
     {#if !see.programme}{@render locked('Programme')}{:else}
       <section class="card part-programme" aria-labelledby="prog-title">
         <h3 id="prog-title">Programme</h3>
-        {#if !sorted.length}<p class="muted">No items yet.</p>{/if}
+        {#if sorted.length}
+          <p class="muted" data-testid="run-sheet">
+            {sheetNow.ready} of {sheetNow.total} confirmed ready · {sheetNow.done} done
+          </p>
+        {:else}<p class="muted">No items yet.</p>{/if}
         <ol class="prog">
           {#each sorted as p, i (p.id)}
-            <li data-testid="programme-item">
+            <li data-testid="programme-item" class:done={p.done}>
+              {#if canProg}
+                <input
+                  type="checkbox"
+                  class="tick"
+                  checked={p.done}
+                  onchange={() => setDone(p)}
+                  aria-label="{p.item}: done"
+                />
+              {:else if p.done}<span class="tick-done" aria-label="Done">✓</span>{/if}
               <span class="time">{p.time ?? ''}</span>
               <span class="what">
-                <b>{p.item}</b>{#if who(p)}<span class="muted">{` · ${who(p)}`}</span>{/if}{#if p.notes}<br /><span
-                    class="muted"
+                <b>{p.item}</b>{#if who(p)}<span class="muted">{` · ${who(p)}`}</span>{/if}
+                {#if p.done}<span class="badge ok">Done{p.doneAt ? ` ${p.doneAt}` : ''}</span>{:else if canProg}<button
+                    class="chip"
+                    class:on={p.ready}
+                    aria-pressed={p.ready}
+                    onclick={() => setReady(p)}
                   >
-                    {p.notes}
-                  </span>{/if}
+                    {p.ready ? '✓ Ready' : 'Not confirmed'}
+                  </button>{:else if p.ready}<span class="badge">Ready</span>{/if}
+                {#if p.notes}<br /><span class="muted note">{p.notes}</span>{/if}
               </span>
               {#if canProg}<span class="tools">
                   <button onclick={() => move(p, -1)} disabled={i === 0} aria-label="Move {p.item} up">▲</button>
@@ -800,7 +844,16 @@
       <label class="stack">Item <input bind:value={editProg.item} maxlength="200" autocomplete="off" required /></label>
       <label class="stack">Time <input type="time" bind:value={editProg.time} /></label>
       <PeoplePicker label="Who leads it" bind:ids={editProg.whoIds} bind:others={editProg.whoOthers} />
-      <label class="stack">Notes <input bind:value={editProg.notes} maxlength="500" autocomplete="off" /></label>
+      <label class="stack">
+        Notes <textarea
+          bind:value={editProg.notes}
+          maxlength="500"
+          rows="3"
+          placeholder="Who stood in, what changed, what to remember…"></textarea>
+      </label>
+      <label class="check">
+        <input type="checkbox" bind:checked={editProg.ready} /> Confirmed ready
+      </label>
       <div class="actions">
         <button type="button" class="btn" onclick={() => (editProg = null)}>Cancel</button>
         <button class="btn btn-primary">Save</button>
@@ -1214,6 +1267,54 @@
   .remind li {
     justify-content: space-between;
   }
+  /* The run sheet: a big tick to mark an item done as it happens. */
+  .tick {
+    width: 1.5rem;
+    height: 1.5rem;
+    flex: none;
+    accent-color: var(--c-ok);
+  }
+  .tick-done {
+    color: var(--c-ok);
+    font-weight: 700;
+    width: 1.5rem;
+    text-align: center;
+  }
+  .prog li.done .what b {
+    text-decoration: line-through;
+    opacity: 0.7;
+  }
+  .chip {
+    margin-left: 0.35rem;
+    min-height: 32px;
+    padding: 0 0.6rem;
+    border-radius: 999px;
+    border: 1px dashed var(--c-border);
+    background: var(--c-bg);
+    font-size: var(--text-sm);
+    color: var(--c-muted);
+  }
+  .chip.on {
+    border-style: solid;
+    border-color: var(--c-ok);
+    background: var(--c-ok-bg);
+    color: var(--c-ok);
+    font-weight: 600;
+  }
+  .badge.ok {
+    background: var(--c-ok-bg);
+    color: var(--c-ok);
+    margin-left: 0.35rem;
+  }
+  .note {
+    white-space: pre-wrap;
+  }
+  .check {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    min-height: 44px;
+  }
   .lines li {
     display: grid;
     gap: 0.2rem;
@@ -1249,6 +1350,17 @@
   }
   .what {
     flex: 1;
+  }
+  /* On a narrow phone the programme's buttons go under the item, so its name keeps the width. */
+  .prog li {
+    flex-wrap: wrap;
+  }
+  .prog .what {
+    flex: 1 1 11rem;
+    min-width: 0;
+  }
+  .prog .time:empty {
+    min-width: 0;
   }
   .tools {
     display: flex;

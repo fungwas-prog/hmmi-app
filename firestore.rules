@@ -708,8 +708,11 @@ service cloud.firestore {
       match /programme/{itemId} {
         allow read: if sees(plan(), 'programme');
         allow create, update: if can(plan(), 'programme')
-          && data().keys().hasOnly(['order', 'time', 'item', 'who', 'whoIds', 'whoOthers', 'notes', 'opId', 'device', 'tapAt'])
+          && data().keys().hasOnly(['order', 'time', 'item', 'who', 'whoIds', 'whoOthers', 'notes',
+                                    'ready', 'done', 'doneAt', 'opId', 'device', 'tapAt'])
           && data().order is int && optStr('time', 5) && str(data().item, 200) && optStr('notes', 500)
+          // The run sheet: confirmed ready, and done (at what time) on the day.
+          && data().get('ready', false) is bool && data().get('done', false) is bool && optStr('doneAt', 5)
           && validWho() && opMeta();
         allow delete: if can(plan(), 'programme');
       }

@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { grant, makeAdmin, readAll, seedPeople } from './helpers';
+import { churchDate } from '../../shared/attendance';
 
 test.beforeAll(async () => {
   await seedPeople({ 'p-admin': 'Pat Admin', 'p-una': 'Una Usher', 'p-sam': 'Sam Sparky', 'p-zed': 'Zed Member' });
@@ -220,4 +221,82 @@ test('a funded project from its template; filters; a copy of a plan; removing wo
   await expect(pat.getByRole('heading', { name: 'Church roof, phase 2' })).toBeVisible();
   await expect(pat.getByTestId('task')).toHaveCount(4);
   await expect(pat.getByTestId('budget-line')).toHaveCount(2);
+});
+
+test('the overnight programme: moderators confirm who is ready, then tick it off as it runs', async ({
+  browser,
+}, info) => {
+  test.setTimeout(180_000);
+  const base = info.project.use.baseURL;
+  const today = churchDate(Date.now());
+
+  // An Elder starts it from the template, with Una as Project lead.
+  const pat = await as(browser, base, 'pat@example.com');
+  await openPlanner(pat);
+  await pat.getByRole('button', { name: '+ New plan' }).click();
+  const dlg = pat.getByRole('dialog', { name: 'New plan' });
+  await dlg.getByLabel('Start from').selectOption({ label: 'Overnight prayer' });
+  await expect(dlg.getByLabel('Event')).toHaveValue('Overnight Prayer Programme');
+  await dlg.getByLabel('Date').fill(today);
+  await pick(dlg, 'Project lead (can add the rest of the team)', 'Una Usher');
+  await dlg.getByRole('button', { name: 'Start planning' }).click();
+  await expect(pat.getByRole('heading', { name: 'Overnight Prayer Programme' })).toBeVisible();
+  await expect(pat.getByTestId('programme-item')).toHaveCount(8);
+  await expect(pat.getByTestId('budget-line')).toHaveCount(10);
+
+  // Una makes Sam a moderator.
+  const una = await as(browser, base, 'una@example.com');
+  await openPlanner(una);
+  await una.getByTestId('plan').filter({ hasText: 'Overnight Prayer Programme' }).click();
+  await una.getByRole('button', { name: /^Team/ }).click();
+  const team = una.getByRole('dialog', { name: /Team/ });
+  await pick(team, 'People', 'Sam Sparky');
+  await team.getByLabel('Role', { exact: true }).selectOption('Moderator');
+  await team.getByRole('button', { name: '+ Add 1' }).click();
+  await team.getByRole('button', { name: 'Save team' }).click();
+  await expect(team.getByRole('status')).toHaveText('Saved.');
+
+  // Before the night: Sam follows up and marks who is ready.
+  const sam = await as(browser, base, 'sam@example.com');
+  await openPlanner(sam);
+  await sam.getByTestId('plan').filter({ hasText: 'Overnight Prayer Programme' }).click();
+  await expect(sam.getByText('You are on the team: Moderator')).toBeVisible();
+  const sheet = sam.getByTestId('run-sheet');
+  await expect(sheet).toHaveText('0 of 8 confirmed ready · 0 done');
+  const inter = sam.getByTestId('programme-item').filter({ hasText: 'Intercession' });
+  await inter.getByRole('button', { name: 'Not confirmed' }).click();
+  await expect(inter.getByRole('button', { name: '✓ Ready' })).toBeVisible();
+  await expect(sheet).toHaveText('1 of 8 confirmed ready · 0 done');
+
+  // On the night: ticked off as it happens, a note, and an item added as it happens.
+  const start = sam.getByTestId('programme-item').filter({ hasText: 'Start: opening prayer' });
+  await start.getByRole('checkbox', { name: /done/ }).check();
+  await expect(start).toContainText(/Done \d\d:\d\d/);
+  await expect(sheet).toHaveText('2 of 8 confirmed ready · 1 done');
+  await inter.getByRole('button', { name: 'Edit Intercession' }).click();
+  const ed = sam.getByRole('dialog', { name: 'Programme item' });
+  await ed.getByLabel('Notes').fill('Martin stood in for Mike');
+  await ed.getByRole('button', { name: 'Save' }).click();
+  await expect(inter).toContainText('Martin stood in for Mike');
+  await expect(inter.getByRole('button', { name: '✓ Ready' })).toBeVisible();
+  await sam.getByRole('button', { name: '+ Programme item' }).click();
+  const add = sam.getByRole('dialog', { name: 'New programme item' });
+  await expect(add.getByLabel('Time')).toHaveValue(/\d\d:\d\d/);
+  await add.getByLabel('Item').fill('Special song by the youth');
+  await add.getByRole('button', { name: 'Save' }).click();
+  await expect(sam.getByTestId('programme-item')).toHaveCount(9);
+  await expect(sheet).toHaveText('2 of 9 confirmed ready · 1 done');
+
+  // Una sees it as it happens; it is saved.
+  await expect(
+    una.getByTestId('programme-item').filter({ hasText: 'Start: opening prayer' }).getByRole('checkbox'),
+  ).toBeChecked();
+  await expect
+    .poll(async () => {
+      const plan = (await readAll('plans')).find((p) => p.data.title === 'Overnight Prayer Programme');
+      if (!plan) return null;
+      const items = await readAll(`plans/${plan.id}/programme`);
+      return items.filter((x) => x.data.done === true).map((x) => /^\d\d:\d\d$/.test(String(x.data.doneAt)));
+    })
+    .toEqual([true]);
 });

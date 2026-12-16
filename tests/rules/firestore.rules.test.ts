@@ -1208,6 +1208,13 @@ describe('planner', () => {
     };
     await assertSucceeds(setDoc(doc(mod(), 'plans/p1/programme/i1'), item));
     await assertFails(setDoc(doc(sparky(), 'plans/p1/programme/i2'), item));
+    // The run sheet: the moderator marks it ready, then done (and when); nobody else does.
+    await assertSucceeds(
+      setDoc(doc(mod(), 'plans/p1/programme/i1'), { ...item, ready: true, done: true, doneAt: '21:05', ...meta() }),
+    );
+    await assertFails(setDoc(doc(mod(), 'plans/p1/programme/i1'), { ...item, done: 'yes', ...meta() }));
+    await assertFails(setDoc(doc(mod(), 'plans/p1/programme/i1'), { ...item, doneAt: '21:05:30', ...meta() }));
+    await assertFails(setDoc(doc(sparky(), 'plans/p1/programme/i1'), { ...item, done: true, ...meta() }));
     const task = {
       title: 'Generator',
       whoIds: ['p-sparky'],

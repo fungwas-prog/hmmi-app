@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   TEMPLATES,
+  runSheet,
   approvedBudget,
   budgetTotal,
   countdown,
@@ -222,5 +223,21 @@ describe('projects and more templates', () => {
     expect(g).toHaveLength(1);
     expect(g[0]!.tasks.map((x) => x.title)).toEqual(['Bring the generator']);
     expect(g[0]!.parts.map((x) => x.item)).toEqual(['Special song']);
+  });
+});
+
+describe('the run sheet', () => {
+  it('counts items confirmed ready and done (a done item was ready)', () => {
+    expect(runSheet([{ ready: true }, { done: true }, {}, { ready: false, done: false }])).toEqual({
+      total: 4,
+      ready: 2,
+      done: 1,
+    });
+  });
+  it('has an overnight template from 19:00, with the electricals to price', () => {
+    const t = TEMPLATES.find((x) => x.name === 'Overnight prayer')!;
+    expect(t.startTime).toBe('19:00');
+    expect(t.programme.map((p) => p.item)).toContain('Intercession');
+    expect(t.budget.map((b) => b.item)).toContain('Speakers ×2');
   });
 });
