@@ -1,7 +1,7 @@
 <script lang="ts">
   import TestCopyNotice from '../lib/TestCopyNotice.svelte';
   import type { User } from 'firebase/auth';
-  import { isElder, screensFor, tabsFor, type AccessClaims, type Role, type Tab } from '../../shared/roles';
+  import { canMerge, isElder, screensFor, tabsFor, type AccessClaims, type Role, type Tab } from '../../shared/roles';
   import type { Ref } from '../../shared/bible';
   import BiblePeek from '../lib/BiblePeek.svelte';
   import Icon from '../lib/Icon.svelte';
@@ -267,7 +267,7 @@
       {#await import('./people/PeopleScreen.svelte')}
         {@render loading()}
       {:then { default: PeopleScreen }}
-        <PeopleScreen uid={user.uid} elder={isElder(roles)} admin={roles.includes('admin')} />
+        <PeopleScreen uid={user.uid} elder={isElder(roles)} merger={canMerge(roles)} admin={roles.includes('admin')} />
       {/await}
     {:else if current === 'finance'}
       {#await import('./finance/FinanceScreen.svelte')}

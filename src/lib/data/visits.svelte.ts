@@ -1,3 +1,4 @@
+/* eslint-disable svelte/prefer-svelte-reactivity -- maps here are built fresh and replaced whole on each snapshot. */
 /**
  * Visits and calls for the visitation team: the roll and the last six months of
  * attendance (to know who to visit), and the visits planned and done.
@@ -6,7 +7,7 @@
 import { collection, onSnapshot, query, where, type Firestore, type Unsubscribe } from 'firebase/firestore';
 import { addDays, churchDate } from '../../../shared/attendance';
 import type { How, Mark, Outcome, RollPerson } from '../../../shared/visits';
-import { onRoll } from '../../../shared/people';
+import { mergeTargets, onRoll } from '../../../shared/people';
 import type { SyncEngine } from '../sync/engine';
 import { rollUsable } from './roll';
 import { requestNumber } from '../../../shared/expenses';
@@ -57,6 +58,12 @@ export class VisitsData {
   visits = $state<Visit[]>([]);
   ready = $state(false);
   private stops: Unsubscribe[] = [];
+  // A merged duplicate's attendance counts for the record it joined.
+  private merged = new Map<string, string>();
+  private rawMarks: Mark[] = [];
+  private remark() {
+    this.marks = this.rawMarks.map((m) => ({ ...m, personId: this.merged.get(m.personId) ?? m.personId }));
+  }
 
   constructor(
     db: Firestore,
@@ -66,6 +73,10 @@ export class VisitsData {
     this.stops.push(
       onSnapshot(collection(db, 'people'), { includeMetadataChanges: true }, (snap) => {
         if (!rollUsable(snap)) return;
+        this.merged = mergeTargets(
+          new Map(snap.docs.filter((d) => d.get('mergedInto')).map((d) => [d.id, String(d.get('mergedInto'))])),
+        );
+        this.remark();
         this.people = snap.docs
           .filter((d) => !d.get('mergedInto') && onRoll(d.get('status')))
           .map((d) => ({
@@ -80,13 +91,15 @@ export class VisitsData {
       }),
       onSnapshot(
         query(collection(db, 'attendance'), where('serviceDate', '>=', addDays(today, -182))),
-        (snap) =>
-          (this.marks = snap.docs.map((d) => ({
+        (snap) => {
+          this.rawMarks = snap.docs.map((d) => ({
             personId: String(d.get('personId') ?? ''),
             date: String(d.get('serviceDate') ?? ''),
             state: String(d.get('state') ?? ''),
             reason: s(d.get('reason')),
-          }))),
+          }));
+          this.remark();
+        },
         () => {},
       ),
       onSnapshot(

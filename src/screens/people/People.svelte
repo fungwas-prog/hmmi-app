@@ -13,8 +13,9 @@
     data,
     sync,
     elder,
+    merger = elder,
     admin = false,
-  }: { data: PeopleData; sync: SyncEngine; elder: boolean; admin?: boolean } = $props();
+  }: { data: PeopleData; sync: SyncEngine; elder: boolean; merger?: boolean; admin?: boolean } = $props();
 
   let view = $state<'people' | 'families'>('people');
   let q = $state('');
@@ -24,8 +25,8 @@
   let newFamily = $state('');
   let toast = $state('');
   let reviewing = $state(false);
-  // Elders review likely duplicates; worked out on this phone from the roll.
-  const duplicates = $derived(elder ? findDuplicates(data.people, data.dismissed) : []);
+  // Those who merge (the ushers and Elders) review likely duplicates, worked out on this phone.
+  const duplicates = $derived(merger ? findDuplicates(data.people, data.dismissed) : []);
   // Names to check (a title alone, one name, Bana / Bashi), for the ushers to complete.
   const checks = $derived(namesToCheck(data.people.filter((p) => p.status !== 'deceased')));
   let checking = $state(false);
@@ -98,7 +99,7 @@
     />
   </label>
 
-  {#if elder && duplicates.length}
+  {#if merger && duplicates.length}
     <button class="dups" onclick={() => (reviewing = true)}>
       Possible duplicates ({duplicates.length}) — review
     </button>
@@ -175,14 +176,15 @@
 {#if checking}
   <NamesCheck
     {checks}
-    {elder}
+    elder={merger}
     onopen={(p) => {
       checking = false;
       open = p;
     }}
     onmerge={(a, b) => {
       checking = false;
-      mergePair = [{ a, b, reason: 'similar-name', key: pairKey(a.id, b.id) }];
+      // The fuller record (the one on the roll already) is offered as the one to keep.
+      mergePair = [{ a: b, b: a, reason: 'similar-name', key: pairKey(a.id, b.id) }];
     }}
     onclose={() => (checking = false)}
   />
@@ -192,6 +194,7 @@
   <MergeSheet
     {data}
     {sync}
+    copyAttendance={elder}
     pairs={mergePair}
     onclose={(msg) => {
       mergePair = null;
@@ -204,6 +207,7 @@
   <MergeSheet
     {data}
     {sync}
+    copyAttendance={elder}
     pairs={duplicates}
     onclose={(msg) => {
       reviewing = false;

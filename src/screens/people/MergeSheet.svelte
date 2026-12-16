@@ -9,8 +9,15 @@
     data,
     sync,
     pairs,
+    copyAttendance = true,
     onclose,
-  }: { data: PeopleData; sync: SyncEngine; pairs: DupPair[]; onclose: (msg?: string) => void } = $props();
+  }: {
+    data: PeopleData;
+    sync: SyncEngine;
+    pairs: DupPair[];
+    copyAttendance?: boolean;
+    onclose: (msg?: string) => void;
+  } = $props();
 
   const byId = $derived(new Map(data.people.map((p) => [p.id, p])));
   let merging = $state<{ pair: DupPair; keep: string } | null>(null);
@@ -35,10 +42,12 @@
     const dup = byId.get(other);
     if (!keep || !dup) return;
     busy = true;
-    const r = await mergePeople(sync, data.db, data, keep, dup);
+    const r = await mergePeople(sync, data.db, data, keep, dup, copyAttendance);
     busy = false;
     merging = null;
-    note = `${dup.name} merged into ${keep.name}: ${r.attendance} attendance record${r.attendance === 1 ? '' : 's'} copied, ${r.details} detail${r.details === 1 ? '' : 's'} filled in.`;
+    note = copyAttendance
+      ? `${dup.name} merged into ${keep.name}: ${r.attendance} attendance record${r.attendance === 1 ? '' : 's'} copied, ${r.details} detail${r.details === 1 ? '' : 's'} filled in.`
+      : `${dup.name} merged into ${keep.name}: ${r.details} detail${r.details === 1 ? '' : 's'} filled in. Their attendance now counts for ${keep.name}.`;
   }
 
   async function different(pair: DupPair) {
@@ -50,8 +59,10 @@
 <Modal title="Possible duplicates ({pairs.length})" onclose={() => onclose()}>
   <div class="form">
     <p class="hint">
-      These look like the same person entered twice. Merging keeps one record, copies attendance and missing details
-      from the other, and hides it. Nothing is deleted.
+      These look like the same person entered twice. Merging keeps one record, {copyAttendance
+        ? 'copies attendance and missing details from the other'
+        : 'fills in missing details from the other (its attendance then counts for the one kept)'}, and hides it.
+      Nothing is deleted.
     </p>
     {#if note}<p class="note" role="status">{note}</p>{/if}
 

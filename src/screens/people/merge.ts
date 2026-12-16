@@ -30,6 +30,10 @@ export async function mergePeople(
   data: PeopleData,
   keep: RollEntry,
   dup: RollEntry,
+  // Elders copy the duplicate's attendance across. Ushers can only write attendance near a
+  // service's day, so for them it stays where it is: the Register, Check-In and Visits
+  // count a merged record's attendance for the one it joined.
+  copyAttendance = true,
 ): Promise<{ attendance: number; details: number }> {
   // 1. Fill the kept record's empty roll fields and details from the duplicate.
   const [keepDetails, dupDetails] = await Promise.all([data.details(keep.id), data.details(dup.id)]);
@@ -45,9 +49,11 @@ export async function mergePeople(
   const filled = await savePerson(sync, keep.id, { roll: keep, details: keepDetails }, { roll, details });
 
   // 2. Copy attendance: the duplicate's record wins where the kept one has none, or was not present.
-  const [dupMarks, keepMarks] = await Promise.all(
-    [dup.id, keep.id].map((id) => getDocs(query(collection(db, 'attendance'), where('personId', '==', id)))),
-  );
+  const [dupMarks, keepMarks] = copyAttendance
+    ? await Promise.all(
+        [dup.id, keep.id].map((id) => getDocs(query(collection(db, 'attendance'), where('personId', '==', id)))),
+      )
+    : [{ docs: [] }, { docs: [] }];
   const kept = new Map(keepMarks.docs.map((d) => [d.get('serviceId') as string, d.get('state') as string]));
   let copied = 0;
   for (const d of dupMarks.docs) {

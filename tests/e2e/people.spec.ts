@@ -125,11 +125,22 @@ test('names to check: an usher sees forms of respect and single names, with who 
   const list = page.getByRole('dialog', { name: 'Names to check (2)' });
   const kal = list.getByTestId('name-check').filter({ hasText: 'Kalenga' }).first();
   await expect(kal).toContainText('Only one name');
-  await expect(kal.getByRole('button', { name: 'Martha Kalenga' })).toBeVisible();
-  // Merging is for an Elder.
-  await expect(list.getByRole('button', { name: /Same person/ })).toHaveCount(0);
+  await expect(kal.getByRole('button', { name: 'Martha Kalenga', exact: true })).toBeVisible();
   await expect(list.getByTestId('name-check').filter({ hasText: 'Bana Ruth' })).toContainText('The mother of Ruth');
   // Opening one lets the usher give the full name.
   await kal.getByRole('button', { name: 'Kalenga', exact: true }).click();
   await expect(page.getByRole('dialog').getByLabel('Full name')).toHaveValue('Kalenga');
+  await page.keyboard.press('Escape');
+
+  // The usher, who keeps the register, merges the two records into one.
+  await page.getByRole('button', { name: /Names to check/ }).click();
+  await page
+    .getByRole('dialog', { name: /Names to check/ })
+    .getByRole('button', { name: 'Same person: Kalenga and Martha Kalenga' })
+    .click();
+  const m = page.getByRole('dialog', { name: /Possible duplicates/ });
+  await m.getByRole('button', { name: 'Merge…' }).click();
+  await m.getByRole('button', { name: 'Merge into Martha Kalenga' }).click();
+  await expect(m.getByRole('status')).toContainText('Kalenga merged into Martha Kalenga');
+  await expect.poll(async () => (await readAll('people')).find((x) => x.id === 'p-kal')?.data.mergedInto).toBe('p-mk');
 });

@@ -320,18 +320,19 @@ describe('people', () => {
     await assertFails(deleteDoc(doc(usher(), 'families/f-mwale')));
   });
 
-  it('lets only an Elder mark a duplicate as merged, once', async () => {
+  it('lets ushers (who keep the register) and Elders mark a duplicate as merged, once', async () => {
     const edit = (uid: string) => ({ updatedBy: uid, updatedAt: serverTimestamp(), ...meta() });
-    await assertFails(updateDoc(doc(usher(), 'people/p-other'), { mergedInto: 'p-ann', ...edit('u-usher') }));
-    await assertFails(updateDoc(doc(elder(), 'people/p-other'), { mergedInto: 'p-other', ...edit('u-elder') }));
-    await assertSucceeds(updateDoc(doc(elder(), 'people/p-other'), { mergedInto: 'p-ann', ...edit('u-elder') }));
+    await assertFails(updateDoc(doc(member(), 'people/p-other'), { mergedInto: 'p-ann', ...edit('u-ann') }));
+    await assertFails(updateDoc(doc(usher(), 'people/p-other'), { mergedInto: 'p-other', ...edit('u-usher') }));
+    await assertSucceeds(updateDoc(doc(usher(), 'people/p-other'), { mergedInto: 'p-ann', ...edit('u-usher') }));
     await assertFails(updateDoc(doc(elder(), 'people/p-other'), { mergedInto: 'p-ann-son', ...edit('u-elder') }));
     await assertFails(
-      setDoc(doc(usher(), 'mergeDismissed/a__b'), { a: 'a', b: 'b', by: 'u-usher', at: serverTimestamp(), ...meta() }),
+      setDoc(doc(member(), 'mergeDismissed/a__b'), { a: 'a', b: 'b', by: 'u-ann', at: serverTimestamp(), ...meta() }),
     );
     await assertSucceeds(
-      setDoc(doc(elder(), 'mergeDismissed/a__b'), { a: 'a', b: 'b', by: 'u-elder', at: serverTimestamp(), ...meta() }),
+      setDoc(doc(usher(), 'mergeDismissed/a__b'), { a: 'a', b: 'b', by: 'u-usher', at: serverTimestamp(), ...meta() }),
     );
+    await assertSucceeds(getDoc(doc(usher(), 'mergeDismissed/a__b')));
   });
 
   it('lets ushers edit records copied from Version 55', async () => {

@@ -87,6 +87,14 @@ export type Tab =
   | 'guide'
   | 'more';
 
+/**
+ * Who reviews possible duplicates and merges two records into one. The ushers keep the
+ * register, so for now it is theirs (and the Elders'). To give it back to the Elders
+ * only, once the register is established: change this to isElder(roles), and
+ * canMerge() in firestore.rules to isElder().
+ */
+export const canMerge = (roles: readonly Role[]) => isUsher(roles);
+
 /** Anyone with a church role beyond member can ask for church money (Version 55's rule). */
 export const isLeader = (roles: readonly Role[]) => roles.some((r) => r !== 'member');
 

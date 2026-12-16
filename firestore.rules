@@ -37,6 +37,9 @@ service cloud.firestore {
     function isCare() { return isMember() && (has('care') || isElder()); }
     function isTreasurer() { return isMember() && (has('treasurer') || has('admin')); }
     // Anyone with a church role beyond member (Version 55: may ask for church money).
+    // Who merges duplicate people (keep in step with canMerge in shared/roles.ts): the
+    // ushers, who keep the register, for now. To make it the Elders' only: isElder().
+    function canMerge() { return isUsher(); }
     function isLeader() { return isMember() && roles().hasAny(['usher', 'deacon', 'care', 'treasurer', 'elder', 'admin']); }
 
     // ---- Field helpers ------------------------------------------------------
@@ -119,7 +122,7 @@ service cloud.firestore {
       allow update: if validRoll() && opMeta()
         && unchanged('createdAt') && unchanged('createdBy')
         && (unchanged('mergedInto')
-            || (isElder() && resource.data.get('mergedInto', null) == null
+            || (canMerge() && resource.data.get('mergedInto', null) == null
                 && data().mergedInto is string && data().mergedInto != personId))
         && byMe('updatedBy') && stampedNow('updatedAt')
         && (isUsher()
@@ -197,12 +200,12 @@ service cloud.firestore {
 
     // Pairs an Elder has looked at and said are different people.
     match /mergeDismissed/{pairId} {
-      allow read: if isElder();
-      allow create: if isElder()
+      allow read: if canMerge();
+      allow create: if canMerge()
         && data().keys().hasOnly(['a', 'b', 'by', 'at', 'opId', 'device', 'tapAt'])
         && str(data().a, 64) && str(data().b, 64) && byMe('by') && stampedNow('at') && opMeta();
       allow update: if false;
-      allow delete: if isElder();
+      allow delete: if canMerge();
     }
 
     // ---- Services and attendance -------------------------------------------
