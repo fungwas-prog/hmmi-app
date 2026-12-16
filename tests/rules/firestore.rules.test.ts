@@ -1358,6 +1358,33 @@ describe('planner', () => {
       }),
     );
 
+    // The lead (who keeps the tasks) may correct an approved item's details, but not its price or quote.
+    const approvedItem = {
+      ...task,
+      done: true,
+      doneBy: 'Sam',
+      doneAt: '2026-12-20',
+      budget: 1800,
+      quote: 'Kansanshi Hire',
+      hired: true,
+      status: 'approved',
+      decidedBy: 'Elder',
+    };
+    await seed('plans/p1/tasks/t2', approvedItem);
+    await assertSucceeds(
+      setDoc(doc(usher(), 'plans/p1/tasks/t2'), { ...approvedItem, title: 'Genset hire (20 kVA)', ...meta() }),
+    );
+    await assertFails(setDoc(doc(usher(), 'plans/p1/tasks/t2'), { ...approvedItem, budget: 2500, ...meta() }));
+    await assertSucceeds(
+      setDoc(doc(usher(), 'plans/p1/tasks/t2'), {
+        ...approvedItem,
+        budget: 2500,
+        status: 'proposed',
+        decidedBy: null,
+        ...meta(),
+      }),
+    );
+
     const line = (extra: Record<string, unknown> = {}) => ({
       item: 'Fuel',
       amount: 600,

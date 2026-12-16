@@ -16,6 +16,7 @@
   import PeoplePicker from '../../lib/PeoplePicker.svelte';
   import ProgrammeSheet from '../../lib/ProgrammeSheet.svelte';
   import TeamSheet from './TeamSheet.svelte';
+  import NodeCard from './NodeCard.svelte';
   import Attachments from '../../lib/Attachments.svelte';
   import { addDays, churchDate, churchTime } from '../../../shared/attendance';
   import { kwacha, parseAmount } from '../../../shared/finance';
@@ -37,7 +38,10 @@
     renumber,
     runSheet,
     taskTree,
+    assignedTasksFor,
     planProgress,
+    rollupNode,
+    rollupPlan,
     progressOf,
     branchBudget,
     branchIds,
@@ -232,9 +236,18 @@
         done: d.get('done') === true,
         parentId: s(d.get('parentId')),
         order: Number(d.get('order') ?? 0),
+        role: d.get('role') === 'programme' ? 'programme' : null,
         budget: typeof d.get('budget') === 'number' ? (d.get('budget') as number) : null,
         time: s(d.get('time')),
         confirmed: d.get('confirmed') === true,
+        notes: s(d.get('notes')),
+        doneTime: s(d.get('doneTime')),
+        quote: s(d.get('quote')),
+        status: (d.get('status') as LineStatus | undefined) ?? null,
+        decidedBy: s(d.get('decidedBy')),
+        spent: typeof d.get('spent') === 'number' ? (d.get('spent') as number) : null,
+        requestId: s(d.get('requestId')),
+        hired: d.get('hired') === true,
       }));
     });
   });
@@ -418,18 +431,29 @@
         await put(`programme/${x.id}`, itemData(x, { order: order.get(x.id)! }), `Move ${x.item}`);
   }
 
-  // ---- Tasks ----
+  // ---- Tasks (WBS) ----
+  const hasChildren = (id: string) => Boolean(id) && tasks.some((x) => x.parentId === id);
   const taskData = (t: PlanTask, done = t.done) => ({
     title: t.title.trim().slice(0, 200),
     due: t.due || null,
     done,
     doneBy: done ? name.slice(0, 120) || null : null,
     doneAt: done ? today : null,
+    doneTime: done ? t.doneTime || clock() : null,
     parentId: t.parentId || null,
     order: Math.round(t.order ?? 0),
-    budget: t.budget ?? null,
+    role: t.role === 'programme' ? 'programme' : null,
+    // MS Project rule: summary nodes sum their children, so they never keep a manual budget.
+    budget: hasChildren(t.id) ? null : (t.budget ?? null),
     time: t.time || null,
     confirmed: t.confirmed === true,
+    notes: t.notes?.trim().slice(0, 500) || null,
+    quote: t.quote?.trim().slice(0, 300) || null,
+    status: t.status ?? 'proposed',
+    decidedBy: t.decidedBy ?? null,
+    spent: t.spent ?? null,
+    requestId: t.requestId ?? null,
+    hired: t.hired === true,
     ...whoData(t),
   });
   // A tick changes only itself (so whoever it is given to may tick it, on any task).
@@ -448,9 +472,55 @@
   async function toggleConfirmed(t: PlanTask) {
     await tick(t, { confirmed: !t.confirmed }, `${t.confirmed ? 'Not confirmed' : 'Confirmed'}: ${t.title}`);
   }
-  // The tree of tasks, and how far the plan is: completed tasks out of all.
+  async function saveLeaf(t: PlanTask, change: Record<string, unknown>, label: string) {
+    const next: Record<string, unknown> = { ...change };
+    if (next.done === true) {
+      next.doneBy = name.slice(0, 120) || null;
+      next.doneAt = today;
+      next.doneTime = clock();
+    } else if (next.done === false) {
+      next.doneBy = null;
+      next.doneAt = null;
+      next.doneTime = null;
+    }
+    if (next.status === 'approved') next.decidedBy = name.slice(0, 120) || 'Elder';
+    await tick(t, next, label);
+  }
+  // The tree of tasks, background rollups, scoped "My part" filter, and active Intelligent Details Card.
   const tree = $derived(taskTree(tasks));
   const progress = $derived(planProgress(tasks));
+  // All tasks, or just this person's part (their items and everything under a task they own).
+  let taskScope = $state<'all' | 'mine'>('all');
+  const planRollup = $derived(rollupPlan(tasks, { today, eventDate: plan.date || null }));
+  const myScoped = $derived(assignedTasksFor(tasks, personId));
+  const visibleTree = $derived(taskScope === 'mine' && myScoped.length ? taskTree(myScoped) : tree);
+  let activeNodeId = $state<string | null>(null);
+  function findNode(nodes: readonly TaskNode[], id: string): TaskNode | null {
+    for (const n of nodes) {
+      if (n.task.id === id) return n;
+      const hit = findNode(n.children, id);
+      if (hit) return hit;
+    }
+    return null;
+  }
+  const activeNode = $derived(activeNodeId ? findNode(tree, activeNodeId) : null);
+  const activeTrail = $derived.by((): PlanTask[] => {
+    if (!activeNode) return [];
+    const out: PlanTask[] = [];
+    let pid = activeNode.task.parentId;
+    while (pid && out.length < 6) {
+      const p = tasks.find((x) => x.id === pid);
+      if (!p) break;
+      out.unshift(p);
+      pid = p.parentId;
+    }
+    return out;
+  });
+  const healthText: Record<typeof planRollup.health, string> = {
+    'on-track': 'On track',
+    attention: 'Needs attention',
+    blocked: 'Blocked',
+  };
   let folded = $state<string[]>([]);
   const fold = (id: string) => (folded = folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id]);
   let budgetText = $state('');
@@ -745,6 +815,26 @@
         : ''}{see.budget ? ` · approved ${kwacha(approvedTotal)}` : ''}
     </p>
     {#if plan.members[personId]}<p class="mine">You are on the team: {plan.members[personId]!.role}</p>{/if}
+    {#if see.tasks && tasks.length}
+      <div class="health-bar" data-testid="plan-health">
+        <span class="hpill h-{planRollup.health}">{healthText[planRollup.health]}</span>
+        {#if planRollup.est > 0}
+          <span class="hpill">WBS budget {kwacha(planRollup.est)}</span>
+        {/if}
+        {#each planRollup.blockers.slice(0, 3) as b (b.kind)}
+          <button
+            type="button"
+            class="hchip"
+            onclick={() => {
+              tab = 'tasks';
+              if (b.taskIds[0]) activeNodeId = b.taskIds[0];
+            }}
+          >
+            {b.label} ›
+          </button>
+        {/each}
+      </div>
+    {/if}
     {#if plan.description}<p class="desc">{plan.description}</p>{/if}
     {#if canDetails}
       <div class="acts">
@@ -836,6 +926,16 @@
             <span><b>{progress.pct}%</b> done · {progress.done} of {progress.total} tasks</span>
           </div>
         {/if}
+        {#if onTeam && myScoped.length}
+          <div class="scope-bar" role="group" aria-label="Task scope">
+            <button type="button" class:on={taskScope === 'all'} onclick={() => (taskScope = 'all')}>
+              All tasks ({tasks.length})
+            </button>
+            <button type="button" class:on={taskScope === 'mine'} onclick={() => (taskScope = 'mine')}>
+              My part ({myScoped.length})
+            </button>
+          </div>
+        {/if}
         {#snippet taskRow(n: TaskNode)}
           {@const t = n.task}
           {@const p = progressOf(n)}
@@ -869,7 +969,15 @@
                 />
               {/if}
               <span class="ttext">
-                <span class="ttitle">{t.title}</span>
+                <button type="button" class="ttitle-btn" onclick={() => (activeNodeId = t.id)}>
+                  {#if parent}
+                    <span
+                      class="hdot h-{rollupNode(n, { today, eventDate: plan.date || null }).health}"
+                      aria-hidden="true"
+                    ></span>
+                  {/if}
+                  <span class="ttitle">{t.title}</span>
+                </button>
                 {#if parent}<span class="pct" data-testid="branch-progress">{p.pct}% · {p.done}/{p.total}</span>{/if}
                 <span class="muted tmeta">
                   {[
@@ -908,7 +1016,7 @@
           {/if}
         {/snippet}
         <ul class="tasks tree">
-          {#each tree as n (n.task.id)}{@render taskRow(n)}{/each}
+          {#each visibleTree as n (n.task.id)}{@render taskRow(n)}{/each}
         </ul>
         {#if canTasks}<button class="btn small" onclick={() => openTask(null)}>+ Task</button>{/if}
       </section>
@@ -1052,6 +1160,34 @@
   <TeamSheet {plan} {uid} {canTeam} onclose={() => (teamOpen = false)} />
 {/if}
 
+{#if activeNode}
+  <NodeCard
+    node={activeNode}
+    trail={activeTrail}
+    planTitle={plan.title}
+    {today}
+    eventDate={plan.date || null}
+    {elder}
+    {canTasks}
+    isMine={mine(activeNode.task)}
+    {who}
+    {short}
+    onselect={(id) => (activeNodeId = id)}
+    onedit={(t) => {
+      activeNodeId = null;
+      openTask(t);
+    }}
+    onaddchild={(parent) => {
+      activeNodeId = null;
+      openTask(null, parent);
+    }}
+    ontoggle={toggle}
+    onconfirm={toggleConfirmed}
+    onsaveleaf={saveLeaf}
+    onclose={() => (activeNodeId = null)}
+  />
+{/if}
+
 {#if editProg}
   <Modal title={editProg.id ? 'Programme item' : 'New programme item'} onclose={() => (editProg = null)}>
     <form class="form" onsubmit={saveItem}>
@@ -1092,12 +1228,26 @@
       </label>
       <PeoplePicker label="Resources (who)" bind:ids={editTask.whoIds} bind:others={editTask.whoOthers} />
       <div class="grid">
-        <label>
-          Budget (K) <input bind:value={budgetText} inputmode="decimal" autocomplete="off" placeholder="0.00" />
-        </label>
+        {#if hasChildren(editTask.id)}
+          <p class="muted rollup-note">Budget sums automatically from sub-items.</p>
+        {:else}
+          <label>
+            Budget (K) <input bind:value={budgetText} inputmode="decimal" autocomplete="off" placeholder="0.00" />
+          </label>
+        {/if}
         <label>Time <input type="time" bind:value={editTask.time} /></label>
         <label>By <input type="date" bind:value={editTask.due} /></label>
       </div>
+      {#if !editTask.parentId}
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={editTask.role === 'programme'}
+            onchange={(e) => (editTask!.role = e.currentTarget.checked ? 'programme' : null)}
+          />
+          Order of Service (Programme branch)
+        </label>
+      {/if}
       <label class="check">
         <input type="checkbox" bind:checked={editTask.confirmed} /> Confirmed (the resources are arranged)
       </label>
@@ -1796,5 +1946,102 @@
     .publish {
       display: none;
     }
+  }
+  .health-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    align-items: center;
+    margin-top: 0.5rem;
+  }
+  .hpill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.14rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    background: var(--c-bg);
+    color: var(--c-muted);
+  }
+  .hpill.h-on-track {
+    background: var(--c-ok-bg);
+    color: var(--c-ok);
+  }
+  .hpill.h-attention {
+    background: color-mix(in srgb, var(--c-wait) 15%, var(--c-surface));
+    color: var(--c-wait);
+  }
+  .hpill.h-blocked {
+    background: color-mix(in srgb, var(--c-bad) 14%, var(--c-surface));
+    color: var(--c-bad);
+  }
+  .hchip {
+    border: 1px solid var(--c-border);
+    background: var(--c-surface);
+    color: var(--c-brand);
+    border-radius: 999px;
+    padding: 0.14rem 0.6rem;
+    min-height: 32px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .scope-bar {
+    display: inline-flex;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-bottom: 0.5rem;
+  }
+  .scope-bar button {
+    min-height: 36px;
+    padding: 0 0.75rem;
+    border: 0;
+    background: var(--c-surface);
+    color: var(--c-muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .scope-bar button.on {
+    background: var(--c-brand);
+    color: var(--c-brand-ink);
+  }
+  .ttitle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border: 0;
+    background: none;
+    padding: 0;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+  .ttitle-btn:hover .ttitle {
+    color: var(--c-brand);
+    text-decoration: underline;
+  }
+  .hdot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    flex: none;
+  }
+  .hdot.h-on-track {
+    background: var(--c-ok);
+  }
+  .hdot.h-attention {
+    background: var(--c-wait);
+  }
+  .hdot.h-blocked {
+    background: var(--c-bad);
+  }
+  .rollup-note {
+    margin: 0;
+    font-size: var(--text-sm);
+    align-self: center;
   }
 </style>

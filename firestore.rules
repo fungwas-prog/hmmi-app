@@ -794,8 +794,10 @@ service cloud.firestore {
             && myPerson() in resource.data.get('whoIds', []);
           let ch = changed();
           return (isElder() && taskQuotedIfApproving(before))
-            || (keeper && st in ['proposed', 'bought']
-                && (before == st
+            // Those who keep the tasks: any detail, but an approved price and quote stay as the
+            // Elders approved them (a new price or quote goes back for approval).
+            || (keeper
+                && ((before == st && (st != 'approved' || (!('budget' in ch) && !('quote' in ch) && !('decidedBy' in ch))))
                     || (before in ['approved', 'rejected'] && st == 'proposed')
                     || (before == 'approved' && st == 'bought')))
             // Assigned member ticks done, confirms, or adds notes on their own item.

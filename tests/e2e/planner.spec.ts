@@ -429,7 +429,25 @@ test('tasks as a tree: items under a task, what each needs, and % done from comp
       ['Radio', 'Advertise'],
     ]);
 
-  // Removing a task removes its items too.
+  // The details card: a leaf's price, quote, the Elders' approval and what it cost; the task above rolls it up.
+  await row('Radio').getByRole('button', { name: 'Radio', exact: true }).click();
+  const card = pat.getByTestId('node-card');
+  await expect(card.getByRole('navigation', { name: 'Path' })).toContainText('Youth rally');
+  await expect(card.getByRole('navigation', { name: 'Path' })).toContainText('Advertise');
+  await card.getByLabel(/Quote/).fill('Sol Radio rate card, 16 Dec');
+  await card.getByRole('button', { name: 'Save price & quote' }).click();
+  await expect(card.getByRole('status')).toContainText('ready for Elders');
+  await card.getByRole('button', { name: /Approve K 300.00/ }).click();
+  await expect(card.getByRole('status')).toHaveText('Approved.');
+  await card.getByLabel('Actual cost spent (K)').fill('280');
+  await card.getByRole('button', { name: /Mark bought/ }).click();
+  await expect(card).toContainText('Bought · Spent K 280.00');
+  await card.getByRole('button', { name: 'Advertise' }).click();
+  await expect(card).toContainText('Spent');
+  await expect(card).toContainText('K 280.00');
+  await card.getByRole('button', { name: 'Close' }).click();
+
+  // Removing a task removes its items too (an Elder may, even an approved one).
   await row('Advertise').getByRole('button', { name: 'Remove Advertise' }).click();
   await row('Advertise').getByRole('button', { name: 'Remove Advertise' }).click();
   await expect(pat.getByTestId('task')).toHaveCount(3);
