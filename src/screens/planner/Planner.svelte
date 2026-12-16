@@ -27,6 +27,9 @@
 
   const today = churchDate(Date.now());
   const elder = $derived(isElder(roles));
+  // The Treasury may start a project (not an event); its lead then plans the rest.
+  const treasuryOnly = $derived(!elder && isTreasurer(roles));
+  const projectTemplate = TEMPLATES.findIndex((t) => t.kind === 'project');
   let byQuery = $state<Record<string, PlanDoc[]>>({});
   const plans = $derived([
     ...new Map(
@@ -185,6 +188,12 @@
       stamp: ['createdAt', 'updatedAt'],
       label: `Plan: ${f.title.trim()}`,
     });
+    // The Treasury starts the project only: its tasks and budget are for the lead (or an Elder) to add.
+    if (treasuryOnly) {
+      starting = false;
+      show(id);
+      return;
+    }
     // The programme, tasks and budget: from the template, or copied from the earlier plan
     // (tasks moved by as many days as the date moved; amounts kept, approvals not).
     let programme: {
@@ -251,17 +260,17 @@
   <section class="planner" aria-labelledby="pl-title">
     <div class="bar">
       <h2 id="pl-title">Planner</h2>
-      {#if elder}
+      {#if elder || (treasuryOnly && projectTemplate >= 0)}
         <button
           class="btn btn-primary"
           onclick={() => {
-            pick('t0');
+            pick(elder ? 't0' : `t${projectTemplate}`);
             leadIds = [];
             leadOthers = [];
             starting = true;
           }}
         >
-          + New plan
+          {elder ? '+ New plan' : '+ New project'}
         </button>
       {/if}
     </div>
@@ -319,23 +328,29 @@
 {/if}
 
 {#if starting}
-  <Modal title="New plan" onclose={() => (starting = false)}>
+  <Modal title={treasuryOnly ? 'New project' : 'New plan'} onclose={() => (starting = false)}>
     <form class="form" onsubmit={start}>
-      <label class="stack">
-        Start from
-        <select value={f.from} onchange={(e) => pick(e.currentTarget.value)}>
-          <optgroup label="A template">
-            {#each TEMPLATES as t, i (t.name)}<option value="t{i}">{t.name}</option>{/each}
-          </optgroup>
-          {#if plans.length}
-            <optgroup label="A copy of an earlier plan">
-              {#each [...plans].sort((a, b) => b.date.localeCompare(a.date)) as p (p.id)}
-                <option value="p{p.id}">{p.title} ({p.date.slice(0, 4)})</option>
-              {/each}
+      {#if treasuryOnly}
+        <p class="muted">
+          The Project lead (or an Elder) then adds the tasks and the budget for the Elders to approve.
+        </p>
+      {:else}
+        <label class="stack">
+          Start from
+          <select value={f.from} onchange={(e) => pick(e.currentTarget.value)}>
+            <optgroup label="A template">
+              {#each TEMPLATES as t, i (t.name)}<option value="t{i}">{t.name}</option>{/each}
             </optgroup>
-          {/if}
-        </select>
-      </label>
+            {#if plans.length}
+              <optgroup label="A copy of an earlier plan">
+                {#each [...plans].sort((a, b) => b.date.localeCompare(a.date)) as p (p.id)}
+                  <option value="p{p.id}">{p.title} ({p.date.slice(0, 4)})</option>
+                {/each}
+              </optgroup>
+            {/if}
+          </select>
+        </label>
+      {/if}
       <label class="stack">
         {kind === 'project' ? 'Project' : 'Event'}
         <input bind:value={f.title} maxlength="120" autocomplete="off" />

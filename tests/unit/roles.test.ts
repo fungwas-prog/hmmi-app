@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { claimsFrom, isCare, isElder, isTreasurer, isUsher, sessionExpired, tabsFor } from '../../shared/roles';
+import {
+  claimsFrom,
+  isCare,
+  isElder,
+  isTreasurer,
+  isUsher,
+  screensFor,
+  sessionExpired,
+  tabsFor,
+} from '../../shared/roles';
 
 describe('claimsFrom', () => {
   it('reads valid claims and drops unknown roles', () => {
@@ -75,7 +84,9 @@ describe('tabsFor', () => {
     expect(tabsFor(['member', 'usher'])).toEqual(['home', 'checkin', 'register', 'people', 'more']);
   });
 
-  it('shows a member the content tabs and Care', () => {
+  it('shows a member the content tabs and Care, with Expenses under More (for plan budgets)', () => {
     expect(tabsFor(['member'])).toEqual(['home', 'hymns', 'bible', 'care', 'more']);
+    expect(screensFor(['member'])).toContain('expenses');
+    expect(screensFor(['member', 'usher']).filter((t) => t === 'expenses')).toHaveLength(1);
   });
 });

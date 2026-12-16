@@ -191,10 +191,14 @@ test('a funded project from its template; filters; a copy of a plan; removing wo
   await expect(pat.getByTestId('budget-line')).toHaveCount(2);
   await pat.context().setOffline(false);
   await expect
-    .poll(async () => {
-      const plan = (await readAll('plans')).find((p) => p.data.title === 'Church roof')!;
-      return (await readAll(`plans/${plan.id}/budget`)).length;
-    })
+    .poll(
+      async () => {
+        // The plan may still be on its way from this phone's outbox.
+        const plan = (await readAll('plans')).find((p) => p.data.title === 'Church roof');
+        return plan ? (await readAll(`plans/${plan.id}/budget`)).length : -1;
+      },
+      { timeout: 30_000 },
+    )
     .toBe(2);
 
   // The list: projects and events apart.

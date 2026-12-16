@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from '../../lib/Icon.svelte';
   /** One plan: details, programme (order of service), tasks, budget, and reminders to those taking part. */
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { collection, doc, onSnapshot, type QueryDocumentSnapshot, type Unsubscribe } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
@@ -70,7 +70,10 @@
     plan.kind === 'project' && (elder || treasury || (plan.members[personId]?.rights ?? []).includes('lead')),
   );
   // Phones show one part at a time.
-  let tab = $state<'programme' | 'tasks' | 'budget'>('programme');
+  // A project opens on its budget (and so does a plan whose programme this person cannot see).
+  let tab = $state<'programme' | 'tasks' | 'budget'>(
+    untrack(() => ((plan.kind === 'project' || !see.programme) && see.budget ? 'budget' : 'programme')),
+  );
   const mine = (w: { whoIds: string[] }) => w.whoIds.includes(personId);
   let teamOpen = $state(false);
   let receiptsOf = $state('');
@@ -419,6 +422,7 @@
     const amount = parseAmount(l.text);
     if (amount === null) return say('Enter the amount in kwacha');
     if (amount > l.amount) return say(`No more than the approved ${kwacha(l.amount)}`);
+    if (askCheck?.overLine) return say('With what was asked already, this goes past the approved line');
     const id = requestNumber(today);
     const sync = await syncFor(uid);
     await sync.submit({
@@ -885,7 +889,10 @@
       <p class="muted">The Treasurer checks it, an Elder approves it, and the Treasurer pays it.</p>
       <div class="actions">
         <button type="button" class="btn" onclick={() => (asking = null)}>Cancel</button>
-        <button class="btn btn-primary" disabled={!askCheck?.amount || askCheck.amount > asking.amount}>
+        <button
+          class="btn btn-primary"
+          disabled={!askCheck?.amount || askCheck.amount > asking.amount || askCheck.overLine}
+        >
           Send to the Treasury
         </button>
       </div>

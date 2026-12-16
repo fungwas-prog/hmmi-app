@@ -102,6 +102,9 @@ export function screensFor(roles: readonly Role[]): Tab[] {
   if (isLeader(roles)) wanted.push('expenses');
   // Everyone sees the plans open to them; leaders and Elders work on them.
   wanted.push('planner');
+  // Any member who keeps a plan's budget may ask against it: they follow their requests
+  // and add receipts here (under More; new requests outside a plan stay with leaders).
+  wanted.push('expenses');
   if (has(roles, 'deacon') || isElder(roles) || isTreasurer(roles)) wanted.push('deacons');
   if (isElder(roles)) wanted.push('messages', 'roles', 'admin');
   // The user guide, for everyone.

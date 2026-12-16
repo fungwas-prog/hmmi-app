@@ -13,7 +13,7 @@
     type Step,
   } from '../../../shared/expenses';
   import type { ExpensesData } from '../../lib/data/expenses.svelte';
-  import { isTreasurer } from '../../../shared/roles';
+  import { isLeader, isTreasurer } from '../../../shared/roles';
   import { checkRequest } from '../../../shared/projects';
   import { confirmIdentity, secondsSinceSignIn } from '../../lib/auth';
   import Modal from '../../lib/Modal.svelte';
@@ -122,13 +122,18 @@
       {/each}
     </div>
     <span class="grow"></span>
-    <button class="btn btn-primary" onclick={() => (asking = true)}>+ New request</button>
+    {#if isLeader(data.roles)}
+      <button class="btn btn-primary" onclick={() => (asking = true)}>+ New request</button>
+    {/if}
   </div>
 
   {#if !data.ready}
     <p class="muted" aria-busy="true">Loading requests…</p>
   {:else if !list.length}
-    <p class="muted">No {filter === 'all' ? '' : LABEL[filter].toLowerCase() + ' '}requests.</p>
+    <p class="muted">
+      No {filter === 'all' ? '' : LABEL[filter].toLowerCase() + ' '}requests.
+      {#if !isLeader(data.roles)}What you ask for against an approved Planner budget line shows here.{/if}
+    </p>
   {/if}
 
   {#each list as r (r.id)}

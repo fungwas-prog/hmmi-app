@@ -118,7 +118,13 @@ test('a gift for a new project; a second Treasurer confirms it; the lead asks wi
   await expect(ask.getByLabel('Amount (K)')).toHaveValue('200');
   await ask.getByLabel('Amount (K)').fill('300');
   await expect(ask.getByRole('alert')).toContainText('goes past the approved line');
+  await expect(ask.getByRole('button', { name: 'Send to the Treasury' })).toBeDisabled();
   await press(ask.getByRole('button', { name: 'Cancel' }));
+
+  // Lee (an ordinary member) follows the request under Expenses, but asks there only through a plan.
+  await openTab(lee, 'Expenses');
+  await expect(lee.getByTestId('request').filter({ hasText: 'Church roof: Iron sheets' })).toBeVisible();
+  await expect(lee.getByRole('button', { name: '+ New request' })).toHaveCount(0);
 
   // The Treasurer sees the request against the line.
   await openTab(tess, 'Expenses');
@@ -130,4 +136,25 @@ test('a gift for a new project; a second Treasurer confirms it; the lead asks wi
   expect(reqs.map((r) => [r.data.amount, r.data.lineAmount, r.data.requestedBy !== undefined])).toEqual([
     [400, 600, true],
   ]);
+
+  // The Treasurer can also start a project from the Planner: the project only, opening on its budget.
+  await openTab(tess, 'Planner');
+  await tess.getByRole('button', { name: '+ New project' }).click();
+  const np = tess.getByRole('dialog', { name: 'New project' });
+  await expect(np.getByLabel('Start from')).toHaveCount(0);
+  await np.getByLabel('Project', { exact: true }).fill('Borehole');
+  await np.getByLabel('Target date').fill('2027-09-30');
+  await np.getByRole('button', { name: 'Start planning' }).click();
+  await expect(tess.getByRole('heading', { name: 'Borehole' })).toBeVisible();
+  await expect(tess.getByRole('tab', { name: 'Budget' })).toHaveAttribute('aria-selected', 'true');
+  const bore = async () => (await readAll('plans')).find((p) => p.data.title === 'Borehole');
+  await expect.poll(bore).toBeTruthy();
+  const b = (await bore())!;
+  expect(b.data.kind).toBe('project');
+  expect((await readAll(`plans/${b.id}/tasks`)).length + (await readAll(`plans/${b.id}/budget`)).length).toBe(0);
+  // Nothing was refused: the phone has no changes waiting or needing attention.
+  await expect(tess.getByRole('button', { name: 'Changes on this phone' }).getByRole('img')).toHaveAccessibleName(
+    'Up to date',
+    { timeout: 15_000 },
+  );
 });
