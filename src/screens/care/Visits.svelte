@@ -6,6 +6,8 @@
   import type { CareData } from '../../lib/data/care.svelte';
   import type { Visit, VisitsData } from '../../lib/data/visits.svelte';
   import Modal from '../../lib/Modal.svelte';
+  import { kwacha, parseAmount } from '../../../shared/finance';
+  import { MONEY_KINDS, checkLines, lineLabel, moneyTotal, type MoneyKind } from '../../../shared/visitBudget';
 
   let { visits, care }: { visits: VisitsData; care: CareData } = $props();
 
@@ -39,6 +41,14 @@
   let reason = $state('');
   let pick = $state('');
   let planError = $state('');
+  // What the visit needs: money line by line (to the Treasury), and things (to the Deacons).
+  let money = $state<{ kind: MoneyKind; note: string; text: string }[]>([]);
+  let needs = $state('');
+  const lines = $derived(money.map((l) => ({ kind: l.kind, note: l.note, amount: parseAmount(l.text) ?? 0 })));
+  const total = $derived(moneyTotal(lines));
+  function addLine(kind: MoneyKind) {
+    money = [...money, { kind, note: '', text: '' }];
+  }
   // Feedback
   let closing = $state<Visit | null>(null);
   let outcome = $state<Outcome>('visited');
@@ -69,6 +79,8 @@
     date = today;
     time = '';
     planError = '';
+    money = [];
+    needs = '';
   }
 
   async function savePlan(e: SubmitEvent) {
@@ -78,7 +90,12 @@
       : visits.people.find((p) => p.name === pick.trim());
     if (!person) return void (planError = 'Choose the person from the list');
     if (!who.trim()) return void (planError = 'Who will go (or call)?');
+    const problem = checkLines(lines);
+    if (problem) return void (planError = problem);
     await visits.plan({
+      money: lines,
+      needs,
+      requesterName: untrack(() => care.myName()),
       personId: person.id,
       name: person.name,
       how,
@@ -92,7 +109,11 @@
     const req = care.team.find((r) => r.id === planning?.requestId);
     if (req && req.status === 'open') await care.step(req, 'inprogress');
     planning = null;
-    say(`${HOW[how].label} planned for ${short(date)}`);
+    say(
+      `${HOW[how].label} planned for ${short(date)}${lines.length ? ' · money asked of the Treasury' : ''}${
+        needs.trim() ? ' · Deacons told' : ''
+      }`,
+    );
   }
 
   function openDone(v: Visit) {
@@ -137,6 +158,15 @@
       <span class="muted">{short(v.date)}{v.time ? ` · ${v.time}` : ''} · {HOW[v.how].label} · {v.who}</span>
     </div>
     {#if v.reason}<p class="muted">{v.reason}</p>{/if}
+    {#if v.budget.length}
+      <p class="muted" data-testid="visit-money">
+        <Icon name="cash" size={16} />
+        {v.budget.map((l) => `${lineLabel(l)} ${kwacha(l.amount)}`).join(' · ')} · total {kwacha(
+          moneyTotal(v.budget),
+        )}{v.expenseId ? ` · ${v.expenseId}` : ''}
+      </p>
+    {/if}
+    {#if v.needs}<p class="muted" data-testid="visit-needs">Deacons: {v.needs}</p>{/if}
     <div class="acts">
       {#if tel}
         <a class="btn small" href="tel:+260{tel}"><Icon name="call" size={18} /> Call</a>
@@ -205,7 +235,7 @@
 
 {#if planning}
   <Modal title="Plan a visit or call" onclose={() => (planning = null)}>
-    <form class="form" onsubmit={savePlan}>
+    <form class="form" onsubmit={savePlan} oninput={() => (planError = '')}>
       {#if planning.personId}
         <p><b>{planning.name}</b>{planning.reason ? ` · ${planning.reason}` : ''}</p>
       {:else}
@@ -229,6 +259,56 @@
         <label>Time <input type="time" bind:value={time} /></label>
       </div>
       <label class="stack">Who will go (or call) <input bind:value={who} maxlength="200" autocomplete="off" /></label>
+
+      <fieldset class="needs">
+        <legend>What the visit needs (optional)</legend>
+        <p class="sub">Money (goes to the Treasury as one expense request)</p>
+        {#each money as l, i (i)}
+          <div class="line" data-testid="money-line">
+            <select bind:value={l.kind} aria-label="Money for">
+              {#each Object.entries(MONEY_KINDS) as [k, label] (k)}<option value={k}>{label}</option>{/each}
+            </select>
+            <input
+              bind:value={l.note}
+              maxlength="120"
+              autocomplete="off"
+              aria-label={l.kind === 'other' ? 'What it is for' : 'Note (optional)'}
+              placeholder={l.kind === 'other' ? 'What it is for' : 'Note (optional)'}
+            />
+            <input
+              bind:value={l.text}
+              inputmode="decimal"
+              autocomplete="off"
+              aria-label="Amount (K)"
+              placeholder="K 0.00"
+              class="amt"
+            />
+            <button
+              type="button"
+              class="x"
+              onclick={() => (money = money.filter((_, j) => j !== i))}
+              aria-label="Remove {lineLabel(lines[i]!)}"
+            >
+              ✕
+            </button>
+          </div>
+        {/each}
+        <div class="quick">
+          {#if !money.length}
+            <button type="button" class="btn small" onclick={() => addLine('transport')}>+ Transport</button>
+            <button type="button" class="btn small" onclick={() => addLine('funeral')}>+ Funeral contribution</button>
+            <button type="button" class="btn small" onclick={() => addLine('other')}>+ Other</button>
+          {:else}
+            <button type="button" class="btn small" onclick={() => addLine('other')}>+ Another line</button>
+            <span class="total" data-testid="money-total">Total {kwacha(total)}</span>
+          {/if}
+        </div>
+        <label class="stack">
+          Things to take or arrange, not money (goes to the Deacons)
+          <textarea bind:value={needs} rows="2" maxlength="500" placeholder="e.g. mealie meal, chairs, a tent"
+          ></textarea>
+        </label>
+      </fieldset>
       {#if planError}<p class="error" role="alert">{planError}</p>{/if}
       <div class="actions">
         <button type="button" class="btn" onclick={() => (planning = null)}>Cancel</button>
@@ -262,6 +342,56 @@
 {#if toast}<div class="toast" role="status">{toast}</div>{/if}
 
 <style>
+  .needs {
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    padding: 0.5rem 0.75rem 0.75rem;
+    margin: 0.25rem 0 0;
+    display: grid;
+    gap: 0.5rem;
+  }
+  .needs legend {
+    font-weight: 600;
+    padding: 0 0.25rem;
+  }
+  .needs .sub {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--c-muted);
+  }
+  .needs .line {
+    display: grid;
+    grid-template-columns: minmax(12.5rem, auto) minmax(6rem, 1fr) 6.5rem auto;
+    gap: 0.4rem;
+    align-items: center;
+  }
+  @media (max-width: 520px) {
+    .needs .line {
+      grid-template-columns: 1fr 6.5rem auto;
+    }
+    .needs .line input:not(.amt) {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+  }
+  .needs .x {
+    border: 0;
+    background: none;
+    color: var(--c-bad);
+    min-width: 44px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  .needs .quick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+  }
+  .needs .total {
+    margin-left: auto;
+    font-weight: 700;
+  }
   .visits {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

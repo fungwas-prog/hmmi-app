@@ -313,7 +313,7 @@ service cloud.firestore {
         || (isMember() && resource.data.by == uid());
       allow create: if isMember()
         && data().keys().hasOnly(['personId', 'name', 'kind', 'body', 'private', 'by', 'createdAt', 'opId', 'device', 'tapAt'])
-        && (data().personId == myPerson() || isUsher())
+        && (data().personId == myPerson() || isUsher() || isCare())
         && str(data().personId, 64) && optStr('name', 120)
         && data().kind in ['prayer', 'help', 'visit']
         && str(data().body, 2000) && data().private is bool
@@ -334,7 +334,11 @@ service cloud.firestore {
       allow read: if isCare();
       allow create: if isCare()
         && data().keys().hasOnly(['personId', 'name', 'how', 'date', 'time', 'who', 'reason', 'requestId', 'status',
+                                  'budget', 'expenseId', 'needs', 'helpId',
                                   'createdBy', 'createdAt', 'opId', 'device', 'tapAt'])
+        // Money for the visit goes to the Treasury (expenseId), things that are not money to the Deacons (helpId).
+        && (data().get('budget', []) is list && data().get('budget', []).size() <= 10)
+        && optStr('expenseId', 40) && optStr('needs', 500) && optStr('helpId', 64)
         && str(data().personId, 64) && str(data().name, 120)
         && data().how in ['home', 'phone', 'whatsapp', 'hospital', 'church']
         && isDate(data().date) && optStr('time', 5) && str(data().who, 200) && optStr('reason', 200)

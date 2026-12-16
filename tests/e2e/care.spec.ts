@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { grant, makeAdmin, seedPeople } from './helpers';
+import { grant, makeAdmin, readAll, seedPeople } from './helpers';
 
 test.beforeAll(async () => {
   await seedPeople({ 'p-admin': 'Pat Admin', 'p-mo': 'Mo Member', 'p-dan': 'Dan Deacon', 'p-cara': 'Cara Care' });
@@ -111,4 +111,49 @@ test('the visitation team sees who to visit, plans a visit, and records how it w
   const req = moPage.getByTestId('my-request').filter({ hasText: 'Please visit us' });
   await expect(req).toContainText('Done');
   await expect(req).toContainText('Prayed with the family');
+});
+
+test('a visit’s needs: money line by line to the Treasury, other things to the Deacons', async ({ browser }, info) => {
+  const base = info.project.use.baseURL;
+  const cara = await as(browser, base, 'cara@example.com');
+  await cara.getByRole('tab', { name: 'Visits & calls' }).click();
+  await cara.getByRole('button', { name: '+ Plan a visit or call' }).click();
+  const dlg = cara.getByRole('dialog', { name: 'Plan a visit or call' });
+  await expect(cara.locator('#visit-people option[value="Dan Deacon"]')).toHaveCount(1);
+  await dlg.getByLabel('Who', { exact: true }).fill('Dan Deacon');
+  await dlg.getByLabel('Why (optional)').fill('Funeral of his father');
+  await dlg.getByRole('button', { name: '+ Transport' }).click();
+  await dlg.getByLabel('Amount (K)').fill('150');
+  await dlg.getByRole('button', { name: '+ Another line' }).click();
+  const second = dlg.getByTestId('money-line').nth(1);
+  await second.getByLabel('Money for').selectOption('Funeral contribution');
+  await second.getByLabel('Amount (K)').fill('500');
+  await dlg.getByRole('button', { name: '+ Another line' }).click();
+  const third = dlg.getByTestId('money-line').nth(2);
+  await third.getByLabel('Amount (K)').fill('200');
+  await dlg.getByRole('button', { name: 'Plan it' }).dispatchEvent('click');
+  await expect(dlg.getByRole('alert')).toHaveText('Say what “Other” is for');
+  await third.getByLabel('What it is for').fill('Food hamper');
+  await expect(dlg.getByTestId('money-total')).toHaveText('Total K 850.00');
+  await dlg.getByLabel(/Things to take or arrange/).fill('Mealie meal and 20 chairs');
+  await dlg.getByRole('button', { name: 'Plan it' }).dispatchEvent('click');
+
+  const visit = cara.getByTestId('visit').filter({ hasText: 'Dan Deacon' });
+  await expect(visit.getByTestId('visit-money')).toContainText(
+    'Transport K 150.00 · Funeral contribution K 500.00 · Food hamper K 200.00 · total K 850.00',
+  );
+  await expect(visit.getByTestId('visit-needs')).toHaveText('Deacons: Mealie meal and 20 chairs');
+
+  // The Treasury has one request, line by line; the Deacons have the rest.
+  await expect
+    .poll(async () =>
+      (await readAll('expenseRequests'))
+        .filter((r) => r.data.department === 'Care')
+        .map((r) => [r.data.amount, r.data.purpose]),
+    )
+    .toEqual([
+      [850, 'Care visit to Dan Deacon: Transport K 150.00; Funeral contribution K 500.00; Food hamper K 200.00'],
+    ]);
+  const dan = await as(browser, base, 'dan@example.com');
+  await expect(dan.getByTestId('care-request').filter({ hasText: 'Mealie meal and 20 chairs' })).toBeVisible();
 });

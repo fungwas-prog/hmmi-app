@@ -90,6 +90,7 @@ export const GUIDE: GuideTopic[] = [
     steps: [
       'Requests: take one (“I’ll handle it”), then mark it done with a short note.',
       'Visits & calls: “Who to visit” lists those who asked, were sick, are new or have missed weeks. Plan a visit with the day, time and who will go.',
+      'A visit that needs money (transport, a funeral contribution, anything else, line by line) asks the Treasury in one expense request; things that are not money (a hamper, chairs, a tent) go to the Deacons.',
       'After the visit, tap Done and write how it went. Home reminds you the day before, and of visits not yet recorded.',
     ],
   },

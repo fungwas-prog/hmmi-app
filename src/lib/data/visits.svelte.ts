@@ -9,6 +9,9 @@ import type { How, Mark, Outcome, RollPerson } from '../../../shared/visits';
 import { onRoll } from '../../../shared/people';
 import type { SyncEngine } from '../sync/engine';
 import { rollUsable } from './roll';
+import { requestNumber } from '../../../shared/expenses';
+import { checkLines, moneyTotal, visitPurpose, type MoneyLine } from '../../../shared/visitBudget';
+import { notifyOthers } from '../push';
 
 export interface Visit {
   id: string;
@@ -20,6 +23,11 @@ export interface Visit {
   who: string;
   reason: string | null;
   requestId: string | null;
+  /** Money for the visit (to the Treasury) and things that are not money (to the Deacons). */
+  budget: MoneyLine[];
+  expenseId: string | null;
+  needs: string | null;
+  helpId: string | null;
   status: 'planned' | 'done' | 'cancelled';
   outcome: Outcome | null;
   feedback: string | null;
@@ -35,6 +43,10 @@ export interface Plan {
   who: string;
   reason: string;
   requestId?: string | null;
+  money?: MoneyLine[];
+  needs?: string;
+  /** Who asks the Treasury (the planner's name, as the roll has it). */
+  requesterName?: string;
 }
 
 const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
@@ -91,6 +103,16 @@ export class VisitsData {
               who: String(d.get('who') ?? ''),
               reason: s(d.get('reason')),
               requestId: s(d.get('requestId')),
+              budget: (Array.isArray(d.get('budget')) ? (d.get('budget') as Record<string, unknown>[]) : []).map(
+                (l): MoneyLine => ({
+                  kind: l.kind === 'transport' || l.kind === 'funeral' ? l.kind : 'other',
+                  note: typeof l.note === 'string' ? l.note : '',
+                  amount: Number(l.amount) || 0,
+                }),
+              ),
+              expenseId: s(d.get('expenseId')),
+              needs: s(d.get('needs')),
+              helpId: s(d.get('helpId')),
               status: (d.get('status') as Visit['status']) ?? 'planned',
               outcome: (s(d.get('outcome')) as Outcome | null) ?? null,
               feedback: s(d.get('feedback')),
@@ -105,9 +127,59 @@ export class VisitsData {
   phoneOf = (personId: string) => this.people.find((p) => p.id === personId)?.phone ?? null;
 
   async plan(p: Plan) {
+    const money = (p.money ?? []).filter((l) => l.amount > 0 || l.note.trim());
+    const problem = checkLines(money);
+    if (problem) throw new Error(problem);
+    const needs = p.needs?.trim().slice(0, 500) || null;
+    const when = `${p.date}${p.time ? ` ${p.time}` : ''}`;
+    // Money: one request to the Treasury, line by line in its purpose.
+    let expenseId: string | null = null;
+    if (money.length) {
+      expenseId = requestNumber(churchDate(Date.now()));
+      await this.sync.submit({
+        path: `expenseRequests/${expenseId}`,
+        data: {
+          purpose: visitPurpose(p.name, money),
+          amount: moneyTotal(money),
+          neededBy: p.date,
+          department: 'Care',
+          fund: null,
+          requesterName: (p.requesterName || p.who).trim().slice(0, 120),
+          date: churchDate(Date.now()),
+          status: 'submitted',
+        },
+        byFields: ['requestedBy'],
+        stamp: ['createdAt'],
+        label: `Expense request ${expenseId}`,
+      });
+      notifyOthers('expense', expenseId);
+    }
+    // Things that are not money: to the Deacons.
+    let helpId: string | null = null;
+    if (needs) {
+      helpId = crypto.randomUUID();
+      await this.sync.submit({
+        path: `careRequests/${helpId}`,
+        data: {
+          personId: p.personId,
+          name: p.name.slice(0, 120),
+          kind: 'help',
+          body: `For the care visit on ${when} (${p.who.trim()}): ${needs}`.slice(0, 2000),
+          private: false,
+        },
+        byFields: ['by'],
+        stamp: ['createdAt'],
+        label: `Help for the visit to ${p.name}`,
+      });
+      notifyOthers('care', helpId);
+    }
     await this.sync.submit({
       path: `careVisits/${crypto.randomUUID()}`,
       data: {
+        budget: money.map((l) => ({ kind: l.kind, note: l.note.trim().slice(0, 120) || null, amount: l.amount })),
+        expenseId,
+        needs,
+        helpId,
         personId: p.personId,
         name: p.name.slice(0, 120),
         how: p.how,

@@ -585,6 +585,52 @@ describe('care', () => {
     await assertFails(setDoc(doc(usher(), 'careVisits/v2'), { ...visit, createdBy: 'u-usher' }));
     await assertFails(setDoc(doc(care(), 'careVisits/v3'), { ...visit, how: 'telepathy' }));
     await assertFails(getDoc(doc(member(), 'careVisits/v1')));
+    // What it needs: money to the Treasury, things to the Deacons, linked on the visit.
+    await assertSucceeds(
+      setDoc(doc(care(), 'careVisits/v4'), {
+        ...visit,
+        budget: [
+          { kind: 'transport', note: null, amount: 150 },
+          { kind: 'funeral', note: null, amount: 500 },
+        ],
+        expenseId: 'REQ-2026-CARE1',
+        needs: 'Mealie meal and chairs',
+        helpId: 'h1',
+      }),
+    );
+    await assertFails(
+      setDoc(doc(care(), 'careVisits/v5'), {
+        ...visit,
+        budget: Array.from({ length: 11 }, () => ({ kind: 'other', note: 'x', amount: 1 })),
+      }),
+    );
+    await assertSucceeds(
+      setDoc(doc(care(), 'careRequests/h1'), {
+        personId: 'p-ann',
+        name: 'Ann Banda',
+        kind: 'help',
+        body: 'For the care visit: mealie meal and chairs',
+        private: false,
+        by: 'u-care',
+        createdAt: serverTimestamp(),
+        ...meta(),
+      }),
+    );
+    await assertSucceeds(
+      setDoc(doc(care(), 'expenseRequests/REQ-2026-CARE1'), {
+        purpose: 'Care visit to Ann Banda: Transport K 150.00; Funeral contribution K 500.00',
+        amount: 650,
+        neededBy: '2026-12-14',
+        department: 'Care',
+        fund: null,
+        requesterName: 'Cara',
+        date: '2026-12-12',
+        status: 'submitted',
+        requestedBy: 'u-care',
+        createdAt: serverTimestamp(),
+        ...meta(),
+      }),
+    );
     const done = (extra: Record<string, unknown>) => ({ updatedAt: serverTimestamp(), ...meta(), ...extra });
     await assertFails(updateDoc(doc(care(), 'careVisits/v1'), done({ status: 'done' })));
     await assertSucceeds(
