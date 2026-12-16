@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findDuplicates, nameKey, namesToCheck, parseName } from '../../shared/duplicates';
+import { callName, findDuplicates, nameKey, namesToCheck, parseName } from '../../shared/duplicates';
 
 const p = (id: string, name: string) => ({ id, name, phone: null, kind: 'member' as const });
 
@@ -38,5 +38,20 @@ describe('names: forms of respect and names to check', () => {
       ['br', 'parent-of', ['r1', 'r2']],
     ]);
     expect(checks[2]!.note).toContain('The mother of Ruth');
+  });
+});
+
+describe('what to call someone', () => {
+  it('uses the first name, keeping a form of respect where it is part of the name', () => {
+    expect(callName('Joseph Mwale')).toBe('Joseph');
+    expect(callName('Sr Mirriam Mukumbi')).toBe('Mirriam');
+    expect(callName('Bana Ruth')).toBe('Bana Ruth');
+    expect(callName('Bana Mirriam')).toBe('Bana Mirriam');
+    expect(callName('Mr Nyirongo')).toBe('Mr Nyirongo');
+    expect(callName('Br Alex')).toBe('Br Alex');
+    expect(callName('Kalenga')).toBe('Kalenga');
+    expect(callName('Bana')).toBe('Bana');
+    expect(callName('Bana', 'Bana Tina')).toBe('Bana Tina');
+    expect(callName('BANA Apostle')).toBe('BANA Apostle');
   });
 });

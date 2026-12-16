@@ -1,4 +1,5 @@
 /** After a service: thank those who came, or check on members who did not (Version 55's Messages). */
+import { callName } from './duplicates.js';
 
 export type Audience = 'came' | 'missed';
 
@@ -12,7 +13,7 @@ export const TEMPLATES: Record<Audience, string> = {
 
 /** The message for one person: {name} is their first name, {service} the service, {church} the church. */
 export function fill(template: string, fullName: string, service: string, church = CHURCH): string {
-  const first = fullName.trim().split(/\s+/)[0] || 'friend';
+  const first = callName(fullName) || 'friend';
   return template
     .replace(/\{name\}/g, first)
     .replace(/\{service\}/g, service)

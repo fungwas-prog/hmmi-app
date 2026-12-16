@@ -45,6 +45,7 @@
   import { refreshProject } from '../../lib/projects';
   import { syncPlanActivity } from '../../lib/planActivity';
   import { planActivityId } from '../../../shared/activities';
+  import { callName } from '../../../shared/duplicates';
   import { DEFAULT_FUNDS } from '../../../shared/finance';
   import { notifyOthers } from '../../lib/push';
 
@@ -135,7 +136,7 @@
   const guests = $derived(guestReminders(tasks, programme, budget));
   let copiedGuest = $state('');
   async function copyGuest(g: (typeof guests)[number]) {
-    await navigator.clipboard?.writeText(reminderText(g, plan, g.name.split(' ')[0] || 'friend')).catch(() => {});
+    await navigator.clipboard?.writeText(reminderText(g, plan, callName(g.name) || 'friend')).catch(() => {});
     copiedGuest = g.name;
   }
   const long = (d: string) =>
@@ -1052,7 +1053,7 @@
       <ul class="remind">
         {#each reminders as r (r.personId)}
           {@const p = people.get(r.personId)}
-          {@const link = whatsApp(p?.phone ?? null, reminderText(r, plan, (p?.name ?? '').split(' ')[0] || 'friend'))}
+          {@const link = whatsApp(p?.phone ?? null, reminderText(r, plan, callName(p?.name ?? '') || 'friend'))}
           <li data-testid="reminder">
             <span>
               <b>{p?.name ?? '…'}</b>

@@ -62,6 +62,27 @@ const TITLES = new Set([
 ]);
 const PARENT: Record<string, 'mother' | 'father'> = { bana: 'mother', bashi: 'father' };
 
+/** A word that is a form of respect (Br, Sr, Mrs, Apostle…), or Bana / Bashi. */
+export const isAddressWord = (w: string) => {
+  const k = w.toLowerCase().replace(/[^a-z]/g, '');
+  return TITLES.has(k) || k in PARENT;
+};
+
+/**
+ * What to call someone in a short list or a greeting. Usually their first name
+ * ("Mirriam" for "Sr Mirriam Mukumbi"); but "Bana Ruth", "Mr Nyirongo" or "Br Alex"
+ * whole, since there a form of respect is part of how they are known, and a lone
+ * word after a title may be a surname. Their "known as", if their name is only titles.
+ */
+export function callName(name: string, knownAs?: string | null): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const own = words.filter((w) => !isAddressWord(w));
+  const parent = words.some((w) => w.toLowerCase().replace(/[^a-z]/g, '') in PARENT);
+  if (parent || own.length === 0) return (own.length || !knownAs ? words.join(' ') : knownAs.trim()) || '';
+  if (own.length === 1 && own.length < words.length) return words.join(' ');
+  return own[0]!;
+}
+
 const words = (name: string) =>
   name
     .toLowerCase()

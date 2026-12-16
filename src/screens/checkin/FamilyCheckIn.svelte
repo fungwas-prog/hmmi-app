@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { callName } from '../../../shared/duplicates';
   import type { SyncEngine } from '../../lib/sync/engine';
   import type { Person } from '../../lib/data/checkin.svelte';
   import Modal from '../../lib/Modal.svelte';
@@ -21,11 +22,15 @@
     busy = true;
     const picked = others.filter((o) => chosen.includes(o.id));
     for (const o of picked) await checkIn(sync, svc, o.id, o.name);
-    onclose(picked.length ? `✓ ${picked.length} more of ${person.name.split(' ')[0]}'s family checked in` : undefined);
+    onclose(
+      picked.length
+        ? `✓ ${picked.length} more of ${callName(person.name, person.knownAs)}'s family checked in`
+        : undefined,
+    );
   }
 </script>
 
-<Modal title="Check in {person.name.split(' ')[0]}'s family" onclose={() => onclose()}>
+<Modal title="Check in {callName(person.name, person.knownAs)}'s family" onclose={() => onclose()}>
   <div class="form">
     <p class="hint">Untick anyone who is not here today.</p>
     <fieldset>

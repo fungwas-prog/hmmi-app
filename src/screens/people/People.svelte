@@ -6,6 +6,7 @@
   import FamilySheet from './FamilySheet.svelte';
   import MergeSheet from './MergeSheet.svelte';
   import NamesCheck from './NamesCheck.svelte';
+  import { callName } from '../../../shared/duplicates';
   import { findDuplicates, namesToCheck, pairKey, type DupPair } from '../../../shared/duplicates';
   import { createFamily } from './actions';
 
@@ -148,7 +149,7 @@
           <button class="row" onclick={() => (openFamily = f.id)} data-testid="family-row">
             <span class="name">{f.name}</span>
             <span class="sub">
-              {f.members.length ? f.members.map((m) => m.name.split(' ')[0]).join(', ') : 'No members yet'}
+              {f.members.length ? f.members.map((m) => callName(m.name, m.knownAs)).join(', ') : 'No members yet'}
             </span>
           </button>
         </li>

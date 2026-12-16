@@ -1,4 +1,5 @@
 /** Birthdays on Home: day and month only (never the year). */
+import { callName } from './duplicates.js';
 import { addDays } from './attendance.js';
 
 export interface Birthday {
@@ -27,4 +28,4 @@ export function upcomingBirthdays(list: Birthday[], today: string, days = 7): (B
 }
 
 export const greeting = (name: string) =>
-  `Happy birthday ${name.trim().split(/\s+/)[0] || ''}! 🎂 The HMMI family thanks God for you and prays that this new year of your life is filled with His grace, peace and blessings. 🙏`;
+  `Happy birthday ${callName(name)}! 🎂 The HMMI family thanks God for you and prays that this new year of your life is filled with His grace, peace and blessings. 🙏`;
