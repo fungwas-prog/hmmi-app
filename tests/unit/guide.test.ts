@@ -11,6 +11,7 @@ describe('the user guide', () => {
     expect(guideFor(['member', 'admin']).other).toEqual([]);
     expect(guideFor(['member', 'usher'], 'receipt photo').mine.map((t) => t.id)).toContain('expenses');
     expect(guideFor(['member'], 'receipt photo').mine.map((t) => t.id)).not.toContain('bible');
+    expect(guideFor(['member'], 'funded project').mine.map((t) => t.id)).toContain('planner');
     expect(new Set(GUIDE.map((t) => t.id)).size).toBe(GUIDE.length);
   });
 });

@@ -342,7 +342,8 @@
 
   <TodayCard {uid} {elder} name={name || fallbackName} />
 
-  {#if isLeader(roles)}<WaitingCard {uid} {roles} {ongo} name={name || fallbackName} />{/if}
+  <!-- Everyone: what waits for them, and news of their own requests (any member may ask through a plan). -->
+  <WaitingCard {uid} {roles} {ongo} name={name || fallbackName} />
 
   {#if elder}
     <div class="elder" role="group" aria-label="For Elders">

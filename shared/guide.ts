@@ -120,16 +120,17 @@ export const GUIDE: GuideTopic[] = [
   {
     id: 'planner',
     icon: 'planner',
-    title: 'Planner: events like the crossover',
+    title: 'Planner: events and funded projects',
     for: 'everyone',
     steps: [
-      'An Elder starts a plan (+ New plan) and names the Project lead. The crossover template brings a programme, tasks and a budget to fill in.',
-      'The Project lead opens 👥 Team and adds people with a role: Moderator (the programme), Secretary (tasks), Budget officer, Electrician (their own tasks) or any role with chosen rights.',
+      'An Elder starts an event or a project (+ New plan) from a template, or as a copy of an earlier plan, and names the Project lead. Any member on the roll can lead, with or without a church role.',
+      'The Treasury can also start a project: + New project in the Planner, or “+ A new project…” when recording a gift in Finance (that gift is then the project’s first).',
+      'The Project lead opens Team and adds people with a role: Moderator (the programme), Secretary (tasks), Budget officer, Electrician (their own tasks) or any role with chosen rights.',
       'The lead decides who sees the plan: the team only, or the whole church, part by part (programme, tasks, budget).',
-      'Tasks: tick yours when done. Budget: each line has an estimate and who buys it; Elders approve; the buyer taps 🧾 Bought and adds the receipt and a photo.',
-      '🔔 Send reminders gives each person their list. 📜 Programme sheet prints the programme with the church’s logo; Elders publish it to Home.',
-      'Projects (a roof, a borehole): the Budget shows gifts confirmed, waiting and still needed. The lead, Elders and the Treasury see each gift (never who gave).',
-      'Ask Treasury on an approved line asks for money against it, up to the line; it shows what was asked against it already.',
+      'Tasks: tick yours when done. Budget: each line has an estimate and who buys it; Elders approve; the buyer taps Bought and adds the receipt and a photo.',
+      'Send reminders gives each person on the app their list, and a message to copy for those who are not. Programme sheet prints the programme with the church’s logo; Elders publish it to Home.',
+      'Projects (a roof, a borehole): the Budget shows gifts confirmed, waiting, paid out and still needed. The lead, Elders and the Treasury see each gift (never who gave).',
+      'Ask Treasury on an approved budget line asks for money against it, up to the line. Follow your requests and add receipts under More → Expenses; Home tells you when one moves on.',
     ],
   },
   {
@@ -191,6 +192,9 @@ export const GUIDE: GuideTopic[] = [
       'The Treasurer recommends (or turns it down with a reason). Then an Elder approves (not the one who recommended). Then the Treasurer pays and marks it paid.',
       'You never review your own request. Home shows each step, and the app notifies you.',
       'Once paid: add the receipt and a photo of what was bought.',
+    ],
+    tips: [
+      'A Project lead or Budget officer (with or without a church role) asks against an approved Planner budget line, and follows the request here.',
     ],
   },
   {

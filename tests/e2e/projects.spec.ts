@@ -132,6 +132,13 @@ test('a gift for a new project; a second Treasurer confirms it; the lead asks wi
   await expect(card.getByTestId('against-line')).toContainText('Approved budget line: K 600.00');
   await expect(card.getByTestId('against-line')).toContainText('Already requested against this line: K 0.00');
   await expect(card.getByTestId('against-line')).toContainText('Project gifts confirmed: K 800.00');
+
+  // The Treasurer recommends it; Lee (an ordinary member) hears of it on Home.
+  await card.getByRole('button', { name: /Church roof: Iron sheets/ }).click();
+  await card.getByRole('button', { name: 'Recommend' }).click();
+  await expect(card).toContainText('✓ Recommended by Tess Treasurer');
+  await openTab(lee, 'Home');
+  await expect(lee.getByText('Church roof: Iron sheets: awaiting elder')).toBeVisible({ timeout: 20_000 });
   const reqs = (await readAll('expenseRequests')).filter((r) => r.data.planId === plan.id);
   expect(reqs.map((r) => [r.data.amount, r.data.lineAmount, r.data.requestedBy !== undefined])).toEqual([
     [400, 600, true],

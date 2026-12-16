@@ -11,7 +11,7 @@
   import { addDays } from '../../../shared/attendance';
   import { kindsHandled, type CareRequest } from '../../../shared/care';
   import type { ExpenseRequest, RequestStatus } from '../../../shared/expenses';
-  import { isCare, isElder, isLeader, isTreasurer, type Role, type Tab } from '../../../shared/roles';
+  import { isCare, isElder, isTreasurer, type Role, type Tab } from '../../../shared/roles';
 
   let { uid, roles, ongo, name = '' }: { uid: string; roles: Role[]; ongo: (t: Tab) => void; name?: string } = $props();
 
@@ -58,25 +58,25 @@
           () => {},
         ),
       );
-    if (isLeader(roles))
-      stops.push(
-        onSnapshot(
-          query(expenses, where('requestedBy', '==', uid)),
-          (snap) => {
-            mine = snap.docs.map((d) => toExpense(d.id, d.data()));
-            // A request this phone has not seen before: news if it moved on within the
-            // last 30 days (it started as submitted); older ones are the baseline.
-            const since = churchDate(Date.now() - 30 * 86_400_000);
-            const fresh = mine.filter((r) => !(r.id in seen));
-            if (fresh.length)
-              save({
-                ...seen,
-                ...Object.fromEntries(fresh.map((r) => [r.id, r.date >= since ? 'submitted' : r.status])),
-              });
-          },
-          () => {},
-        ),
-      );
+    // Anyone may follow their own requests (a member who keeps a plan's budget asks too).
+    stops.push(
+      onSnapshot(
+        query(expenses, where('requestedBy', '==', uid)),
+        (snap) => {
+          mine = snap.docs.map((d) => toExpense(d.id, d.data()));
+          // A request this phone has not seen before: news if it moved on within the
+          // last 30 days (it started as submitted); older ones are the baseline.
+          const since = churchDate(Date.now() - 30 * 86_400_000);
+          const fresh = mine.filter((r) => !(r.id in seen));
+          if (fresh.length)
+            save({
+              ...seen,
+              ...Object.fromEntries(fresh.map((r) => [r.id, r.date >= since ? 'submitted' : r.status])),
+            });
+        },
+        () => {},
+      ),
+    );
     // Care requests, as the rules let each team read them.
     const col = collection(db, 'careRequests');
     const q = isElder(roles)
