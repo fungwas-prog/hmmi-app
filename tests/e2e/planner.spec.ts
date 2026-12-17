@@ -480,4 +480,10 @@ test('tasks as a tree: items under a task, what each needs, and % done from comp
   await row('Advertise').getByRole('button', { name: 'Remove Advertise' }).click();
   await expect(pat.getByTestId('task')).toHaveCount(3);
   await expect(pat.getByTestId('task-progress')).toContainText('50% done · 1 of 2 tasks');
+  // The Planner list shows the server's summary of the plan, kept up to date from the tasks.
+  await pat.getByRole('button', { name: '‹ All plans' }).click();
+  // (1 of 2 done, nothing priced once Advertise is gone.)
+  const listCard = pat.getByRole('button', { name: /Youth rally/ });
+  await expect(listCard).not.toContainText('K 450.00', { timeout: 60_000 });
+  await expect(listCard.getByTestId('plan-pct')).toHaveText('50% done');
 });

@@ -76,6 +76,22 @@ export interface PlanDoc {
   description: string | null;
   team: string | null;
   status: string;
+  /** Server-rolled-up WBS summary kept by syncPlanSummary in the background. */
+  summary?: PlanSummary | null;
+}
+
+export interface PlanSummary {
+  pct: number;
+  done: number;
+  total: number;
+  est: number;
+  approved: number;
+  spent: number;
+  overdueCount: number;
+  needQuoteCount: number;
+  waitingApprovalCount: number;
+  waitingApprovalAmount: number;
+  health: NodeHealth;
 }
 
 /** Who does something: people on the roll (ids) and names not in the app. */
@@ -395,6 +411,33 @@ export function rollupPlan(tasks: readonly PlanTask[], ctx: { today: string; eve
   const leaves: PlanTask[] = [];
   for (const n of taskTree(tasks)) collectLeaves(n, leaves);
   return rollupLeaves(leaves, true, ctx);
+}
+
+/** Compact serializable summary stored on plans/{planId} by syncPlanSummary. */
+export function planSummaryFrom(
+  tasks: readonly PlanTask[],
+  ctx: { today: string; eventDate?: string | null },
+): PlanSummary {
+  const r = rollupPlan(tasks, ctx);
+  return {
+    pct: r.pct,
+    done: r.done,
+    total: r.total,
+    est: r.est,
+    approved: r.approved,
+    spent: r.spent,
+    overdueCount: r.overdueCount,
+    needQuoteCount: r.needQuoteCount,
+    waitingApprovalCount: r.waitingApprovalCount,
+    waitingApprovalAmount: r.waitingApprovalAmount,
+    health: r.health,
+  };
+}
+
+/** Whether a stored summary still matches the tasks (the app then asks the server to refresh it). */
+export function sameSummary(a: PlanSummary | null | undefined, b: PlanSummary): boolean {
+  if (!a) return b.total === 0;
+  return (Object.keys(b) as (keyof PlanSummary)[]).every((k) => a[k] === b[k]);
 }
 
 /** Ordered leaf items under the Programme subproject branch (role === 'programme'). */

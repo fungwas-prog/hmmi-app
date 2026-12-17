@@ -2,11 +2,13 @@
 import { kindsHandled, type CareKind, type CareRequest } from './care.js';
 import { STATUS_LABEL, stepsFor, type ExpenseRequest, type RequestStatus } from './expenses.js';
 import type { IconName } from './icons.js';
-import type { Role } from './roles.js';
+import { kwacha } from './finance.js';
+import type { PlanSummary } from './planner.js';
+import { isElder, type Role } from './roles.js';
 
 export interface WaitingLine {
   key: string;
-  tab: 'expenses' | 'care';
+  tab: 'expenses' | 'care' | 'planner';
   icon: IconName;
   text: string;
 }
@@ -138,5 +140,31 @@ export function visitLines(
       icon: 'repeat',
       text: `${plural(follow, 'follow-up', 'follow-ups')} due`,
     });
+  return out;
+}
+
+export interface PlanApprovalRow {
+  id: string;
+  title: string;
+  status: string;
+  summary?: PlanSummary | null;
+}
+
+/** Quoted WBS plan items waiting for the Elders' approval (from background plan summaries). */
+export function planLines(plans: readonly PlanApprovalRow[], roles: readonly Role[]): WaitingLine[] {
+  if (!isElder(roles)) return [];
+  const out: WaitingLine[] = [];
+  for (const p of plans) {
+    if (p.status === 'done' || p.status === 'cancelled') continue;
+    const n = p.summary?.waitingApprovalCount ?? 0;
+    if (n <= 0) continue;
+    const amt = p.summary?.waitingApprovalAmount ?? 0;
+    out.push({
+      key: `plan-approve-${p.id}`,
+      tab: 'planner',
+      icon: 'programme',
+      text: `${plural(n, 'quoted item', 'quoted items')}${amt ? ` (${kwacha(amt)})` : ''} in ${p.title} to approve`,
+    });
+  }
   return out;
 }

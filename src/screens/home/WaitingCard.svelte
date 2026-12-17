@@ -7,7 +7,15 @@
   import { churchDate } from '../../../shared/attendance';
   import { toRequest as toExpense } from '../../lib/data/expenses.svelte';
   import { toRequest as toCare } from '../../lib/data/care.svelte';
-  import { careLines, expenseLines, newsLines, visitLines, type PlannedVisit } from '../../../shared/waiting';
+  import {
+    careLines,
+    expenseLines,
+    newsLines,
+    planLines,
+    visitLines,
+    type PlanApprovalRow,
+    type PlannedVisit,
+  } from '../../../shared/waiting';
   import { addDays } from '../../../shared/attendance';
   import { kindsHandled, type CareRequest } from '../../../shared/care';
   import type { ExpenseRequest, RequestStatus } from '../../../shared/expenses';
@@ -20,6 +28,7 @@
   let mine = $state<ExpenseRequest[]>([]);
   let care = $state<CareRequest[]>([]);
   let visits = $state<PlannedVisit[]>([]);
+  let plans = $state<PlanApprovalRow[]>([]);
   const today = churchDate(Date.now());
   let seen = $state<Record<string, RequestStatus>>(
     (() => {
@@ -35,6 +44,7 @@
   const lines = $derived([
     ...visitLines(visits, today, addDays(today, 1), name),
     ...expenseLines(all, uid, roles),
+    ...planLines(plans, roles),
     ...careLines(care, uid, roles),
   ]);
   const news = $derived(newsLines(mine, seen));
@@ -55,6 +65,20 @@
         onSnapshot(
           expenses,
           (snap) => (all = snap.docs.map((d) => toExpense(d.id, d.data()))),
+          () => {},
+        ),
+      );
+    if (isElder(roles))
+      stops.push(
+        onSnapshot(
+          collection(db, 'plans'),
+          (snap) =>
+            (plans = snap.docs.map((d) => ({
+              id: d.id,
+              title: String(d.get('title') ?? ''),
+              status: String(d.get('status') ?? 'planning'),
+              summary: (d.get('summary') as PlanApprovalRow['summary']) ?? null,
+            }))),
           () => {},
         ),
       );

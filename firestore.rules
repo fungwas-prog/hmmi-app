@@ -694,7 +694,7 @@ service cloud.firestore {
       function plan() { return get(/databases/$(database)/documents/plans/$(planId)).data; }
       function validPlan() {
         return data().keys().hasOnly(['kind', 'fund', 'title', 'date', 'startTime', 'endTime', 'location', 'description', 'team',
-                                      'status', 'open', 'show', 'members', 'memberIds',
+                                      'status', 'open', 'show', 'members', 'memberIds', 'summary', 'summaryAt',
                                       'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
           && data().get('kind', 'event') in ['event', 'project'] && optStr('fund', 60)
           && str(data().title, 120)
@@ -718,7 +718,8 @@ service cloud.firestore {
       }
       allow read: if isElder() || onTeam(resource.data) || (isMember() && resource.data.get('open', false) == true)
         || treasuryProject(resource.data);
-      allow create: if (isElder() || (isTreasurer() && data().get('kind', 'event') == 'project')) && validPlan();
+      allow create: if (isElder() || (isTreasurer() && data().get('kind', 'event') == 'project')) && validPlan()
+        && !('summary' in data()) && !('summaryAt' in data());
       // Rights worked out once (the rules have a budget of steps per request).
       function updateAllowed() {
         let r = rightsIn(resource.data);
@@ -727,7 +728,8 @@ service cloud.firestore {
         return (details && team) || (details && detailsOnly()) || (team && teamOnly());
       }
       allow update: if (isElder() || (isMember() && updateAllowed())) && validPlan()
-        && data().get('kind', 'event') == resource.data.get('kind', 'event');
+        && data().get('kind', 'event') == resource.data.get('kind', 'event')
+        && !('summary' in changed()) && !('summaryAt' in changed());
       allow delete: if isElder();
 
       // Gifts for a project, one per receipt or collection, kept by the server: date, fund,

@@ -1256,6 +1256,9 @@ describe('planner', () => {
     await assertFails(setDoc(doc(elder(), 'plans/bad1'), plan('u-elder', { kind: 'festival' })));
     const upd = { updatedBy: 'u-elder', updatedAt: serverTimestamp(), ...meta() };
     await assertSucceeds(updateDoc(doc(elder(), 'plans/proj1'), { fund: 'Special Projects', ...upd }));
+    // The summary is the server's: no phone writes it, not even an Elder.
+    await assertFails(updateDoc(doc(elder(), 'plans/proj1'), { summary: { pct: 100 }, ...upd }));
+    await assertFails(setDoc(doc(elder(), 'plans/bad2'), plan('u-elder', { summary: { pct: 100 } })));
     await assertFails(updateDoc(doc(elder(), 'plans/proj1'), { kind: 'event', ...upd }));
 
     const item = {

@@ -110,3 +110,51 @@ describe('visit reminders', () => {
     expect(visitLines([v('a', '2026-12-14')], '2026-12-14', '2026-12-15', 'Ann')[0]!.text).not.toContain('(you)');
   });
 });
+
+describe('planner approval lines on Home', () => {
+  it('shows quoted WBS items waiting for Elders and hides them from non-Elders', async () => {
+    const { planLines } = await import('../../shared/waiting');
+    const plans = [
+      {
+        id: 'p1',
+        title: 'Overnight Prayer',
+        status: 'planning',
+        summary: {
+          pct: 50,
+          done: 2,
+          total: 4,
+          est: 4200,
+          approved: 0,
+          spent: 0,
+          overdueCount: 0,
+          needQuoteCount: 0,
+          waitingApprovalCount: 3,
+          waitingApprovalAmount: 4200,
+          health: 'attention' as const,
+        },
+      },
+      {
+        id: 'p2',
+        title: 'Old Event',
+        status: 'done',
+        summary: {
+          pct: 100,
+          done: 2,
+          total: 2,
+          est: 100,
+          approved: 0,
+          spent: 0,
+          overdueCount: 0,
+          needQuoteCount: 0,
+          waitingApprovalCount: 1,
+          waitingApprovalAmount: 100,
+          health: 'attention' as const,
+        },
+      },
+    ];
+    expect(planLines(plans, ['elder']).map((l) => [l.tab, l.text])).toEqual([
+      ['planner', '3 quoted items (K 4,200.00) in Overnight Prayer to approve'],
+    ]);
+    expect(planLines(plans, ['member'])).toEqual([]);
+  });
+});

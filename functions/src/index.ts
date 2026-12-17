@@ -122,6 +122,7 @@ export const signOutDevices = onCall(async (req) => {
 });
 export { notify, remindPlan } from './push.js';
 export { refreshProject } from './projects.js';
+export { refreshPlanSummary } from './planSummary.js';
 
 /**
  * For testing (the Test copy only): an Admin signs in as another account, to see the

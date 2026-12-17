@@ -18,7 +18,7 @@
     type TeamMember,
   } from '../../../shared/planner';
   import { addDays } from '../../../shared/attendance';
-  import { DEFAULT_FUNDS } from '../../../shared/finance';
+  import { DEFAULT_FUNDS, kwacha } from '../../../shared/finance';
   import { isElder, isTreasurer, type Role } from '../../../shared/roles';
   import { syncPlanActivity } from '../../lib/planActivity';
   import Plan from './Plan.svelte';
@@ -97,6 +97,7 @@
         budget: vis(show.budget, 'team'),
       },
       members: (d.members as Record<string, TeamMember> | undefined) ?? {},
+      summary: (d.summary as PlanDoc['summary']) ?? null,
     };
   }
 
@@ -359,9 +360,24 @@
             ? ` · ${p.startTime}`
             : ''} · {countdown(p.date, today)}
         </span>
-        <span class="status s-{p.status}">
-          {p.status === 'ready' ? 'Ready' : p.status === 'cancelled' ? 'Cancelled' : 'Planning'}
-        </span>
+        <div class="card-foot">
+          <span class="status s-{p.status}">
+            {p.status === 'ready' ? 'Ready' : p.status === 'cancelled' ? 'Cancelled' : 'Planning'}
+          </span>
+          {#if p.summary && p.summary.total > 0}
+            <span class="pill" data-testid="plan-pct">{p.summary.pct}% done</span>
+            {#if p.summary.est > 0}<span class="pill">{kwacha(p.summary.est)}</span>{/if}
+            <span class="pill h-{p.summary.health}">
+              {p.summary.waitingApprovalCount
+                ? `${p.summary.waitingApprovalCount} for Elders`
+                : p.summary.overdueCount
+                  ? `${p.summary.overdueCount} overdue`
+                  : p.summary.health === 'on-track'
+                    ? 'On track'
+                    : 'Needs attention'}
+            </span>
+          {/if}
+        </div>
       </button>
     {/each}
     {#if past.length}
@@ -533,6 +549,36 @@
     cursor: pointer;
   }
   .error {
+    color: var(--c-bad);
+  }
+  .card-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: 0.25rem;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: var(--c-bg);
+    color: var(--c-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .pill.h-on-track {
+    background: var(--c-ok-bg);
+    color: var(--c-ok);
+  }
+  .pill.h-attention {
+    background: color-mix(in srgb, var(--c-wait) 15%, var(--c-surface));
+    color: var(--c-wait);
+  }
+  .pill.h-blocked {
+    background: color-mix(in srgb, var(--c-bad) 14%, var(--c-surface));
     color: var(--c-bad);
   }
 </style>

@@ -44,6 +44,9 @@
     programmeItemsFromTree,
     rollupNode,
     rollupPlan,
+    planSummaryFrom,
+    type PlanSummary,
+    sameSummary,
     runSheetPacing,
     progressOf,
     branchBudget,
@@ -58,7 +61,7 @@
   } from '../../../shared/planner';
   import { isElder, isTreasurer, type Role } from '../../../shared/roles';
   import { checkRequest, totalsFrom, type Allocation, type Totals } from '../../../shared/projects';
-  import { refreshProject } from '../../lib/projects';
+  import { refreshPlanSummary, refreshProject } from '../../lib/projects';
   import { syncPlanActivity } from '../../lib/planActivity';
   import { planActivityId } from '../../../shared/activities';
   import { callName } from '../../../shared/duplicates';
@@ -111,6 +114,7 @@
   let receiptsOf = $state('');
   let programme = $state<ProgrammeItem[]>([]);
   let tasks = $state<PlanTask[]>([]);
+  let tasksReady = $state(false);
   let budget = $state<BudgetLine[]>([]);
   let people = $state<Map<string, { name: string; phone: string | null }>>(new Map());
   let reqStatus = $state<Record<string, RequestStatus>>({});
@@ -252,7 +256,29 @@
         requestId: s(d.get('requestId')),
         hired: d.get('hired') === true,
       }));
+      tasksReady = true;
     });
+  });
+  // The summary on the Planner list and Home is the server's; when it no longer matches
+  // the tasks here (a change made, or a date passed), the server is asked to refresh it.
+  // One ask at a time; it goes ahead even if the plan is closed meanwhile, with the latest
+  // summary worked out here (kept outside the component, which may be gone by then).
+  let summaryAsked = '';
+  let summaryTimer: ReturnType<typeof setTimeout> | null = null;
+  let summaryWant: PlanSummary | null = null;
+  $effect(() => {
+    if (!tasksReady) return;
+    const want = planSummaryFrom(tasks, { today, eventDate: plan.date || null });
+    summaryWant = want;
+    if (sameSummary(plan.summary, want)) return;
+    const key = JSON.stringify(want);
+    if (key === summaryAsked || summaryTimer) return;
+    const planId = plan.id;
+    summaryTimer = setTimeout(() => {
+      summaryTimer = null;
+      summaryAsked = JSON.stringify(summaryWant);
+      void refreshPlanSummary(planId, (got) => !summaryWant || sameSummary(got, summaryWant));
+    }, 2500);
   });
   $effect(() => {
     if (!see.budget) return;

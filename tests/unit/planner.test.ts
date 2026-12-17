@@ -444,3 +444,31 @@ describe('live run-sheet pacing and WBS budget lens', () => {
     expect(pricedLeavesFromTree(tasks).map((x) => x.id)).toEqual(['gen', 'fuel']);
   });
 });
+
+describe('background plan summary', () => {
+  it('produces compact serializable summary metrics for plans/{id}', async () => {
+    const { planSummaryFrom } = await import('../../shared/planner');
+    const t = (id: string, extra: Record<string, unknown> = {}) =>
+      ({ id, title: id, due: null, done: false, whoIds: [], whoOthers: [], ...extra }) as never;
+    const sum = planSummaryFrom(
+      [
+        t('a', { done: true, budget: 500, quote: 'Shop A', status: 'bought', spent: 480 }),
+        t('b', { budget: 1200, quote: 'Shop B', status: 'proposed' }),
+      ],
+      { today: '2026-12-16', eventDate: '2026-12-20' },
+    );
+    expect(sum).toEqual({
+      pct: 50,
+      done: 1,
+      total: 2,
+      est: 1700,
+      approved: 500,
+      spent: 480,
+      overdueCount: 0,
+      needQuoteCount: 0,
+      waitingApprovalCount: 1,
+      waitingApprovalAmount: 1200,
+      health: 'attention',
+    });
+  });
+});
