@@ -148,6 +148,11 @@
       <h2 id="appr-title" class="visually-hidden">Approvals</h2>
       {#if isLeader(data.roles)}
         <button class="btn btn-primary" onclick={() => (asking = true)}>+ Raise a request</button>
+      {:else}
+        <p class="muted mine">
+          Your own money requests and where each has got to. To ask for money for an event or project, open its card in
+          the Planner and use Money request.
+        </p>
       {/if}
     </div>
     {#if decider}
@@ -172,7 +177,11 @@
         <summary>
           <b>{title}: {rows.length}</b>{#if rows.length}<span class="muted"> · {kwacha(total(rows))}</span>{/if}
         </summary>
-        {#if !rows.length}<p class="muted empty">Nothing is waiting for approval.</p>{/if}
+        {#if !rows.length}
+          <p class="muted empty">
+            {decider ? 'Nothing is waiting for approval.' : 'None of your requests is waiting.'}
+          </p>
+        {/if}
         {#each rows as r (r.id)}
           {@const steps = stepsFor(r, data.uid, data.roles)}
           {@const wait = waitingFor(r)}
@@ -405,6 +414,10 @@
     padding: 0.8rem 0.9rem;
     display: grid;
     gap: 0.6rem;
+  }
+  .mine {
+    margin: 0;
+    flex: 1;
   }
   .ph-row {
     display: flex;

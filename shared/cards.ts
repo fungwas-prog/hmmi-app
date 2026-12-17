@@ -64,7 +64,7 @@ export const CARD_TYPES: Record<
     ],
   },
   program: {
-    label: 'Program item',
+    label: 'Programme item',
     pay: true,
     cost: () => 0,
     fields: [

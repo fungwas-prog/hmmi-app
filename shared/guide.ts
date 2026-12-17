@@ -3,7 +3,7 @@
  * Topics carry the roles they are for, so each person sees theirs first.
  */
 import type { IconName } from './icons.js';
-import { PLANNER_ON, type Role, type Tab } from './roles.js';
+import type { Role, Tab } from './roles.js';
 
 export interface GuideTopic {
   id: string;
@@ -126,11 +126,11 @@ export const GUIDE: GuideTopic[] = [
     steps: [
       'Everything is a card, and cards sit inside other cards: an event, its Programme, each item in it. Tap a card’s name to open or close it. The numbers at the top add up what is committed, paid and still owed, and how many cards are ticked done.',
       'An Elder starts an event or a project (+ New event or project) and names who leads it; the Treasury can start a project. Details on the event changes its date, venue, theme and team.',
-      '+ Add card: type a name and the type is guessed (a program item, a person, a hire, a purchase, building work, a speaker, refreshments, a permit). Change it before adding if it is wrong.',
+      '+ Add card: type a name and the type is guessed (a programme item, a person, a hire, a purchase, building work, a speaker, refreshments, a permit). Change it before adding if it is wrong.',
       'Details on a card asks only for what its type needs. Yellow tags say what is still missing; red means money owed or someone who declined; green Ready means nothing is missing. Tick a card when it is done.',
       'Reminders lists the dates coming up, with a WhatsApp or SMS message ready for the person responsible. Blockers lists what is missing; Transport, who needs transport money.',
       'Team and access (on a card’s Details): whoever keeps the event’s team can set up a team on any card. Its lead sees and changes everything in that item; each member sees and edits only their own cards or everything, with or without money. “View as” shows the planner as that person sees it.',
-      'Program lays out the program items in time order to print. On the night it shows a countdown for the item running; tick each item off and add notes as you go.',
+      'Programme lays out the programme items in time order to print. On the night it shows a countdown for the item running; tick each item off and add notes as you go.',
     ],
   },
   {
@@ -189,16 +189,15 @@ export const GUIDE: GuideTopic[] = [
     id: 'expenses',
     icon: 'expenses',
     title: 'Approvals: asking for money',
-    for: ['usher', 'deacon', 'care', 'treasurer', 'elder'],
+    for: 'everyone',
     steps: [
-      'Approvals → + Raise a request: what it is for, the amount, the kind of expense and when it is needed. Add a photo of the quotation.',
-      'The app says who must approve before you send it. K500 or less, or a routine expense (fuel, transport refund, cleaning materials, airtime and data, stationery): straight to the Treasury. Raised by a Treasurer: another Treasurer approves. Anything else: two Elders.',
+      'Approvals shows your own money requests and where each has got to. Elders and Treasurers see them all. For an event or project, ask from its card in the Planner (Details → Money request).',
+      'Church workers also raise requests here. Approvals → + Raise a request: what it is for, the amount, the kind of expense and when it is needed. Add a photo of the quotation.',
+      'The app says who must approve before you send it. A small amount (K500 or less, unless the Admin changed the limit) or a routine expense (fuel, transport refund, cleaning materials, airtime and data, stationery) goes straight to the Treasury. Raised by a Treasurer: another Treasurer approves. Anything else: the Elders (two, unless changed).',
       'No one approves their own request. An approval or payment waits until the cash in hand covers it. Home shows what is waiting, and the app notifies you.',
       'Once approved, the Treasurer pays it in Finance › Payments. Then add the receipt and a photo of what was bought.',
     ],
-    tips: [
-      'The Admin can change the K500 limit, the routine list and the number of Elders (Approvals → Approval rules).',
-    ],
+    tips: ['The Admin can change the limit, the routine list and the number of Elders (Approvals → Approval rules).'],
   },
   {
     id: 'deacons',
@@ -207,9 +206,9 @@ export const GUIDE: GuideTopic[] = [
     for: ['deacon', 'elder', 'treasurer'],
     steps: [
       'The asset register: everything the church owns, where it is and its condition, with photos. + Add item adds one.',
-      '“Needs attention” lists what is broken or worn. Plan repair / replacement with what it will cost; Turn into cash request sends it to the Treasury; mark it Repaired or Replaced when done.',
+      '“Needs attention” lists what is broken or worn. Plan repair / replacement with what it will cost; Turn into money request sends it to the Treasury (it then goes through Approvals); mark it Repaired or Replaced when done.',
       'Help requests come to the Deacons in Care: a member asking for practical help, or what a care visit needs that is not money (a hamper, chairs, a tent). Take one, then mark it done.',
-      'In the Planner, a Deacon is often a Budget contributor: adds and prices their own items (water, toilets, candles) under the task given to them, for the Elders to approve.',
+      'In the Planner, a Deacon is often on a card (water, toilets, candles): they fill in its details and tick it off, and can ask the Treasury for it from the card.',
     ],
   },
   {
@@ -302,6 +301,6 @@ export function guideFor(roles: readonly Role[], q = ''): { mine: GuideTopic[]; 
   const isMine = (t: GuideTopic) =>
     t.for === 'everyone' || roles.includes('admin') || t.for.some((r) => roles.includes(r));
   // The Planner's topic only while the Planner is on.
-  const found = GUIDE.filter((t) => match(t) && (PLANNER_ON || t.id !== 'planner'));
+  const found = GUIDE.filter(match);
   return { mine: found.filter(isMine), other: found.filter((t) => !isMine(t)) };
 }

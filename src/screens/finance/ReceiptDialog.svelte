@@ -5,7 +5,8 @@
   import { METHODS, incomeFunds, kwacha, parseAmount, receiptText, type Entry } from '../../../shared/finance';
   import type { FinanceData } from '../../lib/data/finance.svelte';
   import ProjectPick from './ProjectPick.svelte';
-  import { recall, remember, serviceFor, whatsAppTo } from './remember';
+  import { recall, remember, serviceFor } from './remember';
+  import { whatsApp } from '../../../shared/messages';
 
   let { data, today, onclose }: { data: FinanceData; today: string; onclose: () => void } = $props();
 
@@ -83,7 +84,7 @@
     const phone =
       person?.phone ?? (asFamily ? data.people.find((p) => p.familyId === familyId && p.phone)?.phone : null);
     const entry = { id, date, fund, amount: amt, method, reference: reference.trim() || null, asFamily } as Entry;
-    last = { id, who: shown, amount: amt, link: whatsAppTo(phone ?? null, receiptText(entry, shown)) };
+    last = { id, who: shown, amount: amt, link: whatsApp(phone ?? null, receiptText(entry, shown)) };
     // Ready for the next person.
     who = '';
     amount = '';

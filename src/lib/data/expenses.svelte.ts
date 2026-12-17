@@ -168,7 +168,7 @@ export class ExpensesData {
       },
       byFields: ['requestedBy'],
       stamp: ['createdAt'],
-      label: `Expense request ${id}`,
+      label: `Money request ${id}`,
     });
     notifyOthers('expense', id);
     void refreshTreasury();

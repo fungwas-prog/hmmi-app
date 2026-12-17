@@ -44,8 +44,15 @@
   });
   onDestroy(() => stop?.());
 
-  const PART_LABEL: Record<Part, string> = { programme: 'Programme', tasks: 'Tasks', budget: 'Budget' };
-  const label = (r: Right) => (r === 'lead' ? 'Everything' : RIGHTS[r].split(' (')[0]);
+  // What the whole church sees of an open plan (its programme is among its cards).
+  const PART_LABEL: Partial<Record<Part, string>> = { tasks: 'The cards', budget: 'The money' };
+  // 'budget' and 'lines' are rights from the earlier Planner, kept on plans that have them.
+  const OLD: Partial<Record<Right, string>> = {
+    budget: 'Budget (earlier Planner)',
+    lines: 'Own budget lines (earlier Planner)',
+  };
+  const label = (r: Right) =>
+    r === 'lead' ? 'Everything' : r in RIGHTS ? RIGHTS[r as keyof typeof RIGHTS].split(' (')[0] : (OLD[r] ?? r);
 
   function add() {
     const p = ROLE_PRESETS.find((x) => x.role === preset);

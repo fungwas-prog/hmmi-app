@@ -464,23 +464,15 @@ service cloud.firestore {
     // A card in the plan's task tree (fromTask) is asked for as below.
     function validPlanRequest(d, planId, lineId) {
       return d.get('fromTask', false) == true
-        ? planLine(d, true, get(/databases/$(database)/documents/plans/$(planId)).data,
-            get(/databases/$(database)/documents/plans/$(planId)/tasks/$(lineId)).data)
-        : planLine(d, false, get(/databases/$(database)/documents/plans/$(planId)).data,
-            get(/databases/$(database)/documents/plans/$(planId)/budget/$(lineId)).data);
+        && planLine(d, get(/databases/$(database)/documents/plans/$(planId)).data,
+             get(/databases/$(database)/documents/plans/$(planId)/tasks/$(lineId)).data);
     }
     // A card asks for its unpaid balance (with the cards under it): the request itself goes
     // to the approvers, so the card's price needs no approval first. Those who keep the cards
-    // or the budget ask, or the person on the card.
-    function planLine(d, fromTask, p, line) {
-      return fromTask
-        ? (d.lineAmount is int || d.lineAmount is float) && d.amount <= d.lineAmount
-          && ((myPerson() in line.get('whoIds', []) && onTeam(p)) || can(p, 'tasks') || can(p, 'budget'))
-        : planLineAmount(d, fromTask, p, line, line.amount);
-    }
-    function planLineAmount(d, fromTask, p, line, amount) {
-      return line.get('status', 'proposed') == 'approved' && d.amount <= amount && d.lineAmount == amount
-        && ((fromTask && myPerson() in line.get('whoIds', []) && onTeam(p)) || can(p, 'budget'));
+    // ask, or the person on the card.
+    function planLine(d, p, line) {
+      return line != null && (d.lineAmount is int || d.lineAmount is float) && d.amount <= d.lineAmount
+        && ((myPerson() in line.get('whoIds', []) && onTeam(p)) || can(p, 'tasks') || can(p, 'budget'));
     }
     function optIn(d, f, max) { return d.get(f, null) == null || (d[f] is string && d[f].size() <= max); }
     function newRequest(d) {
@@ -724,22 +716,10 @@ service cloud.firestore {
         && optStr('who', 300);
     }
 
-    // A programme Elders publish for everyone (Home → the event → Programme).
-    match /programmes/{planId} {
-      allow read: if isMember();
-      allow create, update: if isElder()
-        && data().keys().hasOnly(['title', 'date', 'startTime', 'endTime', 'location', 'theme', 'items',
-                                  'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
-        && str(data().title, 120) && isDate(data().date) && optStr('startTime', 5) && optStr('endTime', 5)
-        && optStr('location', 200) && optStr('theme', 300) && data().items is list && data().items.size() <= 60
-        && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
-      allow delete: if isElder();
-    }
-
     // A plan's team: members[personId] = { name, role, rights }, rights from
-    // 'lead' (everything), 'details', 'programme', 'tasks', 'budget', 'team'.
-    // Elders can do everything. A plan is for its team, or open to the whole church,
-    // with each part (programme, tasks, budget) shown to everyone or kept to the team.
+    // 'lead' (everything), 'details', 'programme' (runs it on the day), 'tasks' (its cards),
+    // 'team'. Elders can do everything. A plan is for its team, or open to the whole church,
+    // with its cards and its money each shown to everyone or kept to the team.
     function rightsIn(p) { return p.get('members', {}).get(myPerson(), {}).get('rights', []); }
     function can(p, r) {
       let mine = rightsIn(p);
@@ -806,17 +786,6 @@ service cloud.firestore {
         allow write: if false;
       }
 
-      match /programme/{itemId} {
-        allow read: if sees(plan(), 'programme');
-        allow create, update: if can(plan(), 'programme')
-          && data().keys().hasOnly(['order', 'time', 'item', 'who', 'whoIds', 'whoOthers', 'notes',
-                                    'ready', 'done', 'doneAt', 'opId', 'device', 'tapAt'])
-          && data().order is int && optStr('time', 5) && str(data().item, 200) && optStr('notes', 500)
-          // The run sheet: confirmed ready, and done (at what time) on the day.
-          && data().get('ready', false) is bool && data().get('done', false) is bool && optStr('doneAt', 5)
-          && validWho() && opMeta();
-        allow delete: if can(plan(), 'programme');
-      }
       // Tasks (WBS tree): those with the tasks right keep the tree; assigned team members
       // update only their own item (ticking done, confirming, pricing/quoting, or marking bought);
       // Elders approve priced leaf items once quoted.
@@ -952,69 +921,6 @@ service cloud.firestore {
                             || (onTeam(plan()) && myPerson()
                                 in get(/databases/$(database)/documents/plans/$(planId)/tasks/$(taskId)).data.get('whoIds', [])))
             && validFile('plans/' + planId + '/' + taskId + '/', '^(image/.+|application/pdf)$');
-          allow update, delete: if false;
-        }
-      }
-      // A budget line: an estimate and who buys it. Elders approve or turn it down; the
-      // buyer then records what it cost. Changing an approved estimate sends it back for approval.
-      match /budget/{lineId} {
-        function line() {
-          return data().keys().hasOnly(['item', 'amount', 'who', 'whoIds', 'whoOthers', 'status', 'decidedBy', 'spent',
-                                        'requestId', 'quote', 'opId', 'device', 'tapAt'])
-            && optStr('quote', 300)
-            && str(data().item, 200) && (data().amount is int || data().amount is float)
-            && data().amount >= 0 && data().amount < 100000000 && optStr('requestId', 40)
-            && data().get('status', 'proposed') in ['proposed', 'approved', 'rejected', 'bought']
-            && optStr('decidedBy', 120)
-            && (data().get('spent', null) == null || ((data().spent is int || data().spent is float) && data().spent >= 0))
-            && validWho() && opMeta();
-        }
-        function was() { return resource.data.get('status', 'proposed'); }
-        // Approved only once priced and quoted (where the price comes from).
-        function quotedIfApproving(before) {
-          return data().get('status', 'proposed') != 'approved' || before == 'approved'
-            || data().amount > 0;
-        }
-        // Their own lines only ('lines'): named on the line, which waits for the Elders.
-        function ownsLine(p) {
-          return isMember() && 'lines' in rightsIn(p) && myPerson() in data().get('whoIds', [])
-            && data().get('status', 'proposed') == 'proposed';
-        }
-        allow read: if sees(plan(), 'budget') || treasuryProject(plan());
-        allow create: if line() && (
-          (can(plan(), 'budget') && (data().get('status', 'proposed') == 'proposed' || (isElder() && quotedIfApproving('proposed'))))
-          || (ownsLine(plan()) && data().get('requestId', null) == null && data().get('spent', null) == null));
-        // Worked out once (the rules have a budget of steps per request). Only an Elder can make
-        // a line approved, so the quote is checked on that path alone.
-        function lineUpdate() {
-          let p = plan();
-          let w = was();
-          let st = data().get('status', 'proposed');
-          let named = myPerson() in resource.data.get('whoIds', []);
-          let r = rightsIn(p);
-          let keeper = isMember() && ('budget' in r || 'lead' in r);
-          return (isElder() && quotedIfApproving(w))
-            || (keeper && (
-                  (st == w && (w != 'approved' || data().amount == resource.data.amount) && w != 'bought')
-                  || (w == 'approved' && st == 'bought' && data().amount == resource.data.amount)
-                  || (w in ['approved', 'rejected'] && st == 'proposed')))
-            // The buyer records the purchase.
-            || (named && w == 'approved' && st == 'bought' && myPerson() in p.get('memberIds', [])
-                && changed().hasOnly(['status', 'spent', 'opId', 'device', 'tapAt']))
-            // One's own line: changed while waiting, or sent back to wait for the Elders again.
-            || (named && isMember() && 'lines' in r && myPerson() in data().get('whoIds', []) && st == 'proposed'
-                && w != 'bought' && !('requestId' in changed()) && !('spent' in changed()));
-        }
-        allow update: if line() && lineUpdate();
-        allow delete: if ((can(plan(), 'budget') || ('lines' in rightsIn(plan())
-            && myPerson() in resource.data.get('whoIds', []))) && was() == 'proposed') || isElder();
-
-        // Receipts and photos of what was bought, from the buyer or whoever keeps the budget.
-        match /files/{fileId} {
-          function lineDoc() { return get(/databases/$(database)/documents/plans/$(planId)/budget/$(lineId)).data; }
-          allow read: if sees(plan(), 'budget');
-          allow create: if (can(plan(), 'budget') || (onTeam(plan()) && myPerson() in lineDoc().get('whoIds', [])))
-            && validFile('plans/' + planId + '/' + lineId + '/', '^(image/.+|application/pdf)$');
           allow update, delete: if false;
         }
       }

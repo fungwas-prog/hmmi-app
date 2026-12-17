@@ -173,7 +173,7 @@ export class VisitsData {
         },
         byFields: ['requestedBy'],
         stamp: ['createdAt'],
-        label: `Expense request ${expenseId}`,
+        label: `Money request ${expenseId}`,
       });
       notifyOthers('expense', expenseId);
     }

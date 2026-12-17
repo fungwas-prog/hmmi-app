@@ -69,7 +69,7 @@ test('an event as cards: details, blockers, money, the program on the night', as
   await addCard(plan, pat, 'Programme');
   await card(pat, 'Programme').getByRole('button', { name: 'Programme General', exact: true }).click();
   await addCard(card(pat, 'Programme'), pat, 'Opening prayer');
-  await expect(card(pat, 'Opening prayer')).toContainText('Program item');
+  await expect(card(pat, 'Opening prayer')).toContainText('Programme item');
   await expect(card(pat, 'Opening prayer')).toContainText('No start time');
   await addCard(plan, pat, 'Hire genset');
   await expect(card(pat, 'Hire genset')).toContainText('Hire');
@@ -136,7 +136,7 @@ test('an event as cards: details, blockers, money, the program on the night', as
   await pat.getByRole('button', { name: '← Back to planner' }).click();
 
   // The program for the night: the item in order, crossed out with the time.
-  await pat.getByRole('button', { name: 'Program ›' }).click();
+  await pat.getByRole('button', { name: 'Programme ›' }).click();
   const sheet = pat.getByTestId('program-sheet');
   await expect(sheet.getByTestId('program-item')).toContainText('Opening prayer');
   await expect(sheet.getByTestId('program-item')).toContainText('21:00 – 21:15');
@@ -147,7 +147,7 @@ test('an event as cards: details, blockers, money, the program on the night', as
   await shot(pat, 'pl-4-program');
   await sheet.getByRole('button', { name: 'Cross out: Opening prayer' }).click();
   await expect(sheet.getByTestId('program-item')).toContainText('Done at');
-  await expect(pat.getByTestId('countdown')).toContainText('Program finished');
+  await expect(pat.getByTestId('countdown')).toContainText('Programme finished');
 
   // What is stored: the card's type, its details, its cost and payment.
   await expect

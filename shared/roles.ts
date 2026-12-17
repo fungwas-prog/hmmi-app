@@ -55,8 +55,6 @@ export const ELDER_GRANTABLE: readonly Role[] = ['member', 'usher', 'deacon', 'c
 /** Sessions: everyone signs in again after 30 days; Treasurer and Admin after 7. */
 export const SESSION_DAYS = 30;
 export const STRONG_SESSION_DAYS = 7;
-/** Approving money needs a sign-in within the last few minutes. */
-export const RECENT_SIGN_IN_MINUTES = 10;
 
 export function sessionDays(roles: readonly Role[]): number {
   return isTreasurer(roles) ? STRONG_SESSION_DAYS : SESSION_DAYS;
@@ -98,12 +96,6 @@ export const canMerge = (roles: readonly Role[]) => isUsher(roles);
 /** Anyone with a church role beyond member can ask for church money (Version 55's rule). */
 export const isLeader = (roles: readonly Role[]) => roles.some((r) => r !== 'member');
 
-/**
- * The Planner, switched off while it is redesigned (its plans, tasks and money stay as they
- * are; Finance still records gifts for a project). Set to true to bring it back.
- */
-export const PLANNER_ON = true;
-
 /** Every screen this person can use, in order of importance. */
 export function screensFor(roles: readonly Role[]): Tab[] {
   const wanted: Tab[] = ['home'];
@@ -115,8 +107,8 @@ export function screensFor(roles: readonly Role[]): Tab[] {
   wanted.push('care', 'library');
   if (isLeader(roles)) wanted.push('expenses');
   // Everyone sees the plans open to them; leaders and Elders work on them.
-  if (PLANNER_ON) wanted.push('planner');
-  // Any member who keeps a plan's budget may ask against it: they follow their requests
+  wanted.push('planner');
+  // Anyone on a card may ask the Treasury for it (from the Planner): they follow their requests
   // and add receipts here (under More; new requests outside a plan stay with leaders).
   wanted.push('expenses');
   if (has(roles, 'deacon') || isElder(roles) || isTreasurer(roles)) wanted.push('deacons');

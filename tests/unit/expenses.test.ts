@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FILTERS, expenseFunds, requestNumber, stepsFor, waitingFor, type ExpenseRequest } from '../../shared/expenses';
+import { expenseFunds, requestNumber, stepsFor, waitingFor, type ExpenseRequest } from '../../shared/expenses';
 
 const req = (o: Partial<ExpenseRequest> = {}): ExpenseRequest => ({
   id: 'REQ-2026-AAAAA',
@@ -54,13 +54,11 @@ describe('request steps', () => {
     expect(stepsFor(req({ requestedBy: 'u-both' }), 'u-both', both)).toEqual([]);
   });
 
-  it('says who it waits for, and filters', () => {
+  it('says who it waits for', () => {
     expect(waitingFor(req())).toBe('Needs 2 Elders: 0 of 2 so far.');
     expect(waitingFor(req({ approverIds: ['u-el'] }))).toBe('Needs 2 Elders: 1 of 2 so far.');
     expect(waitingFor(req({ route: 'treasurer', need: 1 }))).toBe('Needs another Treasurer to approve it.');
     expect(waitingFor(req({ status: 'paid' }))).toBeNull();
-    expect(FILTERS.open(req({ status: 'approved' }))).toBe(true);
-    expect(FILTERS.open(req({ status: 'paid' }))).toBe(false);
   });
 
   it('numbers requests on the phone and lists expense categories', () => {

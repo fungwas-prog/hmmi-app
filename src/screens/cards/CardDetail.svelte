@@ -127,9 +127,7 @@
       }),
     );
   }
-  const phoneFor = (name: string, personId: string | null) =>
-    data.phoneOf(personId) ??
-    data.phoneOf([...data.roll.entries()].find(([, p]) => normName(p.name) === normName(name))?.[0] ?? null);
+  const phoneFor = (name: string, personId: string | null) => data.phoneFor(name, personId);
 
   // Reminder: the next date on the card, and a ready-written message to each person on it.
   const today = churchDate(Date.now());

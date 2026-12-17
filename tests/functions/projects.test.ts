@@ -153,34 +153,6 @@ describe('Treasury-funded projects', () => {
     expect((await pat.refresh({ planId: 'night' })).data).toEqual({ ok: true });
     expect(await read('plans/night/money/totals')).toMatchObject({ project: false, confirmed: 0 });
   });
-
-  it('keeps a plan’s summary from its task tree', async () => {
-    // Pat, made an Admin above.
-    const pat = await phone('pat');
-    const task = (title: string, extra: Record<string, unknown> = {}) => ({
-      title,
-      whoIds: [],
-      whoOthers: [],
-      due: null,
-      done: false,
-      ...extra,
-    });
-    await seed('plans/night/tasks/sound', task('Sound'));
-    await seed('plans/night/tasks/mics', task('Mics', { parentId: 'sound', budget: 1200, quote: 'Shop B' }));
-    await seed('plans/night/tasks/cables', task('Cables', { parentId: 'sound', done: true }));
-    const fns = getFunctions(pat.auth.app, 'africa-south1');
-    const call = httpsCallable<unknown, { ok?: boolean }>(fns, 'refreshPlanSummary');
-    expect((await call({ planId: 'night' })).data).toMatchObject({ ok: true });
-    expect((await read('plans/night'))?.summary).toMatchObject({
-      pct: 50,
-      done: 1,
-      total: 2,
-      est: 1200,
-      waitingApprovalCount: 1,
-      waitingApprovalAmount: 1200,
-    });
-    await expect(call({ planId: '../x' })).rejects.toMatchObject({ code: 'functions/invalid-argument' });
-  });
 });
 
 describe('Treasury summary', () => {

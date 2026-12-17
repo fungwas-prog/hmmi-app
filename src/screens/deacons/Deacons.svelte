@@ -97,7 +97,7 @@
             requestId: s(d.get('requestId')),
           }));
           ready = true;
-          // Where each cash request has got to (readable by whoever asked, the Treasury and Elders).
+          // Where each money request has got to (readable by whoever asked, the Treasury and Elders).
           for (const a of assets)
             if (a.requestId)
               void getDoc(doc(db, 'expenseRequests', a.requestId))
@@ -252,9 +252,9 @@
       },
       byFields: ['requestedBy'],
       stamp: ['createdAt'],
-      label: `Expense request ${id}`,
+      label: `Money request ${id}`,
     });
-    await write({ ...a, planStatus: 'requested', requestId: id }, `Cash request for ${a.name}`);
+    await write({ ...a, planStatus: 'requested', requestId: id }, `Money request for ${a.name}`);
     say(`Request ${id} sent for approval`);
   }
 
@@ -316,7 +316,7 @@
             ? ` · by ${a.planNeededBy}`
             : ''}{a.planNote ? ` — ${a.planNote}` : ''}
           {#if a.planStatus === 'requested'}
-            <br /><Icon name="cash" size={16} /> Cash request {a.requestId}{a.requestId && requestStatus[a.requestId]
+            <br /><Icon name="cash" size={16} /> Money request {a.requestId}{a.requestId && requestStatus[a.requestId]
               ? ` · ${STATUS_LABEL[requestStatus[a.requestId]!]}`
               : ''}
           {/if}
@@ -353,7 +353,7 @@
           {/if}
           {#if a.planStatus === 'planned' && a.planCost > 0}
             <button class="btn small btn-primary" onclick={() => toRequest(a)}>
-              {#if sure === a.id}Tap again to send{:else}<Icon name="cash" size={18} /> Turn into cash request{/if}
+              {#if sure === a.id}Tap again to send{:else}<Icon name="cash" size={18} /> Turn into money request{/if}
             </button>
           {/if}
           {#if a.planStatus === 'planned' || a.planStatus === 'requested'}

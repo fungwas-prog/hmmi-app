@@ -39,18 +39,6 @@ export const DEFAULT_MEETINGS: Meeting[] = [
   { name: 'Holy Communion', slug: 'holy-communion', days: [6], label: '1st' },
 ];
 
-export interface AttendanceRecord {
-  serviceId: string;
-  serviceDate: string;
-  meeting: string;
-  personId: string;
-  state: AttendanceState;
-  reason?: AwayReason | null;
-  note?: string | null;
-  by: string;
-  tapAt: { toMillis(): number };
-}
-
 export function slugify(name: string): string {
   return (
     name

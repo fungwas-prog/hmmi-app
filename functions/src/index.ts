@@ -120,9 +120,8 @@ export const signOutDevices = onCall(async (req) => {
     .set({ signedOutAt: FieldValue.serverTimestamp(), signedOutBy: req.auth.uid }, { merge: true });
   return { ok: true };
 });
-export { notify, remindPlan } from './push.js';
+export { notify } from './push.js';
 export { refreshProject } from './projects.js';
-export { refreshPlanSummary } from './planSummary.js';
 export { refreshTreasury } from './treasury.js';
 
 /**

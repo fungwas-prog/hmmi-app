@@ -72,7 +72,7 @@ describe('waiting for you', () => {
   it('tells you when your own request moves on', () => {
     const mine = [req('a', 'approved'), req('b', 'rejected', { declineNote: 'No funds' }), req('c', 'submitted')];
     expect(newsLines(mine, { a: 'submitted', b: 'submitted', c: 'submitted' }).map((n) => n.text)).toEqual([
-      'Paint: approved · to pay',
+      'Paint: approved, waiting to be paid',
       'Paint: declined — “No funds”',
     ]);
     expect(newsLines(mine, {})).toEqual([]);

@@ -26,10 +26,3 @@ export function serviceFor(meetings: { name: string; days: number[] }[], date: s
   const day = new Date(`${date}T12:00:00Z`).getUTCDay();
   return meetings.find((m) => m.days.includes(day))?.name ?? meetings[0]?.name ?? '';
 }
-
-/** A WhatsApp link to a Zambian phone number (097…, +26097…), or null. */
-export function whatsAppTo(phone: string | null, text: string): string | null {
-  const digits = (phone ?? '').replace(/\D/g, '');
-  if (digits.length < 9) return null;
-  return `https://wa.me/260${digits.slice(-9)}?text=${encodeURIComponent(text)}`;
-}

@@ -22,7 +22,7 @@ async function open(browser: Browser, baseURL: string | undefined, email: string
   return page;
 }
 
-test('a Deacon keeps the register, plans a repair, sends it as a cash request and marks it repaired', async ({
+test('a Deacon keeps the register, plans a repair, sends it as a money request and marks it repaired', async ({
   browser,
 }, info) => {
   const dan = await open(browser, info.project.use.baseURL, 'dan@example.com');
@@ -55,9 +55,9 @@ test('a Deacon keeps the register, plans a repair, sends it as a cash request an
   await plan.getByRole('button', { name: 'Save plan' }).dispatchEvent('click');
   await expect(item).toContainText('Repair · K 450.00');
 
-  await item.getByRole('button', { name: 'Turn into cash request' }).click();
+  await item.getByRole('button', { name: 'Turn into money request' }).click();
   await item.getByRole('button', { name: 'Tap again to send' }).click();
-  await expect(item).toContainText(/Cash request REQ-\d{4}-\w{5}/);
+  await expect(item).toContainText(/Money request REQ-\d{4}-\w{5}/);
   await expect
     .poll(async () => (await readAll('expenseRequests')).map((d) => d.data))
     .toEqual([

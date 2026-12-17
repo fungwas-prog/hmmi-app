@@ -116,12 +116,12 @@
 
 <div class="noprint">
   <button type="button" class="btn sm" onclick={onback}>← Back to planner</button>
-  <h2 class="lhead">Program</h2>
+  <h2 class="lhead">Programme</h2>
 </div>
 
 {#if !e || !p}
   <p class="empty">
-    No program items yet. Add cards of type “Program item” under an event, with their times and who is leading.
+    No programme items yet. Add cards of type “Programme item” under an event, with their times and who is leading.
   </p>
 {:else}
   <div class="noprint" style="display:flex;justify-content:flex-end">
@@ -213,7 +213,7 @@
       data-testid="countdown"
     >
       {#if !running}
-        <div class="pcd-main"><strong>Program finished</strong><small>All {p.items.length} items done</small></div>
+        <div class="pcd-main"><strong>Programme finished</strong><small>All {p.items.length} items done</small></div>
       {:else}
         <div class="pcd-main">
           <small>{running.started ? 'Now' : 'Up next'} · {doneN} of {p.items.length} done</small>

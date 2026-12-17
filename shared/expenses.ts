@@ -12,7 +12,7 @@ export type RequestStatus = 'submitted' | 'approved' | 'paid' | 'rejected';
 
 export const STATUS_LABEL: Record<RequestStatus, string> = {
   submitted: 'Waiting for approval',
-  approved: 'Approved · to pay',
+  approved: 'Approved, waiting to be paid',
   paid: 'Paid',
   rejected: 'Declined',
 };
@@ -67,14 +67,6 @@ export function waitingFor(r: ExpenseRequest): string | null {
   if (r.status === 'approved') return 'Waiting for the Treasury to pay it.';
   return null;
 }
-
-export type Filter = 'open' | 'paid' | 'rejected' | 'all';
-export const FILTERS: Record<Filter, (r: ExpenseRequest) => boolean> = {
-  open: (r) => r.status === 'submitted' || r.status === 'approved',
-  paid: (r) => r.status === 'paid',
-  rejected: (r) => r.status === 'rejected',
-  all: () => true,
-};
 
 const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 

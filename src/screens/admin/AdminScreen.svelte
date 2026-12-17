@@ -389,7 +389,7 @@
 
     <section class="panel" aria-labelledby="fund-title">
       <h3 id="fund-title">Finance categories</h3>
-      <p class="muted">Income categories appear on receipts and collections; expense categories on expense requests.</p>
+      <p class="muted">Income categories appear on receipts and collections; expense categories on money requests.</p>
       {#each funds as f, i (i)}
         <div class="row" class:hidden={!f.active} data-testid="fund">
           {#if isNewFund(f)}

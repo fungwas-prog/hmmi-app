@@ -144,7 +144,7 @@
           : from === 'who'
             ? `Back to ${who}`
             : from === 'program'
-              ? 'Back to the program'
+              ? 'Back to the programme'
               : 'Back to planner',
   );
 
@@ -343,7 +343,7 @@
       <button type="button" class="btn sm" onclick={() => go('transport')}>
         Transport {totals.tr ? `${totals.tr}${money ? ` · ${kwachaShort(totals.trAmt)}` : ''}` : '0'} ›
       </button>
-      <button type="button" class="btn sm" onclick={() => go('program')}>Program ›</button>
+      <button type="button" class="btn sm" onclick={() => go('program')}>Programme ›</button>
       {#if ongo}<button type="button" class="btn sm" onclick={() => ongo('expenses')}>Approvals ›</button>{/if}
       <button
         type="button"

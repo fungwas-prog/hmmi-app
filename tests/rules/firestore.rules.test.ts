@@ -1393,25 +1393,6 @@ describe('planner', () => {
     await assertFails(setDoc(doc(elder(), 'plans/bad2'), plan('u-elder', { summary: { pct: 100 } })));
     await assertFails(updateDoc(doc(elder(), 'plans/proj1'), { kind: 'event', ...upd }));
 
-    const item = {
-      order: 10,
-      time: '20:00',
-      item: 'Opening prayer',
-      who: null,
-      whoIds: [],
-      whoOthers: [],
-      notes: null,
-      ...meta(),
-    };
-    await assertSucceeds(setDoc(doc(mod(), 'plans/p1/programme/i1'), item));
-    await assertFails(setDoc(doc(sparky(), 'plans/p1/programme/i2'), item));
-    // The run sheet: the moderator marks it ready, then done (and when); nobody else does.
-    await assertSucceeds(
-      setDoc(doc(mod(), 'plans/p1/programme/i1'), { ...item, ready: true, done: true, doneAt: '21:05', ...meta() }),
-    );
-    await assertFails(setDoc(doc(mod(), 'plans/p1/programme/i1'), { ...item, done: 'yes', ...meta() }));
-    await assertFails(setDoc(doc(mod(), 'plans/p1/programme/i1'), { ...item, doneAt: '21:05:30', ...meta() }));
-    await assertFails(setDoc(doc(sparky(), 'plans/p1/programme/i1'), { ...item, done: true, ...meta() }));
     const task = {
       title: 'Generator',
       whoIds: ['p-sparky'],
@@ -1623,64 +1604,7 @@ describe('planner', () => {
       }),
     );
 
-    const line = (extra: Record<string, unknown> = {}) => ({
-      item: 'Fuel',
-      amount: 600,
-      status: 'proposed',
-      decidedBy: null,
-      spent: null,
-      requestId: null,
-      who: 'Sam',
-      whoIds: ['p-sparky'],
-      whoOthers: [],
-      ...meta(),
-      ...extra,
-    });
-    await assertSucceeds(setDoc(doc(usher(), 'plans/p1/budget/b1'), line()));
-    await assertFails(setDoc(doc(usher(), 'plans/p1/budget/b2'), line({ amount: -5 })));
-    await assertFails(setDoc(doc(mod(), 'plans/p1/budget/b3'), line()));
-    // Only Elders approve, and only a line with a price (the price given is the quote; a note is optional).
-    await assertFails(setDoc(doc(usher(), 'plans/p1/budget/b1'), line({ status: 'approved' })));
-    await assertFails(
-      setDoc(
-        doc(elder(), 'plans/p1/budget/b1'),
-        line({ status: 'approved', decidedBy: 'Eli', amount: 0, quote: 'Shop' }),
-      ),
-    );
-    await assertSucceeds(setDoc(doc(elder(), 'plans/p1/budget/b1'), line({ status: 'approved', decidedBy: 'Eli' })));
-    await assertSucceeds(
-      setDoc(doc(elder(), 'plans/p1/budget/b1'), line({ status: 'approved', decidedBy: 'Eli', quote: 'Puma, 16 Dec' })),
-    );
-    await assertFails(setDoc(doc(usher(), 'plans/p1/budget/b1'), line({ status: 'approved', amount: 900 })));
-    await assertSucceeds(
-      setDoc(
-        doc(sparky(), 'plans/p1/budget/b1'),
-        line({ status: 'bought', spent: 580, decidedBy: 'Eli', quote: 'Puma, 16 Dec' }),
-      ),
-    );
-    await assertFails(deleteDoc(doc(usher(), 'plans/p1/budget/b1')));
-    // The buyer adds the receipt; someone outside the team cannot.
-    const receipt = (uid: string, path: string) => ({
-      path,
-      name: 'receipt.jpg',
-      contentType: 'image/jpeg',
-      size: 50_000,
-      label: 'Receipt',
-      by: uid,
-      at: serverTimestamp(),
-      ...meta(),
-    });
-    await assertSucceeds(
-      setDoc(doc(sparky(), 'plans/p1/budget/b1/files/f1'), receipt('u-sparky', 'plans/p1/b1/f1-receipt.jpg')),
-    );
-    await assertFails(
-      setDoc(doc(mod(), 'plans/p1/budget/b1/files/f2'), receipt('u-mod', 'plans/p1/b1/f2-receipt.jpg')),
-    );
-    await assertFails(
-      setDoc(doc(sparky(), 'plans/p1/budget/b1/files/f3'), receipt('u-sparky', 'plans/p1/other/f3-receipt.jpg')),
-    );
-
-    // Opened to the church: the programme for everyone, the budget still for the team.
+    // Opened to the church: its cards stay with the team unless they are shown too.
     await assertFails(
       updateDoc(doc(mod(), 'plans/p1'), { open: true, updatedBy: 'u-mod', updatedAt: serverTimestamp(), ...meta() }),
     );
@@ -1693,28 +1617,9 @@ describe('planner', () => {
       }),
     );
     await assertSucceeds(getDoc(doc(member(), 'plans/p1')));
-    await assertSucceeds(getDoc(doc(member(), 'plans/p1/programme/i1')));
-    await assertFails(getDoc(doc(member(), 'plans/p1/budget/b1')));
     await assertFails(getDoc(doc(member(), 'plans/p1/tasks/t1')));
     await assertFails(deleteDoc(doc(usher(), 'plans/p1')));
 
-    // A programme published for everyone.
-    const prog = {
-      title: 'Crossover',
-      date: '2026-12-31',
-      startTime: '20:00',
-      endTime: null,
-      location: null,
-      theme: null,
-      items: [{ time: '20:00', item: 'Prayer', who: 'Eli' }],
-    };
-    await assertFails(
-      setDoc(doc(usher(), 'programmes/p1'), { ...prog, updatedBy: 'u-usher', updatedAt: serverTimestamp(), ...meta() }),
-    );
-    await assertSucceeds(
-      setDoc(doc(elder(), 'programmes/p1'), { ...prog, updatedBy: 'u-elder', updatedAt: serverTimestamp(), ...meta() }),
-    );
-    await assertSucceeds(getDoc(doc(member(), 'programmes/p1')));
     await assertSucceeds(deleteDoc(doc(elder(), 'plans/p1')));
   });
 });
@@ -1855,16 +1760,11 @@ describe('Treasury-funded projects', () => {
     await assertFails(getDoc(doc(treasurer(), 'plans/night')));
     await assertSucceeds(getDocs(query(collection(treasurer(), 'plans'), where('kind', '==', 'project'))));
     await assertFails(getDocs(collection(treasurer(), 'plans')));
-    // Its budget lines, to check requests against; not the tasks.
-    await seed('plans/roof/budget/l1', { item: 'Iron sheets', amount: 1000, status: 'approved' });
+    // A project's cards (its purchases live there), but never an event plan's.
     await seed('plans/roof/tasks/t1', { title: 'Quotes', done: false });
-    await seed('plans/night/budget/l1', { item: 'Food', amount: 100, status: 'approved' });
-    await assertSucceeds(getDoc(doc(treasurer(), 'plans/roof/budget/l1')));
-    // A project's tasks too (its purchases live there), but never an event plan's.
     await assertSucceeds(getDoc(doc(treasurer(), 'plans/roof/tasks/t1')));
     await seed('plans/night/tasks/t1', { title: 'Food', done: false });
     await assertFails(getDoc(doc(treasurer(), 'plans/night/tasks/t1')));
-    await assertFails(getDoc(doc(treasurer(), 'plans/night/budget/l1')));
   });
 
   it('a receipt names a project, set once; nobody writes allocations or totals', async () => {
@@ -1910,10 +1810,9 @@ describe('Treasury-funded projects', () => {
     await assertFails(getDoc(doc(member(), 'plans/roof/money/totals')));
   });
 
-  it('lets the budget’s keeper ask the Treasury against an approved line, up to its amount', async () => {
+  it('lets the project’s lead ask the Treasury for a card, a member only as part of a plan', async () => {
     await seed('plans/roof', { ...project('u-elder'), createdAt: Timestamp.now() });
-    await seed('plans/roof/budget/ok', { item: 'Iron sheets', amount: 1000, status: 'approved' });
-    await seed('plans/roof/budget/wait', { item: 'Nails', amount: 200, status: 'proposed' });
+    await seed('plans/roof/tasks/ok', { title: 'Iron sheets', budget: 1000, done: false, whoIds: [] });
     const ask = (uid: string, line: string, amount: number, lineAmount: number) => ({
       purpose: 'Church roof: Iron sheets',
       amount,
@@ -1925,26 +1824,26 @@ describe('Treasury-funded projects', () => {
       planId: 'roof',
       budgetLineId: line,
       lineAmount,
+      fromTask: true,
       ...routeOf(amount),
       status: 'submitted',
       requestedBy: uid,
       createdAt: serverTimestamp(),
       ...meta(),
     });
-    // An ordinary member who leads the project may ask, within the line.
+    // An ordinary member who leads the project may ask, within what is owed.
     await assertSucceeds(setDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ01'), ask('u-lead', 'ok', 600, 1000)));
     await assertSucceeds(setDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ02'), ask('u-lead', 'ok', 1000, 1000)));
     await assertFails(setDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ03'), ask('u-lead', 'ok', 1001, 1000)));
-    await assertFails(setDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ04'), ask('u-lead', 'ok', 100, 5000)));
-    await assertFails(setDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ05'), ask('u-lead', 'wait', 100, 200)));
     await assertFails(setDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ06'), ask('u-lead', 'gone', 100, 200)));
-    // On the team without the budget right: no.
+    // On the team, but not on the card and with no role: no.
     await assertFails(setDoc(doc(helper(), 'expenseRequests/REQ-2026-PRJ07'), ask('u-help', 'ok', 100, 1000)));
     // A plain member still cannot ask outside a plan.
     const plain = { ...ask('u-lead', 'ok', 100, 1000) } as Record<string, unknown>;
     delete plain.planId;
     delete plain.budgetLineId;
     delete plain.lineAmount;
+    delete plain.fromTask;
     await assertFails(setDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ08'), plain));
     // They read their own request and its files.
     await assertSucceeds(getDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ01')));
@@ -2018,74 +1917,6 @@ describe('Treasury-funded projects', () => {
       setDoc(doc(helper(), 'plans/roof/tasks/sheets/files/f3'), file('u-help', 'plans/roof/other/f3-quote.jpg')),
     );
     await assertSucceeds(getDoc(doc(helper(), 'plans/roof/tasks/sheets/files/f1')));
-  });
-});
-
-describe('budget lines of one’s own', () => {
-  it('lets a contributor add and price only their own lines, which wait for the Elders', async () => {
-    const jones = () => db('u-jones', { roles: ['member'], personId: 'p-jones' });
-    const deacon = () => db('u-dea', { roles: ['member', 'deacon'], personId: 'p-dea' });
-    await seed('plans/night', {
-      kind: 'event',
-      title: 'Overnight',
-      date: '2027-01-15',
-      status: 'planning',
-      open: false,
-      show: {},
-      members: {
-        'p-jones': { name: 'Jones', role: 'Budget contributor', rights: ['lines'] },
-        'p-dea': { name: 'Dee', role: 'Budget contributor', rights: ['lines'] },
-      },
-      memberIds: ['p-jones', 'p-dea'],
-    });
-    const line = (who: string[], extra: Record<string, unknown> = {}) => ({
-      item: 'Speakers ×2',
-      amount: 0,
-      status: 'proposed',
-      whoIds: who,
-      whoOthers: [],
-      who: null,
-      decidedBy: null,
-      spent: null,
-      requestId: null,
-      ...meta(),
-      ...extra,
-    });
-    const L = 'plans/night/budget/';
-    await assertSucceeds(setDoc(doc(jones(), `${L}spk`), line(['p-jones'])));
-    await assertFails(setDoc(doc(jones(), `${L}x1`), line(['p-dea'])));
-    await assertFails(setDoc(doc(jones(), `${L}x2`), line(['p-jones'], { status: 'approved' })));
-    // Prices it while it waits; not someone else's line.
-    await assertSucceeds(setDoc(doc(jones(), `${L}spk`), line(['p-jones'], { amount: 1500 })));
-    await assertSucceeds(setDoc(doc(deacon(), `${L}water`), line(['p-dea'], { item: 'Water' })));
-    await assertFails(setDoc(doc(jones(), `${L}water`), line(['p-jones'], { item: 'Water', amount: 1 })));
-    await assertFails(deleteDoc(doc(jones(), `${L}water`)));
-    // In the task tree: an item of their own (priced, waiting for the Elders); not one for someone else.
-    const T = 'plans/night/tasks/';
-    const item = (who: string[], extra: Record<string, unknown> = {}) => ({
-      title: 'Candles',
-      whoIds: who,
-      whoOthers: [],
-      due: null,
-      done: false,
-      parentId: 'deacons',
-      order: 10,
-      budget: 120,
-      status: 'proposed',
-      ...meta(),
-      ...extra,
-    });
-    await assertSucceeds(setDoc(doc(deacon(), `${T}candles`), item(['p-dea'])));
-    await assertFails(setDoc(doc(deacon(), `${T}c2`), item(['p-jones'])));
-    await assertFails(setDoc(doc(deacon(), `${T}c3`), item(['p-dea'], { status: 'approved', decidedBy: 'Dee' })));
-    // Approved: changing it sends it back to wait; it cannot approve itself or ask the Treasury.
-    await seed(`${L}spk`, { ...line(['p-jones'], { amount: 1500 }), status: 'approved', decidedBy: 'Eli' });
-    await assertFails(setDoc(doc(jones(), `${L}spk`), line(['p-jones'], { amount: 1600, status: 'approved' })));
-    await assertSucceeds(setDoc(doc(jones(), `${L}spk`), line(['p-jones'], { amount: 1600 })));
-    await assertFails(
-      setDoc(doc(jones(), `${L}spk`), line(['p-jones'], { amount: 1600, requestId: 'REQ-2027-AAAAA' })),
-    );
-    await assertSucceeds(deleteDoc(doc(deacon(), `${L}water`)));
   });
 });
 

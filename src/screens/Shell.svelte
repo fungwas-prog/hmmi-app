@@ -373,7 +373,7 @@
         </section>
       {/if}
       <section class="card">
-        <h2>More</h2>
+        <h2>Account</h2>
         {#if warnUnsent}
           <p class="warn" role="alert">
             {connection.pending} change{connection.pending === 1 ? ' is' : 's are'} still waiting to be sent. Connect to the

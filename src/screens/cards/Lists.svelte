@@ -87,9 +87,7 @@
       .flatMap((r) => cardDates(r.c, r.e.tree).map((x) => ({ ...r, x, bucket: bucketOf(x.date, today, weekOn) })))
       .sort((a, b) => a.x.date.localeCompare(b.x.date)),
   );
-  const phoneFor = (name: string, personId: string | null) =>
-    data.phoneOf(personId) ??
-    data.phoneOf([...data.roll.entries()].find(([, p]) => normName(p.name) === normName(name))?.[0] ?? null);
+  const phoneFor = (name: string, personId: string | null) => data.phoneFor(name, personId);
   const targets = (c: Card) =>
     hasPeople(c.type)
       ? named(c).map((p) => ({ name: p.name, phone: phoneFor(p.name, p.personId) }))

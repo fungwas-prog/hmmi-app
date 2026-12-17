@@ -3,7 +3,6 @@ import type { Tab } from './roles.js';
 
 export const LUCIDE_NAMES = [
   'copy',
-  'share',
   'speaker',
   'print',
   'download',
@@ -15,7 +14,6 @@ export const LUCIDE_NAMES = [
   'receipt',
   'attach',
   'camera',
-  'lock',
   'calendar',
   'radio',
   'video',
@@ -28,7 +26,6 @@ export const LUCIDE_NAMES = [
   'image',
   'link',
   'folder',
-  'pin',
   'star',
   'alert',
   'screen',
@@ -59,16 +56,8 @@ export const LUCIDE_NAMES = [
   'pause',
   'prev',
   'next',
-  'bus',
-  'wallet',
-  'shield',
   'search',
-  'chevron',
-  'plus',
-  'heart',
-  'food',
   'language',
-  'checklist',
 ] as const;
 
 export type LucideName = (typeof LUCIDE_NAMES)[number];

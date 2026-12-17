@@ -7,7 +7,7 @@
   import Modal from '../../lib/Modal.svelte';
   import ReceiptDialog from './ReceiptDialog.svelte';
   import CollectionDialog from './CollectionDialog.svelte';
-  import { whatsAppTo } from './remember';
+  import { whatsApp } from '../../../shared/messages';
 
   let { data, uid }: { data: FinanceData; uid: string } = $props();
 
@@ -91,7 +91,7 @@
     const phone =
       (e.personId && data.people.find((p) => p.id === e.personId)?.phone) ||
       (e.asFamily && e.familyId ? data.people.find((p) => p.familyId === e.familyId && p.phone)?.phone : null);
-    return whatsAppTo(phone ?? null, receiptText(e, who));
+    return whatsApp(phone ?? null, receiptText(e, who));
   }
 </script>
 

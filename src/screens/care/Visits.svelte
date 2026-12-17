@@ -262,7 +262,7 @@
 
       <fieldset class="needs">
         <legend>What the visit needs (optional)</legend>
-        <p class="sub">Money (goes to the Treasury as one expense request)</p>
+        <p class="sub">Money (goes to the Treasury as one money request)</p>
         {#each money as l, i (i)}
           <div class="line" data-testid="money-line">
             <select bind:value={l.kind} aria-label="Money for">

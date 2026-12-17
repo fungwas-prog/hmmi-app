@@ -13,19 +13,20 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { SyncEngine } from '../sync/engine';
-import { Tree, cardFrom, editIdsFor, taskFields, type Card, type CardTeam, type CardType } from '../../../shared/cards';
 import {
-  planSummaryFrom,
-  rightsFor,
-  sameSummary,
-  seesPart,
-  type PlanDoc,
-  type PlanTask,
-  type TeamMember,
-} from '../../../shared/planner';
+  Tree,
+  cardFrom,
+  editIdsFor,
+  normName,
+  taskFields,
+  type Card,
+  type CardTeam,
+  type CardType,
+} from '../../../shared/cards';
+import { rightsFor, seesPart, type PlanDoc, type PlanTask, type TeamMember } from '../../../shared/planner';
 import { isElder, isTreasurer, type Role } from '../../../shared/roles';
 import { churchDate, churchTime } from '../../../shared/attendance';
-import { refreshPlanSummary, refreshProject } from '../projects';
+import { refreshProject } from '../projects';
 import { refreshTreasury, routing } from '../treasury';
 import { notifyOthers } from '../push';
 import { requestNumber } from '../../../shared/expenses';
@@ -35,7 +36,7 @@ import { syncPlanActivity } from '../planActivity';
 const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
 const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
-export function toPlan(id: string, d: Record<string, unknown>): PlanDoc {
+function toPlan(id: string, d: Record<string, unknown>): PlanDoc {
   const show = (d.show ?? {}) as Record<string, string>;
   const vis = (v: string | undefined, dflt: 'everyone' | 'team') => (v === 'everyone' || v === 'team' ? v : dflt);
   return {
@@ -57,7 +58,6 @@ export function toPlan(id: string, d: Record<string, unknown>): PlanDoc {
       budget: vis(show.budget, 'team'),
     },
     members: (d.members as Record<string, TeamMember> | undefined) ?? {},
-    summary: (d.summary as PlanDoc['summary']) ?? null,
   };
 }
 
@@ -97,7 +97,6 @@ export class CardsData {
   private stops: Unsubscribe[] = [];
   private planStops = new Map<string, Unsubscribe>();
   private moneyStops = new Map<string, Unsubscribe>();
-  private summaryAsked = new Map<string, string>();
   private recent = new Map<string, { change: Record<string, unknown>; at: number }>();
   readonly elder: boolean;
 
@@ -204,7 +203,6 @@ export class CardsData {
                 }),
               };
               this.loaded = { ...this.loaded, [id]: true };
-              this.keepSummary(id);
             },
             () => (this.loaded = { ...this.loaded, [id]: true }),
           ),
@@ -235,6 +233,10 @@ export class CardsData {
   }
   nameOf = (id: string) => this.roll.get(id)?.name ?? '';
   phoneOf = (id: string | null) => (id ? (this.roll.get(id)?.phone ?? null) : null);
+  /** Someone's phone: by who they are on the roll, else by their name there. */
+  phoneFor = (name: string, personId: string | null) =>
+    this.phoneOf(personId) ??
+    this.phoneOf([...this.roll.entries()].find(([, p]) => normName(p.name) === normName(name))?.[0] ?? null);
 
   /** A plan's cards as a tree (the programme branch's items are program items). */
   tree(p: PlanDoc): Tree {
@@ -497,19 +499,6 @@ export class CardsData {
         endTime: null,
       });
     return id;
-  }
-
-  /** The summary on Home is the server's; asked again when it no longer matches the cards. */
-  private keepSummary(id: string) {
-    const p = this.plans.find((x) => x.id === id);
-    const raw = this.tasks[id];
-    if (!p || !raw || !this.access(p).edit) return;
-    const want = planSummaryFrom(raw, { today: churchDate(Date.now()), eventDate: p.date || null });
-    if (sameSummary(p.summary, want)) return;
-    const key = JSON.stringify(want);
-    if (this.summaryAsked.get(id) === key) return;
-    this.summaryAsked.set(id, key);
-    setTimeout(() => void refreshPlanSummary(id, (got) => sameSummary(got, want)), 2500);
   }
 
   /**
