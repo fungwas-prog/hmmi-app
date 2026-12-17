@@ -108,7 +108,7 @@
     details(planId, cardId) {
       if (!cur) from = view === 'tree' ? 'tree' : view;
       cur = { plan: planId, card: cardId };
-      scrollTo(0, 0);
+      if (!(split && view === 'tree')) scrollTo(0, 0);
     },
     blockers(planId, cardId) {
       cur = null;
@@ -243,6 +243,11 @@
   }
 
   const current = $derived(cur ? entries.find((e) => e.plan.id === cur!.plan) : undefined);
+  // On a wide screen a card's details open beside the cards, not in their place.
+  const splitQuery = matchMedia('(min-width: 1280px)');
+  let split = $state(splitQuery.matches);
+  splitQuery.addEventListener('change', (e) => (split = e.matches));
+  const beside = $derived(split && !!cur && !!current && view === 'tree');
   const long = (d: string) =>
     d
       ? new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
@@ -258,8 +263,29 @@
   }
 </script>
 
-<section class="cards" aria-labelledby="cards-title">
+<section class="cards" class:wide={beside} aria-labelledby="cards-title">
   <h2 id="cards-title" class="visually-hidden">Planner</h2>
+  {#snippet detail()}
+    {#if data && cur && current}
+      {#if cur.card && current.tree.byId.has(cur.card)}
+        {#key cur.card}
+          <CardDetail
+            {data}
+            plan={current.plan}
+            tree={current.tree}
+            access={current.access}
+            id={cur.card}
+            {nav}
+            onback={back}
+            {backLabel}
+            onapprovals={ongo ? () => ongo('expenses') : undefined}
+          />
+        {/key}
+      {:else}
+        <PlanDetail {data} plan={current.plan} tree={current.tree} access={current.access} {nav} onback={back} />
+      {/if}
+    {/if}
+  {/snippet}
   {#if data?.as}
     <div class="actbox" data-testid="viewing-as">
       <div class="phead">
@@ -274,215 +300,228 @@
   {/if}
   {#if !data || !data.ready}
     <p class="muted" aria-busy="true">Opening the planner…</p>
-  {:else if cur && current}
-    {#if cur.card && current.tree.byId.has(cur.card)}
-      {#key cur.card}
-        <CardDetail
-          {data}
-          plan={current.plan}
-          tree={current.tree}
-          access={current.access}
-          id={cur.card}
-          {nav}
-          onback={back}
-          {backLabel}
-          onapprovals={ongo ? () => ongo('expenses') : undefined}
-        />
-      {/key}
-    {:else}
-      <PlanDetail {data} plan={current.plan} tree={current.tree} access={current.access} {nav} onback={back} />
-    {/if}
+  {:else if cur && current && !beside}
+    {@render detail()}
   {:else if view === 'program'}
     <Program {data} entries={shown} {nav} onback={() => go('tree')} />
   {:else if view !== 'tree'}
     <Lists {data} entries={shown} kind={view} {scope} {who} {nav} onback={() => go('tree')} />
   {:else}
-    <div class="actrow">
-      {#if canViewAs && viewable.length}
-        <label for="viewas">View as</label>
-        <select id="viewas" value="" onchange={(ev) => viewAs(ev.currentTarget.value)}>
-          <option value="">Yourself</option>
-          {#each viewable as [pid, n] (pid)}<option value={pid}>{n}</option>{/each}
-        </select>
-      {/if}
-      {#if entries.length > 1 || proj}
-        <label for="projsel">Project</label>
-        <select id="projsel" bind:value={proj}>
-          <option value="">All current events and projects</option>
-          {#each active as e (e.plan.id)}<option value={e.plan.id}>{e.plan.title}</option>{/each}
-          {#each past as e (e.plan.id)}<option value={e.plan.id}>{e.plan.title} (past)</option>{/each}
-        </select>
-      {/if}
-    </div>
-
-    <div class="tiles" data-testid="planner-tiles">
-      {#if money}
-        <div class="tile"><span>Committed</span><b>{kwachaShort(totals.cost)}</b></div>
-        <div class="tile"><span>Paid</span><b>{kwachaShort(totals.paid)}</b></div>
-        <div class="tile"><span>Balance</span><b>{kwachaShort(totals.bal)}</b></div>
-      {/if}
-      <div class="tile"><span>Done</span><b>{totals.done}/{totals.total}</b></div>
-    </div>
-    <div class="prog">
-      <div><i style="width:{pct}%"></i></div>
-      <span>{pct}% of items ticked off</span>
-    </div>
-    <div class="bar">
-      <button
-        type="button"
-        class="btn sm"
-        class:danger={totals.over > 0}
-        aria-label="Reminders: {totals.over} overdue, {totals.rem - totals.over} today"
-        onclick={() => go('reminders')}
-      >
-        Reminders{totals.rem ? ` ${totals.rem}` : ''} ›
-      </button>
-      <button type="button" class="btn sm" onclick={() => nav.blockers(proj, null)}>
-        {totals.bl ? `${totals.bl} ${totals.bl === 1 ? 'blocker' : 'blockers'} ›` : 'No blockers'}
-      </button>
-      <button type="button" class="btn sm" onclick={() => go('transport')}>
-        Transport {totals.tr ? `${totals.tr}${money ? ` · ${kwachaShort(totals.trAmt)}` : ''}` : '0'} ›
-      </button>
-      <button type="button" class="btn sm" onclick={() => go('program')}>Programme ›</button>
-      {#if ongo}<button type="button" class="btn sm" onclick={() => ongo('expenses')}>Approvals ›</button>{/if}
-      <button
-        type="button"
-        class="btn sm"
-        onclick={() =>
-          (open = new Set(shown.flatMap((e) => [`${e.plan.id}/`, ...e.tree.cards.map((c) => `${e.plan.id}/${c.id}`)])))}
-      >
-        Expand all
-      </button>
-      <button type="button" class="btn sm" onclick={() => (open = new Set())}>Collapse all</button>
-    </div>
-    <input type="search" bind:value={q} placeholder="Search cards, people, suppliers" aria-label="Search the planner" />
-
-    {#if q.trim()}
-      {#if !found.length}<p class="empty">No cards match that search.</p>{/if}
-      {#each found as r (r.e.plan.id + r.c.id)}
-        <button type="button" class="btn lrow" onclick={() => nav.details(r.e.plan.id, r.c.id)}>
-          <span class="ttl">{r.c.title}<small>{r.e.plan.title}</small></span>
-        </button>
-      {/each}
-    {:else}
-      {#if !shown.length}
-        <p class="empty">
-          {canStart ? 'No events or projects yet. Start one below.' : 'No events or projects for you yet.'}
-        </p>
-      {/if}
-      {#each shown as e (e.plan.id)}
-        {@const k = `${e.plan.id}/`}
-        {@const r = e.tree.total()}
-        <div class="pc" data-testid="plan-card">
-          <div class="row">
-            <button type="button" class="tog" aria-expanded={open.has(k)} onclick={() => nav.toggle(k)}>
-              <span class="chev"></span>
-              <span class="ttl">
-                {e.plan.title}<small>
-                  {e.plan.kind === 'project' ? 'Project' : 'Event'} · {long(e.plan.date)} · {r.done}/{r.total} done
-                </small>
-              </span>
-            </button>
-            <div class="pills">
-              {#if r.own + r.below}
-                <button type="button" class="pill" onclick={() => nav.blockers(e.plan.id, null)}>
-                  {r.own + r.below}
-                  {r.own + r.below === 1 ? 'blocker' : 'blockers'} ›
-                </button>
-              {/if}
-              {#if r.bal > 0}<span class="pill bad">Balance {kwachaShort(r.bal)}</span>{/if}
-              {#if !(r.own + r.below) && r.bal <= 0 && r.total}<span class="pill ok">Ready</span>{/if}
-              <button
-                type="button"
-                class="btn sm"
-                aria-label="Details for {e.plan.title}"
-                onclick={() => nav.details(e.plan.id, null)}
-              >
-                Details
-              </button>
-            </div>
-          </div>
-          {#if open.has(k)}
-            <div class="kids">
-              {#if !data.loaded[e.plan.id] && !e.tree.cards.length}<p class="muted" aria-busy="true">Loading…</p>{/if}
-              {#each e.tree.kids('') as id (id)}
-                <CardRow {data} plan={e.plan} tree={e.tree} access={e.access} {id} {nav} />
-              {/each}
-              {#if e.access.edit}
-                <AddCard
-                  key="top-{e.plan.id}"
-                  defType="general"
-                  roll={data.roll}
-                  onadd={(t, ty, pid) => addTop(e, t, ty, pid)}
-                />
-              {/if}
-            </div>
+    <div class="split" class:two={beside}>
+      <div class="left">
+        <div class="actrow">
+          {#if canViewAs && viewable.length}
+            <label for="viewas">View as</label>
+            <select id="viewas" value="" onchange={(ev) => viewAs(ev.currentTarget.value)}>
+              <option value="">Yourself</option>
+              {#each viewable as [pid, n] (pid)}<option value={pid}>{n}</option>{/each}
+            </select>
+          {/if}
+          {#if entries.length > 1 || proj}
+            <label for="projsel">Project</label>
+            <select id="projsel" bind:value={proj}>
+              <option value="">All current events and projects</option>
+              {#each active as e (e.plan.id)}<option value={e.plan.id}>{e.plan.title}</option>{/each}
+              {#each past as e (e.plan.id)}<option value={e.plan.id}>{e.plan.title} (past)</option>{/each}
+            </select>
           {/if}
         </div>
-      {/each}
 
-      {#if !proj && past.length}
-        <button type="button" class="btn sm" onclick={() => (showPast = !showPast)} aria-expanded={showPast}>
-          {showPast ? 'Hide' : 'Show'} past events and projects ({past.length})
-        </button>
-        {#if showPast}
-          {#each past as e (e.plan.id)}
-            <button type="button" class="btn lrow" onclick={() => (proj = e.plan.id)}>
-              <span class="ttl">{e.plan.title}<small>{long(e.plan.date)}</small></span>
+        <div class="tiles" data-testid="planner-tiles">
+          {#if money}
+            <div class="tile"><span>Committed</span><b>{kwachaShort(totals.cost)}</b></div>
+            <div class="tile"><span>Paid</span><b>{kwachaShort(totals.paid)}</b></div>
+            <div class="tile"><span>Balance</span><b>{kwachaShort(totals.bal)}</b></div>
+          {/if}
+          <div class="tile"><span>Done</span><b>{totals.done}/{totals.total}</b></div>
+        </div>
+        <div class="prog">
+          <div><i style="width:{pct}%"></i></div>
+          <span>{pct}% of items ticked off</span>
+        </div>
+        <div class="bar">
+          <button
+            type="button"
+            class="btn sm"
+            class:danger={totals.over > 0}
+            aria-label="Reminders: {totals.over} overdue, {totals.rem - totals.over} today"
+            onclick={() => go('reminders')}
+          >
+            Reminders{totals.rem ? ` ${totals.rem}` : ''} ›
+          </button>
+          <button type="button" class="btn sm" onclick={() => nav.blockers(proj, null)}>
+            {totals.bl ? `${totals.bl} ${totals.bl === 1 ? 'blocker' : 'blockers'} ›` : 'No blockers'}
+          </button>
+          <button type="button" class="btn sm" onclick={() => go('transport')}>
+            Transport {totals.tr ? `${totals.tr}${money ? ` · ${kwachaShort(totals.trAmt)}` : ''}` : '0'} ›
+          </button>
+          <button type="button" class="btn sm" onclick={() => go('program')}>Programme ›</button>
+          {#if ongo}<button type="button" class="btn sm" onclick={() => ongo('expenses')}>Approvals ›</button>{/if}
+          <button
+            type="button"
+            class="btn sm"
+            onclick={() =>
+              (open = new Set(
+                shown.flatMap((e) => [`${e.plan.id}/`, ...e.tree.cards.map((c) => `${e.plan.id}/${c.id}`)]),
+              ))}
+          >
+            Expand all
+          </button>
+          <button type="button" class="btn sm" onclick={() => (open = new Set())}>Collapse all</button>
+        </div>
+        <input
+          type="search"
+          bind:value={q}
+          placeholder="Search cards, people, suppliers"
+          aria-label="Search the planner"
+        />
+
+        {#if q.trim()}
+          {#if !found.length}<p class="empty">No cards match that search.</p>{/if}
+          {#each found as r (r.e.plan.id + r.c.id)}
+            <button type="button" class="btn lrow" onclick={() => nav.details(r.e.plan.id, r.c.id)}>
+              <span class="ttl">{r.c.title}<small>{r.e.plan.title}</small></span>
             </button>
           {/each}
-        {/if}
-      {/if}
-
-      {#if canStart && !proj}
-        {#if !starting}
-          <button type="button" class="btn dashed" onclick={() => (starting = true)}>+ New event or project</button>
         {:else}
-          <form class="pbox" onsubmit={start} data-testid="start-plan">
-            <div class="grid">
-              <div class="fld">
-                <label for="np-kind">What</label>
-                <select id="np-kind" bind:value={f.kind} disabled={!elder}>
-                  {#if elder}<option value="event">An event</option>{/if}
-                  <option value="project">A project</option>
-                </select>
+          {#if !shown.length}
+            <p class="empty">
+              {canStart ? 'No events or projects yet. Start one below.' : 'No events or projects for you yet.'}
+            </p>
+          {/if}
+          {#each shown as e (e.plan.id)}
+            {@const k = `${e.plan.id}/`}
+            {@const r = e.tree.total()}
+            <div class="pc" data-testid="plan-card">
+              <div class="row">
+                <button type="button" class="tog" aria-expanded={open.has(k)} onclick={() => nav.toggle(k)}>
+                  <span class="chev"></span>
+                  <span class="ttl">
+                    {e.plan.title}<small>
+                      {e.plan.kind === 'project' ? 'Project' : 'Event'} · {long(e.plan.date)} · {r.done}/{r.total} done
+                    </small>
+                  </span>
+                </button>
+                <div class="pills">
+                  {#if r.own + r.below}
+                    <button type="button" class="pill" onclick={() => nav.blockers(e.plan.id, null)}>
+                      {r.own + r.below}
+                      {r.own + r.below === 1 ? 'blocker' : 'blockers'} ›
+                    </button>
+                  {/if}
+                  {#if r.bal > 0}<span class="pill bad">Balance {kwachaShort(r.bal)}</span>{/if}
+                  {#if !(r.own + r.below) && r.bal <= 0 && r.total}<span class="pill ok">Ready</span>{/if}
+                  <button
+                    type="button"
+                    class="btn sm"
+                    aria-label="Details for {e.plan.title}"
+                    onclick={() => nav.details(e.plan.id, null)}
+                  >
+                    Details
+                  </button>
+                </div>
               </div>
-              <div class="fld">
-                <label for="np-title">Name</label>
-                <input id="np-title" type="text" bind:value={f.title} maxlength="120" placeholder="Crossover night" />
-              </div>
-              <div class="fld">
-                <label for="np-date">{f.kind === 'project' ? 'Target date (optional)' : 'Date'}</label>
-                <input id="np-date" type="date" bind:value={f.date} />
-              </div>
-              <div class="fld">
-                <label for="np-venue">Venue</label>
-                <input id="np-venue" type="text" bind:value={f.location} maxlength="120" placeholder="Church hall" />
-              </div>
-              <div class="fld">
-                <label for="np-lead">Led by</label>
-                <NamePick
-                  id="np-lead"
-                  roll={data.roll}
-                  value={f.lead}
-                  placeholder="You, unless you choose someone"
-                  onpick={(n, pid) => {
-                    f.lead = n;
-                    f.leadId = pid;
-                    if (n && !pid) error = `${n} is not on the roll: choose someone on it, or leave it for yourself`;
-                    else error = '';
-                  }}
-                />
-              </div>
+              {#if open.has(k)}
+                <div class="kids">
+                  {#if !data.loaded[e.plan.id] && !e.tree.cards.length}<p class="muted" aria-busy="true">
+                      Loading…
+                    </p>{/if}
+                  {#each e.tree.kids('') as id (id)}
+                    <CardRow {data} plan={e.plan} tree={e.tree} access={e.access} {id} {nav} />
+                  {/each}
+                  {#if e.access.edit}
+                    <AddCard
+                      key="top-{e.plan.id}"
+                      defType="general"
+                      roll={data.roll}
+                      onadd={(t, ty, pid) => addTop(e, t, ty, pid)}
+                    />
+                  {/if}
+                </div>
+              {/if}
             </div>
-            {#if error}<p class="err" role="alert">{error}</p>{/if}
-            <div class="addrow">
-              <button class="btn btn-primary sm">Start it</button>
-              <button type="button" class="btn sm" onclick={() => (starting = false)}>Cancel</button>
-            </div>
-          </form>
+          {/each}
+
+          {#if !proj && past.length}
+            <button type="button" class="btn sm" onclick={() => (showPast = !showPast)} aria-expanded={showPast}>
+              {showPast ? 'Hide' : 'Show'} past events and projects ({past.length})
+            </button>
+            {#if showPast}
+              {#each past as e (e.plan.id)}
+                <button type="button" class="btn lrow" onclick={() => (proj = e.plan.id)}>
+                  <span class="ttl">{e.plan.title}<small>{long(e.plan.date)}</small></span>
+                </button>
+              {/each}
+            {/if}
+          {/if}
+
+          {#if canStart && !proj}
+            {#if !starting}
+              <button type="button" class="btn dashed" onclick={() => (starting = true)}>+ New event or project</button>
+            {:else}
+              <form class="pbox" onsubmit={start} data-testid="start-plan">
+                <div class="grid">
+                  <div class="fld">
+                    <label for="np-kind">What</label>
+                    <select id="np-kind" bind:value={f.kind} disabled={!elder}>
+                      {#if elder}<option value="event">An event</option>{/if}
+                      <option value="project">A project</option>
+                    </select>
+                  </div>
+                  <div class="fld">
+                    <label for="np-title">Name</label>
+                    <input
+                      id="np-title"
+                      type="text"
+                      bind:value={f.title}
+                      maxlength="120"
+                      placeholder="Crossover night"
+                    />
+                  </div>
+                  <div class="fld">
+                    <label for="np-date">{f.kind === 'project' ? 'Target date (optional)' : 'Date'}</label>
+                    <input id="np-date" type="date" bind:value={f.date} />
+                  </div>
+                  <div class="fld">
+                    <label for="np-venue">Venue</label>
+                    <input
+                      id="np-venue"
+                      type="text"
+                      bind:value={f.location}
+                      maxlength="120"
+                      placeholder="Church hall"
+                    />
+                  </div>
+                  <div class="fld">
+                    <label for="np-lead">Led by</label>
+                    <NamePick
+                      id="np-lead"
+                      roll={data.roll}
+                      value={f.lead}
+                      placeholder="You, unless you choose someone"
+                      onpick={(n, pid) => {
+                        f.lead = n;
+                        f.leadId = pid;
+                        if (n && !pid)
+                          error = `${n} is not on the roll: choose someone on it, or leave it for yourself`;
+                        else error = '';
+                      }}
+                    />
+                  </div>
+                </div>
+                {#if error}<p class="err" role="alert">{error}</p>{/if}
+                <div class="addrow">
+                  <button class="btn btn-primary sm">Start it</button>
+                  <button type="button" class="btn sm" onclick={() => (starting = false)}>Cancel</button>
+                </div>
+              </form>
+            {/if}
+          {/if}
         {/if}
+      </div>
+      {#if beside}
+        <aside class="right" aria-label="Details">{@render detail()}</aside>
       {/if}
-    {/if}
+    </div>
   {/if}
 </section>

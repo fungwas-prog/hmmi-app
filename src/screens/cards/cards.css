@@ -1,6 +1,6 @@
 /* The Planner as cards (see shared/cards.ts): tiles, then the cards; a details page replaces them. */
 .cards {
-  max-width: 48rem;
+  max-width: 56rem;
   margin: 0 auto;
   display: grid;
   gap: 0.6rem;
@@ -448,4 +448,43 @@
   background: color-mix(in srgb, var(--c-wait) 12%, var(--c-surface));
   border-radius: 12px;
   padding: 0.6rem 0.8rem;
+}
+/* A wide screen: the cards on the left, the open card's details on the right. */
+.cards.wide {
+  max-width: 88rem;
+}
+.cards .split,
+.cards .split .left {
+  display: grid;
+  gap: 0.6rem;
+  align-content: start;
+  min-width: 0;
+}
+.cards .split.two {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+.cards .split .right {
+  display: grid;
+  gap: 0.6rem;
+  position: sticky;
+  top: 0.75rem;
+  max-height: calc(100dvh - 5.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-width: 0;
+}
+.cards .split .left > .btn,
+.cards .split .right > .btn {
+  justify-self: start;
+}
+/* Little height (a phone held sideways): the totals take less of it. */
+@media (max-height: 500px) {
+  .cards .tile {
+    padding: 0.25rem 0.6rem;
+  }
+  .cards .tile b {
+    font-size: 1.05rem;
+  }
 }

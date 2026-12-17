@@ -65,7 +65,9 @@
     go(r ? 'home' : 'admin');
   }
   // On a computer the sidebar has room for every screen; a phone's bar has five and More.
-  const wideQuery = matchMedia('(min-width: 1024px)');
+  // Every screen is listed at the side on a computer, and on a tablet tall enough to hold
+  // them (portrait); otherwise five tabs, with the rest under More.
+  const wideQuery = matchMedia('(min-width: 1024px), (min-width: 720px) and (min-height: 900px)');
   let wide = $state(wideQuery.matches);
   wideQuery.addEventListener('change', (e) => (wide = e.matches));
   const tabs = $derived(wide ? [...screensFor(roles), 'more' as Tab] : tabsFor(roles));
@@ -752,6 +754,24 @@
   @media (min-width: 1400px) {
     main {
       padding: 1.5rem 2.25rem;
+    }
+  }
+  /* A phone held sideways: little height, so the header and the rail are kept slim. */
+  @media (min-width: 720px) and (max-height: 500px) {
+    header {
+      padding-top: calc(0.2rem + env(safe-area-inset-top));
+      padding-bottom: 0.2rem;
+    }
+    main {
+      padding: 0.7rem 1rem;
+    }
+    nav {
+      height: calc(100dvh - 2.9rem);
+      padding: 0.3rem 0.3rem;
+      gap: 0.1rem;
+    }
+    nav button {
+      min-height: 46px;
     }
   }
   /* Hover only where there is a mouse: on a touchscreen it would stay lit after a tap. */
