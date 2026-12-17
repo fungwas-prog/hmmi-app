@@ -1,7 +1,8 @@
 /**
- * Expense requests: the Treasurer and Elders see them all; other leaders see their own.
- * Asking works offline (through the outbox); each review step is online, and approving
- * or paying needs a recent sign-in (the rules check it).
+ * Requests for church money: the Treasurer and Elders see them all; others see their own.
+ * Asking works offline (through the outbox); each decision is online, and approving or
+ * paying needs a recent sign-in (the rules check it). The Treasury summary (how much is
+ * free) and the church's approval rules come with it.
  */
 import {
   collection,
@@ -18,6 +19,9 @@ import {
 import { churchDate } from '../../../shared/attendance';
 import { DEFAULT_FUNDS, type Fund } from '../../../shared/finance';
 import { requestNumber, type ExpenseRequest, type Step } from '../../../shared/expenses';
+import { DEFAULT_RULES, rulesFrom, type ApprovalRules, type Route } from '../../../shared/approvals';
+import { EMPTY_SUMMARY, summaryFrom, type TreasurySummary } from '../../../shared/treasury';
+import { forgetRules, refreshTreasury, routing } from '../treasury';
 import { isElder, isTreasurer, type Role } from '../../../shared/roles';
 import type { SyncEngine } from '../sync/engine';
 import { notifyOthers } from '../push';
@@ -26,8 +30,11 @@ import { totalsFrom, type Totals } from '../../../shared/projects';
 
 const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
 
+const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+
 export function toRequest(id: string, d: Record<string, unknown>): ExpenseRequest {
   const st = d.status;
+  const route: Route = d.route === 'direct' || d.route === 'treasurer' ? d.route : 'elders';
   return {
     id,
     purpose: String(d.purpose ?? ''),
@@ -35,16 +42,17 @@ export function toRequest(id: string, d: Record<string, unknown>): ExpenseReques
     neededBy: s(d.neededBy),
     department: s(d.department),
     fund: s(d.fund),
+    category: s(d.category) ?? 'Other',
     requestedBy: String(d.requestedBy ?? ''),
     requesterName: String(d.requesterName ?? ''),
     date: String(d.date ?? ''),
-    status: st === 'reviewed' || st === 'approved' || st === 'paid' || st === 'rejected' ? st : 'submitted',
-    treasurerBy: s(d.treasurerBy),
-    treasurerName: s(d.treasurerName),
-    treasurerNote: s(d.treasurerNote),
-    elderBy: s(d.elderBy),
-    elderName: s(d.elderName),
-    elderNote: s(d.elderNote),
+    status: st === 'approved' || st === 'paid' || st === 'rejected' ? st : 'submitted',
+    route,
+    need: typeof d.need === 'number' ? d.need : route === 'direct' ? 0 : 1,
+    approverIds: list(d.approverIds),
+    approverNames: list(d.approverNames),
+    declineName: s(d.declineName),
+    declineNote: s(d.declineNote),
     paidBy: s(d.paidBy),
     paidName: s(d.paidName),
     paidDate: s(d.paidDate),
@@ -60,8 +68,13 @@ export interface NewRequest {
   purpose: string;
   amount: number;
   neededBy: string;
+  /** On behalf of: a department or a person. */
   department: string;
   fund: string;
+  /** The kind of expense (a routine one, or Other). */
+  category: string;
+  /** Approved at once (a routine or small request, with the money there). */
+  straight: boolean;
 }
 
 export class ExpensesData {
@@ -71,6 +84,9 @@ export class ExpensesData {
   ready = $state(false);
   /** For requests against a plan's budget: what has been asked per line, and the project's gifts. */
   totals = $state<Record<string, Totals>>({});
+  /** The church's approval rules, and the Treasury summary (how much is free). */
+  rules = $state<ApprovalRules>(DEFAULT_RULES);
+  summary = $state<TreasurySummary>(EMPTY_SUMMARY);
   private stops: Unsubscribe[] = [];
   // Bookkeeping only (never shown), so not reactive.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -109,6 +125,19 @@ export class ExpensesData {
         () => (this.ready = true),
       ),
       onSnapshot(
+        doc(db, 'config', 'approvals'),
+        (snap) => {
+          this.rules = rulesFrom(snap.data());
+          forgetRules();
+        },
+        () => {},
+      ),
+      onSnapshot(
+        doc(db, 'treasury', 'summary'),
+        (snap) => (this.summary = summaryFrom(snap.data())),
+        () => {},
+      ),
+      onSnapshot(
         doc(db, 'config', 'finance'),
         (snap) => {
           const f = snap.get('funds') as Fund[] | undefined;
@@ -134,13 +163,15 @@ export class ExpensesData {
         fund: r.fund || null,
         requesterName: this.myName.slice(0, 120),
         date,
-        status: 'submitted',
+        ...(await routing(r.amount, r.category, this.roles)),
+        status: r.straight ? 'approved' : 'submitted',
       },
       byFields: ['requestedBy'],
       stamp: ['createdAt'],
       label: `Expense request ${id}`,
     });
     notifyOthers('expense', id);
+    void refreshTreasury();
     return id;
   }
 
@@ -156,28 +187,30 @@ export class ExpensesData {
     );
   }
 
-  /** One review step (online). */
+  /** One decision (online): approve, decline (with the reason), send on, or pay. */
   async act(id: string, step: Step, note: string, pay?: { date: string; method: string; ref: string }) {
     await this.named;
-    const n = note.trim().slice(0, 300);
+    const r = this.requests.find((x) => x.id === id);
+    if (!r) return;
     const name = this.myName.slice(0, 120);
     let change: Record<string, unknown>;
-    if (step === 'recommend' || step === 'reject-treasurer')
+    if (step === 'approve') {
+      const ids = [...r.approverIds, this.uid];
       change = {
-        status: step === 'recommend' ? 'reviewed' : 'rejected',
-        treasurerBy: this.uid,
-        treasurerName: name,
-        treasurerAt: serverTimestamp(),
-        ...(n ? { treasurerNote: n } : {}),
+        approverIds: ids,
+        approverNames: [...r.approverNames, name],
+        status: ids.length >= r.need ? 'approved' : 'submitted',
+        decidedAt: serverTimestamp(),
       };
-    else if (step === 'approve' || step === 'reject-elder')
+    } else if (step === 'decline')
       change = {
-        status: step === 'approve' ? 'approved' : 'rejected',
-        elderBy: this.uid,
-        elderName: name,
-        elderAt: serverTimestamp(),
-        ...(n ? { elderNote: n } : {}),
+        status: 'rejected',
+        declineBy: this.uid,
+        declineName: name,
+        declineNote: note.trim().slice(0, 300),
+        decidedAt: serverTimestamp(),
       };
+    else if (step === 'send') change = { status: 'approved', decidedAt: serverTimestamp() };
     else
       change = {
         status: 'paid',
@@ -190,8 +223,27 @@ export class ExpensesData {
       };
     await updateDoc(doc(this.db, 'expenseRequests', id), change);
     notifyOthers('expense', id);
-    const planId = this.requests.find((r) => r.id === id)?.planId;
-    if (planId) void refreshProject(planId, `expenseRequests/${id}`, String(change.status));
+    void refreshTreasury();
+    if (r.planId) void refreshProject(r.planId, `expenseRequests/${id}`, String(change.status));
+  }
+
+  /** The church's approval rules (the Admin). */
+  async saveRules(next: ApprovalRules) {
+    await this.sync.submit({
+      path: 'config/approvals',
+      data: {
+        threshold: next.threshold,
+        eldersNeeded: Math.round(next.eldersNeeded),
+        routine: next.routine.slice(0, 20),
+        openingBalance: next.openingBalance,
+        openingDate: next.openingDate || null,
+      },
+      byFields: ['updatedBy'],
+      stamp: ['updatedAt'],
+      label: 'Approval rules',
+    });
+    forgetRules();
+    void refreshTreasury();
   }
 
   close() {

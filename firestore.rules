@@ -375,7 +375,9 @@ service cloud.firestore {
         && receiptNo.matches('^[RC][0-9]{4}-[A-Z0-9]{5}$')
         && data().keys().hasOnly(['kind', 'date', 'fund', 'amount', 'currency', 'method', 'reference', 'service',
                                   'note', 'personId', 'giverName', 'familyId', 'asFamily', 'countedBy',
-                                  'verifiedBy', 'status', 'createdBy', 'createdAt', 'planId', 'opId', 'device', 'tapAt'])
+                                  'verifiedBy', 'status', 'createdBy', 'createdAt', 'planId', 'pledgeId',
+                                  'opId', 'device', 'tapAt'])
+        && optStr('pledgeId', 64)
         && isDate(data().date)
         // For a project (a plan of kind 'project'), set when it is recorded and never changed.
         && (data().get('planId', null) == null || (str(data().planId, 64)
@@ -416,59 +418,106 @@ service cloud.firestore {
         && data().get('familyId', null) == null && data().get('asFamily', false) == false;
     }
 
-    // Expense requests (REQ-2026-XXXXX): a leader asks; the Treasurer recommends or
-    // rejects; an Elder (not the Treasurer who recommended) approves or rejects; the
-    // Treasurer marks it paid. Nobody reviews their own request. A rejection says why.
-    // Approving and paying need a sign-in within the last 10 minutes. Never deleted.
+    // Requests for church money (REQ-2026-XXXXX), approved by the church's rules (keep in
+    // step with shared/approvals.ts, and its defaults): at or below the limit, or a routine
+    // expense, straight to the Treasury (route 'direct', approved at once or sent on once the
+    // money is in); raised by a Treasurer, another Treasurer approves ('treasurer'); anything
+    // else the set number of Elders ('elders'), each once. Nobody decides their own request;
+    // declining says why; the Treasury pays an approved request. Approving and paying need a
+    // sign-in within the last 10 minutes. Never deleted. (That the money is there is checked
+    // by the app against the Treasury summary.)
+    function approvalRules() {
+      let p = /databases/$(database)/documents/config/approvals;
+      return exists(p) ? get(p).data : {'none': true};
+    }
+    function validRoute(d) {
+      return routeBy(d, approvalRules());
+    }
+    function routeBy(d, cfg) {
+      return routeWith(d, cfg, d.amount <= cfg.get('threshold', 500)
+        || d.category in cfg.get('routine', ['Fuel', 'Transport refund', 'Cleaning materials', 'Airtime and data', 'Stationery']));
+    }
+    function routeWith(d, cfg, direct) {
+      return str(d.get('category', ''), 60)
+        && (direct ? d.route == 'direct' && d.need == 0
+            : isTreasurer() ? d.route == 'treasurer' && d.need == 1
+            : d.route == 'elders' && d.need == cfg.get('eldersNeeded', 2));
+    }
+    // An Elder or Treasurer (as the route asks) adds their own approval, once.
+    function approval(r) {
+      let ids = data().get('approverIds', []);
+      let names = data().get('approverNames', []);
+      let n = ids.size();
+      return recentSignIn()
+        && ((r.route == 'elders' && isElder()) || (r.route == 'treasurer' && isTreasurer()))
+        && !(uid() in r.get('approverIds', []))
+        && changed().hasOnly(['approverIds', 'approverNames', 'status', 'decidedAt'])
+        && ids == r.get('approverIds', []).concat([uid()])
+        && names.size() == n && names[n - 1] is string && names[n - 1].size() > 0 && names[n - 1].size() <= 120
+        && names == r.get('approverNames', []).concat([names[n - 1]])
+        && data().status == (n >= r.need ? 'approved' : 'submitted')
+        && stampedNow('decidedAt');
+    }
     // A request against a plan's budget line: the line is approved, the request is no more
     // than the line, and whoever asks keeps that plan's budget. (Several requests may share
     // a line; the server adds them up for the Treasury and the Elders to see.)
     // An item in the plan's task tree (fromTask) is asked for the same way, against its approved
     // price, by whoever keeps the budget or the person the item is given to.
-    function validPlanRequest(planId, lineId) {
-      let fromTask = data().get('fromTask', false) == true;
-      let p = get(/databases/$(database)/documents/plans/$(planId)).data;
-      let line = fromTask
-        ? get(/databases/$(database)/documents/plans/$(planId)/tasks/$(lineId)).data
-        : get(/databases/$(database)/documents/plans/$(planId)/budget/$(lineId)).data;
-      let amount = fromTask ? line.get('budget', 0) : line.amount;
-      return line.get('status', 'proposed') == 'approved' && data().amount <= amount
-        && data().lineAmount == amount
-        && (can(p, 'budget')
-            || (fromTask && onTeam(p) && myPerson() in line.get('whoIds', [])));
+    function validPlanRequest(d, planId, lineId) {
+      return d.get('fromTask', false) == true
+        ? planLine(d, true, get(/databases/$(database)/documents/plans/$(planId)).data,
+            get(/databases/$(database)/documents/plans/$(planId)/tasks/$(lineId)).data)
+        : planLine(d, false, get(/databases/$(database)/documents/plans/$(planId)).data,
+            get(/databases/$(database)/documents/plans/$(planId)/budget/$(lineId)).data);
+    }
+    function planLine(d, fromTask, p, line) {
+      return planLineAmount(d, fromTask, p, line, fromTask ? line.get('budget', 0) : line.amount);
+    }
+    function planLineAmount(d, fromTask, p, line, amount) {
+      return line.get('status', 'proposed') == 'approved' && d.amount <= amount && d.lineAmount == amount
+        && ((fromTask && myPerson() in line.get('whoIds', []) && onTeam(p)) || can(p, 'budget'));
+    }
+    function optIn(d, f, max) { return d.get(f, null) == null || (d[f] is string && d[f].size() <= max); }
+    function newRequest(d) {
+      return (isLeader() || (isMember() && d.get('planId', null) != null))
+        && request.path[4].matches('^REQ-[0-9]{4}-[A-Z0-9]{5}$')
+        && d.keys().hasOnly(['purpose', 'amount', 'neededBy', 'department', 'fund', 'requesterName', 'date',
+                             'planId', 'budgetLineId', 'lineAmount', 'fromTask',
+                             'category', 'route', 'need', 'approverIds', 'approverNames',
+                             'status', 'requestedBy', 'createdAt', 'opId', 'device', 'tapAt'])
+        && (d.get('planId', null) == null
+            ? !('budgetLineId' in d) && !('lineAmount' in d) && !('fromTask' in d)
+            : str(d.planId, 64) && str(d.get('budgetLineId', ''), 64)
+              && validPlanRequest(d, d.planId, d.budgetLineId))
+        && str(d.purpose, 200)
+        && (d.amount is int || d.amount is float) && d.amount > 0 && d.amount < 100000000
+        && (d.get('neededBy', null) == null || isDate(d.neededBy))
+        && optIn(d, 'department', 80) && optIn(d, 'fund', 60) && str(d.requesterName, 120)
+        && isDate(d.date) && request.path[4].split('-')[1] == d.date.split('-')[0]
+        && validRoute(d)
+        && d.get('approverIds', []) == [] && d.get('approverNames', []) == []
+        && (d.status == 'submitted' || (d.status == 'approved' && d.route == 'direct'))
+        && d.requestedBy == uid() && d.createdAt == request.time
+        && str(d.opId, 64) && str(d.device, 64) && d.tapAt is timestamp;
     }
     match /expenseRequests/{requestId} {
       allow read: if isTreasurer() || isElder() || (isMember() && resource.data.requestedBy == uid());
 
-      allow create: if (isLeader() || (isMember() && data().get('planId', null) != null))
-        && requestId.matches('^REQ-[0-9]{4}-[A-Z0-9]{5}$')
-        && data().keys().hasOnly(['purpose', 'amount', 'neededBy', 'department', 'fund', 'requesterName', 'date',
-                                  'planId', 'budgetLineId', 'lineAmount', 'fromTask',
-                                  'status', 'requestedBy', 'createdAt', 'opId', 'device', 'tapAt'])
-        && (data().get('planId', null) == null
-            ? !('budgetLineId' in data()) && !('lineAmount' in data()) && !('fromTask' in data())
-            : str(data().planId, 64) && str(data().get('budgetLineId', ''), 64)
-              && validPlanRequest(data().planId, data().budgetLineId))
-        && str(data().purpose, 200)
-        && (data().amount is int || data().amount is float) && data().amount > 0 && data().amount < 100000000
-        && (data().get('neededBy', null) == null || isDate(data().neededBy))
-        && optStr('department', 80) && optStr('fund', 60) && str(data().requesterName, 120)
-        && isDate(data().date) && requestId.split('-')[1] == data().date.split('-')[0]
-        && data().status == 'submitted'
-        && byMe('requestedBy') && stampedNow('createdAt') && opMeta();
+      // The new record is passed in once (each read of it costs steps; the rules have a budget).
+      allow create: if newRequest(request.resource.data);
 
       allow update: if resource.data.requestedBy != uid() && (
-        (resource.data.status == 'submitted' && isTreasurer()
-          && data().status in ['reviewed', 'rejected']
-          && changed().hasOnly(['status', 'treasurerBy', 'treasurerName', 'treasurerNote', 'treasurerAt'])
-          && byMe('treasurerBy') && stampedNow('treasurerAt') && str(data().treasurerName, 120)
-          && (data().status == 'reviewed' ? optStr('treasurerNote', 300) : str(data().get('treasurerNote', ''), 300)))
-        || (resource.data.status == 'reviewed' && isElder() && recentSignIn()
-          && resource.data.treasurerBy != uid()
-          && data().status in ['approved', 'rejected']
-          && changed().hasOnly(['status', 'elderBy', 'elderName', 'elderNote', 'elderAt'])
-          && byMe('elderBy') && stampedNow('elderAt') && str(data().elderName, 120)
-          && (data().status == 'approved' ? optStr('elderNote', 300) : str(data().get('elderNote', ''), 300)))
+        (resource.data.status == 'submitted' && approval(resource.data))
+        // A routine or small request, sent on once the money is in.
+        || (resource.data.status == 'submitted' && resource.data.route == 'direct' && (isTreasurer() || isElder())
+          && data().status == 'approved' && changed().hasOnly(['status', 'decidedAt']) && stampedNow('decidedAt'))
+        // Declined, with the reason, by whoever may decide it.
+        || (resource.data.status == 'submitted'
+          && ((resource.data.route == 'elders' && isElder()) || (resource.data.route == 'treasurer' && isTreasurer())
+              || (resource.data.route == 'direct' && (isTreasurer() || isElder())))
+          && data().status == 'rejected'
+          && changed().hasOnly(['status', 'declineBy', 'declineName', 'declineNote', 'decidedAt'])
+          && byMe('declineBy') && str(data().declineName, 120) && str(data().declineNote, 300) && stampedNow('decidedAt'))
         || (resource.data.status == 'approved' && isTreasurer() && recentSignIn()
           && data().status == 'paid'
           && changed().hasOnly(['status', 'paidBy', 'paidName', 'paidDate', 'paidMethod', 'paidRef', 'paidAt'])
@@ -1007,7 +1056,46 @@ service cloud.firestore {
       // Settings from the Admin screen: the meetings list and the finance categories.
       allow write: if isAdmin()
         && (docId != 'meetings' || (data().meetings is list && data().meetings.size() > 0 && data().meetings.size() <= 40))
-        && (docId != 'finance' || (data().funds is list && data().funds.size() > 0 && data().funds.size() <= 80));
+        && (docId != 'finance' || (data().funds is list && data().funds.size() > 0 && data().funds.size() <= 80))
+        && (docId != 'approvals' || validApprovalRules());
+    }
+    // The church's approval rules (Approvals page, Admin): the limit, Elders needed, the
+    // routine expenses, and the cash held when the app started keeping the money.
+    function validApprovalRules() {
+      return data().keys().hasOnly(['threshold', 'eldersNeeded', 'routine', 'openingBalance', 'openingDate',
+                                    'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && (data().threshold is int || data().threshold is float) && data().threshold >= 0 && data().threshold < 100000000
+        && data().eldersNeeded is int && data().eldersNeeded >= 1 && data().eldersNeeded <= 10
+        && data().routine is list && data().routine.size() <= 20
+        && (data().get('openingBalance', 0) is int || data().get('openingBalance', 0) is float)
+        && data().get('openingBalance', 0) >= 0
+        && (data().get('openingDate', null) == null || isDate(data().openingDate));
+    }
+
+    // Pledges: money promised (by a member, a family or a name), for a fund or a project;
+    // receipts count against them. The Treasury keeps them; never deleted (closed instead).
+    function validPledge() {
+      return data().keys().hasOnly(['giverName', 'personId', 'familyId', 'fund', 'planId', 'amount', 'date', 'note',
+                                    'status', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && str(data().giverName, 120) && optStr('personId', 64) && optStr('familyId', 64) && optStr('planId', 64)
+        && str(data().fund, 60) && (data().amount is int || data().amount is float)
+        && data().amount > 0 && data().amount < 100000000
+        && isDate(data().date) && optStr('note', 300) && data().status in ['open', 'closed'];
+    }
+    match /pledges/{pledgeId} {
+      allow read: if isTreasurer();
+      allow create: if isTreasurer() && validPledge() && data().status == 'open'
+        && byMe('createdBy') && stampedNow('createdAt') && opMeta();
+      allow update: if isTreasurer() && validPledge()
+        && changed().hasOnly(['amount', 'note', 'status', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
+      allow delete: if false;
+    }
+
+    // The Treasury at a glance (kept by the server): how much is free before approving.
+    match /treasury/{docId} {
+      allow read: if isLeader() || isTreasurer() || isElder();
+      allow write: if false;
     }
   }
 }

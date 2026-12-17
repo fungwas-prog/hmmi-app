@@ -59,6 +59,7 @@
   import { isElder, isTreasurer, type Role } from '../../../shared/roles';
   import { checkRequest, totalsFrom, type Allocation, type Totals } from '../../../shared/projects';
   import { refreshPlanSummary, refreshProject } from '../../lib/projects';
+  import { routing } from '../../lib/treasury';
   import { syncPlanActivity } from '../../lib/planActivity';
   import { planActivityId } from '../../../shared/activities';
   import { callName } from '../../../shared/duplicates';
@@ -777,6 +778,7 @@
         budgetLineId: l.id,
         lineAmount: l.amount,
         ...(l.fromTask ? { fromTask: true } : {}),
+        ...(await routing(amount, 'Other', roles)),
         status: 'submitted',
       },
       byFields: ['requestedBy'],

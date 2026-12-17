@@ -1,20 +1,20 @@
 /**
- * Expense requests, as in Version 55: anyone with a church role asks for money; the
- * Treasurer recommends (or rejects); an Elder approves (or rejects); the Treasurer marks
- * it paid when the money is handed over. A rejection must say why. Nothing is deleted.
- * 2.0 adds: you cannot review your own request, and the Treasurer who recommended
- * cannot also be the Elder who approves.
+ * Requests for church money. Anyone with a church role (or a part in a plan) raises one;
+ * it is approved by the church's rules (shared/approvals.ts): small or routine requests go
+ * straight to the Treasury, a Treasurer's request needs another Treasurer, anything else
+ * the set number of Elders. Declining says why. The Treasury pays an approved request.
+ * Nothing is approved or paid before the money is there, and nothing is deleted.
  */
-import { isElder, isTreasurer, type Role } from './roles.js';
+import { mayApprove, maySend, waitingText, type Route } from './approvals.js';
+import { isTreasurer, type Role } from './roles.js';
 
-export type RequestStatus = 'submitted' | 'reviewed' | 'approved' | 'paid' | 'rejected';
+export type RequestStatus = 'submitted' | 'approved' | 'paid' | 'rejected';
 
 export const STATUS_LABEL: Record<RequestStatus, string> = {
-  submitted: 'Awaiting Treasurer',
-  reviewed: 'Awaiting Elder',
+  submitted: 'Waiting for approval',
   approved: 'Approved · to pay',
   paid: 'Paid',
-  rejected: 'Rejected',
+  rejected: 'Declined',
 };
 
 export interface ExpenseRequest {
@@ -22,19 +22,22 @@ export interface ExpenseRequest {
   purpose: string;
   amount: number;
   neededBy: string | null;
+  /** The department or person it is for (on behalf of). */
   department: string | null;
   fund: string | null;
+  /** The kind of expense: one of the routine ones, or Other. */
+  category: string;
   requestedBy: string;
   requesterName: string;
   /** Church date the request was made. */
   date: string;
   status: RequestStatus;
-  treasurerBy: string | null;
-  treasurerName: string | null;
-  treasurerNote: string | null;
-  elderBy: string | null;
-  elderName: string | null;
-  elderNote: string | null;
+  route: Route;
+  need: number;
+  approverIds: string[];
+  approverNames: string[];
+  declineName: string | null;
+  declineNote: string | null;
   paidBy: string | null;
   paidName: string | null;
   paidDate: string | null;
@@ -47,28 +50,27 @@ export interface ExpenseRequest {
   lineAmount?: number | null;
 }
 
-export type Step = 'recommend' | 'reject-treasurer' | 'approve' | 'reject-elder' | 'pay';
+export type Step = 'approve' | 'decline' | 'send' | 'pay';
 
-/** The steps this person may take on a request now (none for their own request). */
+/** The steps this person may take on a request now (none on their own request). */
 export function stepsFor(r: ExpenseRequest, uid: string, roles: readonly Role[]): Step[] {
   if (r.requestedBy === uid) return [];
-  if (r.status === 'submitted' && isTreasurer(roles)) return ['recommend', 'reject-treasurer'];
-  if (r.status === 'reviewed' && isElder(roles) && r.treasurerBy !== uid) return ['approve', 'reject-elder'];
+  if (mayApprove(r, uid, roles)) return ['approve', 'decline'];
+  if (maySend(r, roles)) return ['send', 'decline'];
   if (r.status === 'approved' && isTreasurer(roles)) return ['pay'];
   return [];
 }
 
 /** Who the request is waiting for, in words. */
 export function waitingFor(r: ExpenseRequest): string | null {
-  if (r.status === 'submitted') return 'the Treasurer';
-  if (r.status === 'reviewed') return 'an Elder (not the Treasurer who recommended it)';
-  if (r.status === 'approved') return 'the Treasurer to pay it';
+  if (r.status === 'submitted') return waitingText(r);
+  if (r.status === 'approved') return 'Waiting for the Treasury to pay it.';
   return null;
 }
 
 export type Filter = 'open' | 'paid' | 'rejected' | 'all';
 export const FILTERS: Record<Filter, (r: ExpenseRequest) => boolean> = {
-  open: (r) => r.status === 'submitted' || r.status === 'reviewed' || r.status === 'approved',
+  open: (r) => r.status === 'submitted' || r.status === 'approved',
   paid: (r) => r.status === 'paid',
   rejected: (r) => r.status === 'rejected',
   all: () => true,

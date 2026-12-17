@@ -52,31 +52,22 @@ export function pushPlan(kind: PushKind, id: string, d: Record<string, unknown>)
       uids: [asker],
       except: [by],
     });
+    const ids = Array.isArray(d.approverIds) ? (d.approverIds as unknown[]).map(String) : [];
+    const last = ids.at(-1) ?? '';
+    const route = str(d.route);
     switch (d.status) {
       case 'submitted':
+        // A new request, or one more Elder's approval with more still needed: to those who decide it.
         return [
           {
             ...base,
-            step: 'submitted',
-            title: '💵 New expense request',
+            step: `submitted-${ids.length}`,
+            title: route === 'direct' ? '💵 Request for the Treasury' : '💵 Request to approve',
             body: `${what} · ${str(d.requesterName)}`,
             tab: 'expenses',
-            roles: TREASURY,
-            except: [asker],
+            roles: route === 'elders' ? ELDERS : TREASURY,
+            except: [asker, ...ids],
           },
-        ];
-      case 'reviewed':
-        return [
-          {
-            ...base,
-            step: 'reviewed',
-            title: '💵 Expense request to approve',
-            body: what,
-            tab: 'expenses',
-            roles: ELDERS,
-            except: [asker, str(d.treasurerBy)],
-          },
-          mine('✓ Your request was recommended', str(d.treasurerBy)),
         ];
       case 'approved':
         return [
@@ -87,14 +78,14 @@ export function pushPlan(kind: PushKind, id: string, d: Record<string, unknown>)
             body: what,
             tab: 'expenses',
             roles: TREASURY,
-            except: [asker, str(d.elderBy)],
+            except: [asker, last],
           },
-          mine('✓ Your request was approved', str(d.elderBy)),
+          mine('✓ Your request was approved', last),
         ];
       case 'paid':
         return [mine('💵 Your request was paid', str(d.paidBy))];
       case 'rejected':
-        return [mine('✗ Your request was not approved', str(d.elderBy) || str(d.treasurerBy))];
+        return [mine('✗ Your request was declined', str(d.declineBy))];
       default:
         return [];
     }

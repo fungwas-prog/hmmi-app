@@ -13,24 +13,27 @@ describe('who hears about what', () => {
     expect(pushPlan('announcement', 'a1', { status: 'draft' })).toEqual([]);
   });
 
-  it('tells whoever acts next on an expense request, and the person who asked', () => {
-    const r = {
-      purpose: 'Paint',
-      amount: 450,
-      requestedBy: 'u-dan',
-      requesterName: 'Dan',
-      treasurerBy: 'u-tr',
-      elderBy: 'u-el',
-    };
-    expect(pushPlan('expense', 'R', { ...r, status: 'submitted' })[0]).toMatchObject({
-      roles: ['treasurer', 'admin'],
-      body: 'Paint · K 450.00 · Dan',
+  it('tells whoever decides a request next, and the person who asked', () => {
+    const r = { purpose: 'Paint', amount: 900, requestedBy: 'u-dan', requesterName: 'Dan' };
+    expect(pushPlan('expense', 'R', { ...r, route: 'elders', status: 'submitted' })[0]).toMatchObject({
+      roles: ['elder', 'admin'],
+      body: 'Paint · K 900.00 · Dan',
       except: ['u-dan'],
     });
-    const reviewed = pushPlan('expense', 'R', { ...r, status: 'reviewed' });
-    expect(reviewed.map((p) => p.step)).toEqual(['reviewed', 'reviewed-requester']);
-    expect(reviewed[0]!.except).toEqual(['u-dan', 'u-tr']);
-    expect(reviewed[1]).toMatchObject({ uids: ['u-dan'], title: '✓ Your request was recommended' });
+    // One Elder approved: the others hear again (not the one who approved).
+    const more = pushPlan('expense', 'R', { ...r, route: 'elders', status: 'submitted', approverIds: ['u-el'] });
+    expect(more[0]).toMatchObject({ step: 'submitted-1', except: ['u-dan', 'u-el'] });
+    expect(pushPlan('expense', 'R', { ...r, route: 'treasurer', status: 'submitted' })[0]!.roles).toEqual([
+      'treasurer',
+      'admin',
+    ]);
+    const approved = pushPlan('expense', 'R', { ...r, status: 'approved', approverIds: ['u-el', 'u-el2'] });
+    expect(approved.map((p) => p.step)).toEqual(['approved', 'approved-requester']);
+    expect(approved[0]!.except).toEqual(['u-dan', 'u-el2']);
+    expect(approved[1]).toMatchObject({ uids: ['u-dan'], title: '✓ Your request was approved' });
+    expect(pushPlan('expense', 'R', { ...r, status: 'rejected', declineBy: 'u-el' })[0]).toMatchObject({
+      title: '✗ Your request was declined',
+    });
     expect(pushPlan('expense', 'R', { ...r, status: 'paid', paidBy: 'u-tr' })).toHaveLength(1);
   });
 

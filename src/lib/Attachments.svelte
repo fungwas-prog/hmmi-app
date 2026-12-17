@@ -67,11 +67,22 @@
           if (i.contentType.startsWith('image/') && !(i.id in urls))
             void fileUrl(i.path).then((u) => (urls = { ...urls, [i.id]: u }));
       },
-      () => {},
+      // Refused when the record itself has not reached the server yet (just made, or
+      // still in the outbox): look again shortly.
+      () => {
+        if (gone) return;
+        retry = setTimeout(() => void start(), 3000);
+      },
     );
   }
+  let gone = false;
+  let retry: ReturnType<typeof setTimeout> | null = null;
   void start();
-  onDestroy(() => stop?.());
+  onDestroy(() => {
+    gone = true;
+    if (retry) clearTimeout(retry);
+    stop?.();
+  });
 
   async function openFile(i: Item) {
     const w = window.open('', '_blank');

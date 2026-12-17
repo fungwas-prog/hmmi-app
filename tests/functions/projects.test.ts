@@ -182,3 +182,42 @@ describe('Treasury-funded projects', () => {
     await expect(call({ planId: '../x' })).rejects.toMatchObject({ code: 'functions/invalid-argument' });
   });
 });
+
+describe('Treasury summary', () => {
+  it('keeps cash in hand, what is held and what is free to approve', async () => {
+    // Pat was made Admin above.
+    const pat = await phone('pat');
+    await pat.auth.currentUser!.getIdToken(true);
+    const fns = getFunctions(pat.auth.app, 'africa-south1');
+    const refresh = httpsCallable<unknown, { ok: boolean }>(fns, 'refreshTreasury');
+
+    // Only money from the opening date counts; older records were before the opening balance.
+    await seed('config/approvals', {
+      threshold: 500,
+      eldersNeeded: 2,
+      routine: ['Fuel'],
+      openingBalance: 1000,
+      openingDate: '2028-01-01',
+    });
+    const at = { date: '2028-02-01' };
+    await seed('contributions/R2028-TS001', gift('roof', 400, 'approved', at));
+    await seed('contributions/R2028-TS002', gift(null, 100, 'approved', { ...at, pledgeId: 'PL-2028-aaaa' }));
+    await seed('contributions/R2028-TS003', gift(null, 60, 'pending', at));
+    await seed('expenseRequests/REQ-2028-TS001', { amount: 300, status: 'paid', paidDate: '2028-02-02' });
+    await seed('expenseRequests/REQ-2028-TS002', { planId: 'roof', amount: 250, status: 'approved' });
+    await seed('pledges/PL-2028-aaaa', { giverName: 'Ann Phiri', fund: 'Building Fund', amount: 500, status: 'open' });
+    await seed('pledges/PL-2028-bbbb', { giverName: 'Ben', fund: 'Building Fund', amount: 900, status: 'closed' });
+
+    expect((await refresh({})).data).toMatchObject({ ok: true });
+    expect(await read('treasury/summary')).toMatchObject({
+      received: 500,
+      unconfirmed: 60,
+      paidOut: 300,
+      cash: 1200,
+      held: 250,
+      free: 950,
+      promised: 400,
+      projects: { roof: { received: 400, paid: 0, held: 250 } },
+    });
+  });
+});

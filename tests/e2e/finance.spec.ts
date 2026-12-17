@@ -31,12 +31,20 @@ async function signIn(page: Page, email: string) {
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
 }
 
+async function view(page: Page, name: string) {
+  await page
+    .getByRole('navigation', { name: 'Parts of Finance' })
+    .getByRole('button', { name: new RegExp(`^${name}`) })
+    .click();
+}
+
 test('the Treasury records receipts and a collection; a second Treasurer approves or voids', async ({
   page,
   browser,
 }, info) => {
   await signIn(page, 'tina@example.com');
   await openTab(page, 'Finance');
+  await view(page, 'Receipts');
 
   // A member's tithe, then a visitor's offering: the form stays open for the next person.
   await page.getByRole('button', { name: '+ Receipt' }).click();
@@ -86,6 +94,7 @@ test('the Treasury records receipts and a collection; a second Treasurer approve
   const pat = await ctx.newPage();
   await signIn(pat, 'pat@example.com');
   await openTab(pat, 'Finance');
+  await view(pat, 'Receipts');
   await expect(pat.getByText('4 entries are waiting for a second Treasurer to approve.')).toBeVisible();
   await pat.getByTestId('entry').filter({ hasText: 'Ann Banda' }).getByRole('button', { name: '✓ Approve' }).click();
   await expect(pat.getByTestId('entry').filter({ hasText: 'Ann Banda' }).getByText('✓ Approved')).toBeVisible();
@@ -107,6 +116,47 @@ test('the Treasury records receipts and a collection; a second Treasurer approve
   const stored = await readAll('contributions');
   expect(stored.map((d) => d.data.status).sort()).toEqual(['approved', 'pending', 'pending', 'rejected']);
   await pat.getByRole('button', { name: 'Giving by family / person' }).click();
+  await ctx.close();
+});
+
+test('a pledge, and a receipt towards it once a second Treasurer approves it', async ({ page, browser }, info) => {
+  await signIn(page, 'tina@example.com');
+  await openTab(page, 'Finance');
+  await view(page, 'Pledges');
+  await page.getByRole('button', { name: '+ Pledge' }).click();
+  const dlg = page.getByRole('dialog', { name: 'New pledge' });
+  await dlg.getByLabel('Who promised it (a member, or a name)').fill('Bwalya Mulenga');
+  await dlg.getByLabel('Amount promised (K)').fill('500');
+  await dlg.getByRole('button', { name: 'Save pledge' }).click();
+  const pledge = page.getByTestId('pledge').filter({ hasText: 'Bwalya Mulenga' });
+  await expect(pledge).toContainText('Promised K 500.00');
+
+  await view(page, 'Receipts');
+  await page.getByRole('button', { name: '+ Receipt' }).click();
+  const r = page.getByRole('dialog', { name: 'New receipt' });
+  await r.getByLabel("Giver (a member, or type a visitor's name)").fill('Bwalya Mulenga');
+  await r.getByLabel('Amount (K)').fill('200');
+  await r.getByTestId('receipt-pledge').selectOption({ index: 1 });
+  await r.getByRole('button', { name: 'Save receipt' }).click();
+  await expect(r.getByRole('status')).toContainText('saved');
+  await r.getByRole('button', { name: 'Done' }).click();
+
+  const ctx = await browser.newContext({ baseURL: info.project.use.baseURL });
+  const pat = await ctx.newPage();
+  await signIn(pat, 'pat@example.com');
+  await openTab(pat, 'Finance');
+  await view(pat, 'Receipts');
+  await pat
+    .getByTestId('entry')
+    .filter({ hasText: 'Bwalya Mulenga' })
+    .getByRole('button', { name: '✓ Approve' })
+    .click();
+  await view(pat, 'Pledges');
+  await expect(pat.getByTestId('pledge').filter({ hasText: 'Bwalya Mulenga' })).toContainText(
+    'K 200.00 of K 500.00 received',
+  );
+  await view(pat, 'Overview');
+  await expect(pat.getByTestId('tile-promised')).toContainText('K 300.00', { timeout: 20_000 });
   await ctx.close();
 });
 

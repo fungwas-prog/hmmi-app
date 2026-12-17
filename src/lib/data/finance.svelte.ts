@@ -23,6 +23,8 @@ import { toRequest } from './expenses.svelte';
 import type { ExpenseRequest } from '../../../shared/expenses';
 import { rollUsable } from './roll';
 import { refreshProject } from '../projects';
+import { refreshTreasury } from '../treasury';
+import type { Pledge } from '../../../shared/treasury';
 
 export interface Giver {
   id: string;
@@ -44,6 +46,19 @@ export interface NewReceipt {
   familyId: string | null;
   asFamily: boolean;
   planId: string | null;
+  /** Paid towards a pledge, if any. */
+  pledgeId?: string | null;
+}
+
+export interface NewPledge {
+  giverName: string;
+  personId: string | null;
+  familyId: string | null;
+  fund: string;
+  planId: string | null;
+  amount: number;
+  date: string;
+  note: string;
 }
 
 /** A project gifts can be recorded for. */
@@ -91,6 +106,9 @@ export class FinanceData {
   paidByYear = $state<Map<string, ExpenseRequest[]>>(new Map());
   /** Projects (plans of kind 'project'), for gifts given towards one. */
   projects = $state<Project[]>([]);
+  /** Pledges, and what approved receipts have brought in against each. */
+  pledges = $state<Pledge[]>([]);
+  pledgeGot = $state<Record<string, number>>({});
   ready = $state(false);
 
   private stops: Unsubscribe[] = [];
@@ -130,6 +148,38 @@ export class FinanceData {
         (snap) => {
           const m = snap.get('meetings') as Meeting[] | undefined;
           if (Array.isArray(m) && m.length) this.meetings = m;
+        },
+        () => {},
+      ),
+      onSnapshot(
+        collection(db, 'pledges'),
+        (snap) =>
+          (this.pledges = snap.docs
+            .map((d): Pledge => ({
+              id: d.id,
+              giverName: String(d.get('giverName') ?? ''),
+              personId: s(d.get('personId')),
+              familyId: s(d.get('familyId')),
+              fund: String(d.get('fund') ?? ''),
+              planId: s(d.get('planId')),
+              amount: Number(d.get('amount') ?? 0),
+              date: String(d.get('date') ?? ''),
+              note: s(d.get('note')),
+              status: d.get('status') === 'closed' ? 'closed' : 'open',
+            }))
+            .sort((a, b) => b.date.localeCompare(a.date))),
+        () => {},
+      ),
+      onSnapshot(
+        query(collection(db, 'contributions'), where('pledgeId', '>', '')),
+        (snap) => {
+          const got: Record<string, number> = {};
+          for (const d of snap.docs)
+            if (d.get('status') === 'approved') {
+              const k = String(d.get('pledgeId'));
+              got[k] = Math.round(((got[k] ?? 0) + Number(d.get('amount') ?? 0)) * 100) / 100;
+            }
+          this.pledgeGot = got;
         },
         () => {},
       ),
@@ -271,6 +321,7 @@ export class FinanceData {
         familyId: r.asFamily ? r.familyId : null,
         asFamily: r.asFamily,
         ...(r.planId ? { planId: r.planId } : {}),
+        ...(r.pledgeId ? { pledgeId: r.pledgeId } : {}),
         status: 'pending',
       },
       byFields: ['createdBy'],
@@ -278,7 +329,55 @@ export class FinanceData {
       label: `Receipt ${id}`,
     });
     if (r.planId) void refreshProject(r.planId, `contributions/${id}`);
+    void refreshTreasury();
     return id;
+  }
+
+  /** A pledge: money promised, counted against as receipts come in. */
+  async addPledge(p: NewPledge): Promise<string> {
+    const id = `PL-${p.date.slice(0, 4)}-${crypto.randomUUID().slice(0, 8)}`;
+    await this.sync.submit({
+      path: `pledges/${id}`,
+      data: {
+        giverName: p.giverName.trim().slice(0, 120),
+        personId: p.personId,
+        familyId: p.familyId,
+        fund: p.fund,
+        planId: p.planId,
+        amount: p.amount,
+        date: p.date,
+        note: clean(p.note),
+        status: 'open',
+      },
+      byFields: ['createdBy'],
+      stamp: ['createdAt'],
+      label: `Pledge: ${p.giverName}`,
+    });
+    void refreshTreasury();
+    return id;
+  }
+
+  /** Change what a pledge promises, or close it (no more is expected). */
+  async updatePledge(p: Pledge, change: { amount?: number; note?: string | null; status?: 'open' | 'closed' }) {
+    await this.sync.submit({
+      path: `pledges/${p.id}`,
+      data: {
+        giverName: p.giverName,
+        personId: p.personId,
+        familyId: p.familyId,
+        fund: p.fund,
+        planId: p.planId,
+        amount: change.amount ?? p.amount,
+        date: p.date,
+        note: change.note === undefined ? p.note : change.note,
+        status: change.status ?? p.status,
+      },
+      merge: true,
+      byFields: ['updatedBy'],
+      stamp: ['updatedAt'],
+      label: `Pledge: ${p.giverName}`,
+    });
+    void refreshTreasury();
   }
 
   async addCollection(c: NewCollection): Promise<string> {
@@ -305,6 +404,7 @@ export class FinanceData {
       label: `Collection ${id}`,
     });
     if (c.planId) void refreshProject(c.planId, `contributions/${id}`);
+    void refreshTreasury();
     return id;
   }
 
@@ -322,6 +422,7 @@ export class FinanceData {
     // A gift for a project: the project's totals follow.
     const planId = [...this.byYear.values()].flat().find((e) => e.id === id)?.planId;
     if (planId) void refreshProject(planId, `contributions/${id}`, status);
+    void refreshTreasury();
   }
 
   close() {

@@ -6,20 +6,21 @@ import type { CareRequest } from '../../shared/care';
 const req = (id: string, status: ExpenseRequest['status'], extra: Partial<ExpenseRequest> = {}): ExpenseRequest => ({
   id,
   purpose: 'Paint',
-  amount: 100,
+  amount: 900,
   neededBy: null,
   department: null,
   fund: null,
+  category: 'Other',
   requestedBy: 'u-dan',
   requesterName: 'Dan',
   date: '2026-12-14',
   status,
-  treasurerBy: null,
-  treasurerName: null,
-  treasurerNote: null,
-  elderBy: null,
-  elderName: null,
-  elderNote: null,
+  route: 'elders',
+  need: 2,
+  approverIds: [],
+  approverNames: [],
+  declineName: null,
+  declineNote: null,
   paidBy: null,
   paidName: null,
   paidDate: null,
@@ -29,21 +30,24 @@ const req = (id: string, status: ExpenseRequest['status'], extra: Partial<Expens
 });
 
 describe('waiting for you', () => {
-  it('counts expense requests each person can move on', () => {
+  it('counts requests each person can move on', () => {
     const all = [
       req('a', 'submitted'),
-      req('b', 'submitted'),
-      req('c', 'reviewed', { treasurerBy: 'u-tr' }),
+      req('b', 'submitted', { approverIds: ['u-el'] }),
+      req('c', 'submitted', { route: 'direct', need: 0 }),
       req('d', 'approved'),
     ];
     expect(expenseLines(all, 'u-tr', ['member', 'treasurer']).map((l) => l.text)).toEqual([
-      '2 expense requests to recommend',
+      '1 request to send to the Treasury once the money is in',
       '1 approved request to pay out',
     ]);
-    expect(expenseLines(all, 'u-el', ['member', 'elder']).map((l) => l.text)).toEqual(['1 expense request to approve']);
-    // Not your own request, and not the one you recommended.
+    // The Elder who approved b already has only a and c left (c: send on).
+    expect(expenseLines(all, 'u-el', ['member', 'elder']).map((l) => l.text)).toEqual([
+      '1 request to approve',
+      '1 request to send to the Treasury once the money is in',
+    ]);
+    // Not your own request.
     expect(expenseLines(all, 'u-dan', ['member', 'treasurer'])).toEqual([]);
-    expect(expenseLines([req('c', 'reviewed', { treasurerBy: 'u-x' })], 'u-x', ['member', 'admin'])).toEqual([]);
   });
 
   it('counts open care requests for the team', () => {
@@ -66,10 +70,10 @@ describe('waiting for you', () => {
   });
 
   it('tells you when your own request moves on', () => {
-    const mine = [req('a', 'approved'), req('b', 'rejected', { treasurerNote: 'No funds' }), req('c', 'submitted')];
-    expect(newsLines(mine, { a: 'reviewed', b: 'submitted', c: 'submitted' }).map((n) => n.text)).toEqual([
+    const mine = [req('a', 'approved'), req('b', 'rejected', { declineNote: 'No funds' }), req('c', 'submitted')];
+    expect(newsLines(mine, { a: 'submitted', b: 'submitted', c: 'submitted' }).map((n) => n.text)).toEqual([
       'Paint: approved · to pay',
-      'Paint: rejected — “No funds”',
+      'Paint: declined — “No funds”',
     ]);
     expect(newsLines(mine, {})).toEqual([]);
   });

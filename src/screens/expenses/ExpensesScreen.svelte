@@ -3,10 +3,16 @@
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import { ExpensesData } from '../../lib/data/expenses.svelte';
-  import type { Role } from '../../../shared/roles';
+  import type { Role, Tab } from '../../../shared/roles';
   import Expenses from './Expenses.svelte';
 
-  let { uid, roles, personId, name }: { uid: string; roles: Role[]; personId: string; name: string } = $props();
+  let {
+    uid,
+    roles,
+    personId,
+    name,
+    ongo,
+  }: { uid: string; roles: Role[]; personId: string; name: string; ongo?: (t: Tab) => void } = $props();
   let data: ExpensesData | null = null;
 
   async function load() {
@@ -19,9 +25,9 @@
 </script>
 
 {#await ready}
-  <p class="muted" aria-busy="true">Opening Expenses…</p>
+  <p class="muted" aria-busy="true">Opening Approvals…</p>
 {:then data}
-  <Expenses {data} />
+  <Expenses {data} {ongo} />
 {/await}
 
 <style>

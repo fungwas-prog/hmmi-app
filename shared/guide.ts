@@ -40,7 +40,7 @@ export const GUIDE: GuideTopic[] = [
     steps: [
       'Home shows today: the service and who is on duty, today’s word (the reading and devotion), service notes, announcements and what is coming up.',
       'Read the study (on a service’s notes) opens the whole message as a page to read: jump between its parts, make the text bigger with A+, tap a Bible reference to read it, or Listen to have it read aloud. Back closes it.',
-      'If something is waiting for you (an expense to approve, a visit to make, news on your request), it is listed under “Waiting for you”. Tap a line to go there.',
+      'If something is waiting for you (a request to approve, a visit to make, news on your request), it is listed under “Waiting for you”. Tap a line to go there.',
       'Tap a Bible reading (on Home, in notes, devotions or a study) to read it in a panel over the page; Close takes you back to where you were. “Open in the Bible” gives the whole chapter, with Back to your page.',
       'Birthdays coming up are shown. If yours is not there, tell the app your birthday (day and month only).',
     ],
@@ -90,7 +90,7 @@ export const GUIDE: GuideTopic[] = [
     steps: [
       'Requests: take one (“I’ll handle it”), then mark it done with a short note.',
       'Visits & calls: “Who to visit” lists those who asked, were sick, are new or have missed weeks. Plan a visit with the day, time and who will go.',
-      'A visit that needs money (transport, a funeral contribution, anything else, line by line) asks the Treasury in one expense request; things that are not money (a hamper, chairs, a tent) go to the Deacons.',
+      'A visit that needs money (transport, a funeral contribution, anything else, line by line) asks the Treasury in one request for money; things that are not money (a hamper, chairs, a tent) go to the Deacons.',
       'After the visit, tap Done and write how it went. Home reminds you the day before, and of visits not yet recorded.',
     ],
   },
@@ -178,25 +178,26 @@ export const GUIDE: GuideTopic[] = [
     title: 'Finance (Treasury)',
     for: ['treasurer'],
     steps: [
-      'Record each gift as a receipt (member or giver, fund, amount, method). The app numbers receipts; send one on WhatsApp.',
-      'Record the service collection by fund, with who counted and who checked it.',
-      'The week shows what came in, what was paid out and the balance; the year view gives each member’s giving.',
+      'Finance has four views: Overview, Receipts, Payments and Pledges. Overview shows what came in, what is still promised, what was paid out, cash in hand and what is free to approve.',
+      'Receipts: record each gift (member or giver, fund, amount, method). The app numbers receipts; send one on WhatsApp. Record the service collection by fund, with who counted and who checked it.',
+      'Payments: requests that are approved and waiting to be paid. Pay one only when the cash is there, with the method and reference. You never pay your own request.',
+      'Pledges: + Pledge records a promise to give. A receipt recorded “Towards a pledge” counts against it once a second Treasurer approves the receipt.',
       'A gift for a project: choose it under “For a project”, or start a new one there (with its Project lead). Once a second Treasurer approves the gift, the project shows it confirmed.',
     ],
   },
   {
     id: 'expenses',
     icon: 'expenses',
-    title: 'Expense requests',
+    title: 'Approvals: asking for money',
     for: ['usher', 'deacon', 'care', 'treasurer', 'elder'],
     steps: [
-      'Expenses → + New request: what it is for, the amount and when it is needed. Add a photo of the quotation.',
-      'The Treasurer recommends (or turns it down with a reason). Then an Elder approves (not the one who recommended). Then the Treasurer pays and marks it paid.',
-      'You never review your own request. Home shows each step, and the app notifies you.',
-      'Once paid: add the receipt and a photo of what was bought.',
+      'Approvals → + Raise a request: what it is for, the amount, the kind of expense and when it is needed. Add a photo of the quotation.',
+      'The app says who must approve before you send it. K500 or less, or a routine expense (fuel, transport refund, cleaning materials, airtime and data, stationery): straight to the Treasury. Raised by a Treasurer: another Treasurer approves. Anything else: two Elders.',
+      'No one approves their own request. An approval or payment waits until the cash in hand covers it. Home shows what is waiting, and the app notifies you.',
+      'Once approved, the Treasurer pays it in Finance › Payments. Then add the receipt and a photo of what was bought.',
     ],
     tips: [
-      'A Project lead or Budget officer (with or without a church role) asks from an approved item in the Planner (its card: Ask the Treasury), and follows the request here.',
+      'The Admin can change the K500 limit, the routine list and the number of Elders (Approvals → Approval rules).',
     ],
   },
   {

@@ -24,7 +24,7 @@
       .catch(() => {});
     data = new CareData(db, sync, uid, roles, personId, () => myName, named);
     // The visitation team and Elders plan visits and calls.
-    if (isCare(roles)) visits = new VisitsData(db, sync);
+    if (isCare(roles)) visits = new VisitsData(db, sync, roles);
     return { data, visits };
   }
   const ready = load();

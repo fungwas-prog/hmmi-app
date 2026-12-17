@@ -12,6 +12,8 @@ import type { SyncEngine } from '../sync/engine';
 import { rollUsable } from './roll';
 import { requestNumber } from '../../../shared/expenses';
 import { checkLines, moneyTotal, visitPurpose, type MoneyLine } from '../../../shared/visitBudget';
+import { routing } from '../treasury';
+import type { Role } from '../../../shared/roles';
 import { notifyOthers } from '../push';
 
 export interface Visit {
@@ -68,6 +70,8 @@ export class VisitsData {
   constructor(
     db: Firestore,
     private readonly sync: SyncEngine,
+    /** Whoever plans visits (for where their money requests go). */
+    private readonly roles: readonly Role[] = [],
   ) {
     const today = churchDate(Date.now());
     this.stops.push(
@@ -159,6 +163,12 @@ export class VisitsData {
           fund: null,
           requesterName: (p.requesterName || p.who).trim().slice(0, 120),
           date: churchDate(Date.now()),
+          // Transport alone is a routine expense; anything else goes by the usual rules.
+          ...(await routing(
+            moneyTotal(money),
+            money.every((l) => l.kind === 'transport') ? 'Transport refund' : 'Other',
+            this.roles,
+          )),
           status: 'submitted',
         },
         byFields: ['requestedBy'],

@@ -201,7 +201,7 @@ test('the user guide shows each person their topics first, and searches', async 
   await expect(page.getByText(/Tap or click verses to select them/)).toBeVisible();
   await page.getByRole('searchbox', { name: 'Search the guide' }).fill('receipt');
   await expect(page.getByRole('heading', { name: 'For other roles' })).toBeVisible();
-  await expect(page.getByTestId('guide-topic').filter({ hasText: 'Expense requests' })).toBeVisible();
+  await expect(page.getByTestId('guide-topic').filter({ hasText: 'Approvals: asking for money' })).toBeVisible();
 });
 
 test('service notes open as a study: sections, a verse to read, and Back returns to Home', async ({ page }) => {

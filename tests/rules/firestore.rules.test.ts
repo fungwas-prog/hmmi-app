@@ -64,6 +64,14 @@ const admin = () => db('u-admin', { roles: ['member', 'admin'], personId: 'p-adm
 const unlinked = () => db('u-new', {});
 
 const meta = () => ({ opId: crypto.randomUUID(), device: 'test-phone', tapAt: Timestamp.now() });
+// Where a request for money goes by the default rules (K 500, 2 Elders; shared/approvals.ts).
+const routeOf = (amount: number, byTreasurer = false, category = 'Other') => ({
+  category,
+  route: amount <= 500 ? 'direct' : byTreasurer ? 'treasurer' : 'elders',
+  need: amount <= 500 ? 0 : byTreasurer ? 1 : 2,
+  approverIds: [],
+  approverNames: [],
+});
 
 function person(uid: string, extra: Record<string, unknown> = {}) {
   return {
@@ -629,6 +637,7 @@ describe('care', () => {
         fund: null,
         requesterName: 'Cara',
         date: '2026-12-12',
+        ...routeOf(650),
         status: 'submitted',
         requestedBy: 'u-care',
         createdAt: serverTimestamp(),
@@ -763,8 +772,9 @@ describe('finance', () => {
   });
 });
 
-describe('expense requests', () => {
+describe('requests for money', () => {
   const deacon = () => db('u-deacon', { roles: ['member', 'deacon'], personId: 'p-deacon' });
+  const elder2 = () => db('u-elder2', { roles: ['member', 'elder'], personId: 'p-elder2' });
   const both = () => db('u-both', { roles: ['member', 'elder', 'treasurer'], personId: 'p-both' });
   const ask = (uid: string, id: string, extra: Record<string, unknown> = {}) => ({
     purpose: 'Chairs for the hall',
@@ -774,22 +784,24 @@ describe('expense requests', () => {
     fund: 'Equipment',
     requesterName: 'Dan Deacon',
     date: `${id.split('-')[1]}-12-12`,
+    ...routeOf(Number(extra.amount ?? 900)),
     status: 'submitted',
     requestedBy: uid,
     createdAt: serverTimestamp(),
     ...meta(),
     ...extra,
   });
-  const step = (who: 'treasurer' | 'elder' | 'paid', uid: string, extra: Record<string, unknown>) => ({
-    [`${who}By`]: uid,
-    [`${who}Name`]: 'Someone',
-    [`${who}At`]: serverTimestamp(),
-    ...extra,
+  const approve = (ids: string[], names: string[], status = 'submitted') => ({
+    approverIds: ids,
+    approverNames: names,
+    status,
+    decidedAt: serverTimestamp(),
   });
 
-  it('lets a leader ask, but not a plain member; numbers and fields are checked', async () => {
+  it('lets a leader ask, but not a plain member; the route must follow the rules', async () => {
     await assertSucceeds(setDoc(doc(deacon(), 'expenseRequests/REQ-2026-AB234'), ask('u-deacon', 'REQ-2026-AB234')));
     await assertFails(setDoc(doc(member(), 'expenseRequests/REQ-2026-AB235'), ask('u-ann', 'REQ-2026-AB235')));
+    // A large request is not approved by its asker, nor routed straight to the Treasury or to one Elder.
     await assertFails(
       setDoc(
         doc(deacon(), 'expenseRequests/REQ-2026-AB236'),
@@ -797,9 +809,39 @@ describe('expense requests', () => {
       ),
     );
     await assertFails(
+      setDoc(
+        doc(deacon(), 'expenseRequests/REQ-2026-AB239'),
+        ask('u-deacon', 'REQ-2026-AB239', { route: 'direct', need: 0 }),
+      ),
+    );
+    await assertFails(
+      setDoc(doc(deacon(), 'expenseRequests/REQ-2026-AB240'), ask('u-deacon', 'REQ-2026-AB240', { need: 1 })),
+    );
+    await assertFails(
       setDoc(doc(deacon(), 'expenseRequests/REQ-2026-AB237'), ask('u-deacon', 'REQ-2026-AB237', { amount: 0 })),
     );
     await assertFails(setDoc(doc(deacon(), 'expenseRequests/X-1'), ask('u-deacon', 'REQ-2026-AB238')));
+    // Small, or routine: straight to the Treasury, approved at once.
+    await assertSucceeds(
+      setDoc(
+        doc(deacon(), 'expenseRequests/REQ-2026-SMAL1'),
+        ask('u-deacon', 'REQ-2026-SMAL1', { amount: 450, status: 'approved' }),
+      ),
+    );
+    await assertSucceeds(
+      setDoc(
+        doc(deacon(), 'expenseRequests/REQ-2026-FUEL1'),
+        ask('u-deacon', 'REQ-2026-FUEL1', { amount: 1200, ...routeOf(100, false, 'Fuel'), status: 'approved' }),
+      ),
+    );
+    // A Treasurer's own large request goes to another Treasurer.
+    await assertSucceeds(
+      setDoc(
+        doc(treasurer(), 'expenseRequests/REQ-2026-TRES1'),
+        ask('u-tr1', 'REQ-2026-TRES1', { ...routeOf(900, true) }),
+      ),
+    );
+    await assertFails(setDoc(doc(treasurer(), 'expenseRequests/REQ-2026-TRES2'), ask('u-tr1', 'REQ-2026-TRES2')));
     // The asker sees their own; another leader does not; Treasurer and Elders see all.
     await assertSucceeds(getDoc(doc(deacon(), 'expenseRequests/REQ-2026-AB234')));
     await assertFails(getDoc(doc(usher(), 'expenseRequests/REQ-2026-AB234')));
@@ -807,35 +849,125 @@ describe('expense requests', () => {
     await assertSucceeds(getDoc(doc(elder(), 'expenseRequests/REQ-2026-AB234')));
   });
 
-  it('goes Treasurer, then an Elder who did not recommend it, then paid; rejections say why', async () => {
+  it('needs two different Elders, each once; then a Treasurer pays it', async () => {
     const id = 'expenseRequests/REQ-2026-FLOW2';
     await seed(id, { ...ask('u-deacon', 'REQ-2026-FLOW2'), createdAt: Timestamp.now() });
-    // Not straight to the Elder, and not by the asker.
-    await assertFails(updateDoc(doc(elder(), id), { status: 'approved', ...step('elder', 'u-elder', {}) }));
-    await assertFails(updateDoc(doc(treasurer(), id), { status: 'rejected', ...step('treasurer', 'u-tr1', {}) }));
-    await assertSucceeds(updateDoc(doc(both(), id), { status: 'reviewed', ...step('treasurer', 'u-both', {}) }));
-    // The one who recommended cannot also approve; an Elder long signed in cannot either.
-    await assertFails(updateDoc(doc(both(), id), { status: 'approved', ...step('elder', 'u-both', {}) }));
+    // A Treasurer cannot approve an Elders' request; one Elder does not make it approved.
+    await assertFails(updateDoc(doc(treasurer(), id), approve(['u-tr1'], ['Tess'])));
+    await assertFails(updateDoc(doc(elder(), id), approve(['u-elder'], ['Eli'], 'approved')));
     const oldElder = db('u-elder', { roles: ['member', 'elder'], personId: 'p-elder', signedInAgo: 3600 });
-    await assertFails(updateDoc(doc(oldElder, id), { status: 'approved', ...step('elder', 'u-elder', {}) }));
-    await assertSucceeds(updateDoc(doc(elder(), id), { status: 'approved', ...step('elder', 'u-elder', {}) }));
+    await assertFails(updateDoc(doc(oldElder, id), approve(['u-elder'], ['Eli'])));
+    await assertSucceeds(updateDoc(doc(elder(), id), approve(['u-elder'], ['Eli'])));
+    // The same Elder twice does not count; nor can one approve in another's name.
+    await assertFails(updateDoc(doc(elder(), id), approve(['u-elder', 'u-elder'], ['Eli', 'Eli'], 'approved')));
+    await assertFails(updateDoc(doc(elder2(), id), approve(['u-elder', 'u-other'], ['Eli', 'Ola'], 'approved')));
+    await assertFails(updateDoc(doc(elder2(), id), approve(['u-elder', 'u-elder2'], ['Eli', 'Ed'])));
+    await assertSucceeds(updateDoc(doc(elder2(), id), approve(['u-elder', 'u-elder2'], ['Eli', 'Ed'], 'approved')));
     // Paid by a Treasurer, with the date and method.
-    await assertFails(
-      updateDoc(doc(treasurer(), id), { status: 'paid', ...step('paid', 'u-tr1', { paidMethod: 'Cash' }) }),
-    );
-    await assertSucceeds(
-      updateDoc(doc(treasurer(), id), {
-        status: 'paid',
-        ...step('paid', 'u-tr1', { paidDate: '2026-12-13', paidMethod: 'Cash' }),
-      }),
-    );
+    const paid = (extra: Record<string, unknown>) => ({
+      status: 'paid',
+      paidBy: 'u-tr1',
+      paidName: 'Tess',
+      paidAt: serverTimestamp(),
+      ...extra,
+    });
+    await assertFails(updateDoc(doc(treasurer(), id), paid({ paidMethod: 'Cash' })));
+    await assertSucceeds(updateDoc(doc(treasurer(), id), paid({ paidDate: '2026-12-13', paidMethod: 'Cash' })));
     await assertFails(deleteDoc(doc(admin(), id)));
   });
 
-  it('refuses to let the asker act on their own request', async () => {
+  it('lets another Treasurer approve a Treasurer’s request; declining says why; a waiting small one is sent on', async () => {
+    const tr = 'expenseRequests/REQ-2026-TRES3';
+    await seed(tr, { ...ask('u-tr1', 'REQ-2026-TRES3', routeOf(900, true)), createdAt: Timestamp.now() });
+    await assertFails(updateDoc(doc(treasurer(), tr), approve(['u-tr1'], ['Tess'], 'approved')));
+    await assertFails(updateDoc(doc(elder(), tr), approve(['u-elder'], ['Eli'], 'approved')));
+    await assertSucceeds(updateDoc(doc(treasurer2(), tr), approve(['u-tr2'], ['Tom'], 'approved')));
+    const dn = 'expenseRequests/REQ-2026-DECL1';
+    await seed(dn, { ...ask('u-deacon', 'REQ-2026-DECL1'), createdAt: Timestamp.now() });
+    const decline = (note: string) => ({
+      status: 'rejected',
+      declineBy: 'u-elder',
+      declineName: 'Eli',
+      declineNote: note,
+      decidedAt: serverTimestamp(),
+    });
+    await assertFails(updateDoc(doc(elder(), dn), decline('')));
+    await assertFails(updateDoc(doc(deacon(), dn), { ...decline('Mine'), declineBy: 'u-deacon' }));
+    await assertSucceeds(updateDoc(doc(elder(), dn), decline('Use the old chairs')));
+    // A small request waiting for the money: the Treasury sends it on once it is in.
+    const sm = 'expenseRequests/REQ-2026-SMAL2';
+    await seed(sm, { ...ask('u-deacon', 'REQ-2026-SMAL2', { amount: 300 }), createdAt: Timestamp.now() });
+    await assertFails(updateDoc(doc(usher(), sm), { status: 'approved', decidedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(treasurer(), sm), { status: 'approved', decidedAt: serverTimestamp() }));
+  });
+
+  it('refuses to let the asker decide their own request', async () => {
     const id = 'expenseRequests/REQ-2026-OWN22';
-    await seed(id, { ...ask('u-tr1', 'REQ-2026-OWN22'), createdAt: Timestamp.now() });
-    await assertFails(updateDoc(doc(treasurer(), id), { status: 'reviewed', ...step('treasurer', 'u-tr1', {}) }));
+    await seed(id, { ...ask('u-both', 'REQ-2026-OWN22', routeOf(900, true)), createdAt: Timestamp.now() });
+    await assertFails(updateDoc(doc(both(), id), approve(['u-both'], ['Bo'], 'approved')));
+  });
+
+  it('keeps the approval rules for the Admin, and the Treasury summary for the server', async () => {
+    const rules = {
+      threshold: 300,
+      eldersNeeded: 1,
+      routine: ['Fuel'],
+      openingBalance: 2500,
+      openingDate: '2026-12-01',
+      updatedBy: 'u-admin',
+      updatedAt: serverTimestamp(),
+      ...meta(),
+    };
+    await assertFails(setDoc(doc(treasurer(), 'config/approvals'), rules));
+    await assertFails(setDoc(doc(admin(), 'config/approvals'), { ...rules, eldersNeeded: 0 }));
+    await assertSucceeds(setDoc(doc(admin(), 'config/approvals'), rules));
+    // Then one Elder is enough above K 300, and K 450 is no longer small.
+    await assertSucceeds(
+      setDoc(
+        doc(deacon(), 'expenseRequests/REQ-2026-RULE1'),
+        ask('u-deacon', 'REQ-2026-RULE1', { amount: 450, route: 'elders', need: 1 }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        doc(deacon(), 'expenseRequests/REQ-2026-RULE2'),
+        ask('u-deacon', 'REQ-2026-RULE2', { amount: 450, route: 'direct', need: 0 }),
+      ),
+    );
+    await seed('treasury/summary', { cash: 100 });
+    await assertSucceeds(getDoc(doc(elder(), 'treasury/summary')));
+    await assertSucceeds(getDoc(doc(deacon(), 'treasury/summary')));
+    await assertFails(getDoc(doc(member(), 'treasury/summary')));
+    await assertFails(setDoc(doc(admin(), 'treasury/summary'), { cash: 1 }));
+  });
+});
+
+describe('pledges', () => {
+  it('lets the Treasury record a pledge, change its amount or close it, never delete it', async () => {
+    const pledge = (extra: Record<string, unknown> = {}) => ({
+      giverName: 'Ann Banda',
+      personId: 'p-ann',
+      familyId: null,
+      fund: 'Building Fund',
+      planId: null,
+      amount: 1000,
+      date: '2026-12-12',
+      note: null,
+      status: 'open',
+      createdBy: 'u-tr1',
+      createdAt: serverTimestamp(),
+      ...meta(),
+      ...extra,
+    });
+    await assertFails(setDoc(doc(elder(), 'pledges/pl1'), pledge()));
+    await assertFails(setDoc(doc(treasurer(), 'pledges/pl1'), pledge({ amount: 0 })));
+    await assertSucceeds(setDoc(doc(treasurer(), 'pledges/pl1'), pledge()));
+    const upd = { updatedBy: 'u-tr1', updatedAt: serverTimestamp(), ...meta() };
+    await assertSucceeds(updateDoc(doc(treasurer(), 'pledges/pl1'), { amount: 1200, ...upd }));
+    await assertSucceeds(updateDoc(doc(treasurer(), 'pledges/pl1'), { status: 'closed', ...upd }));
+    await assertFails(updateDoc(doc(treasurer(), 'pledges/pl1'), { giverName: 'Someone else', ...upd }));
+    await assertFails(deleteDoc(doc(treasurer(), 'pledges/pl1')));
+    await assertFails(getDoc(doc(elder(), 'pledges/pl1')));
   });
 });
 
@@ -1731,6 +1863,7 @@ describe('Treasury-funded projects', () => {
       planId: 'roof',
       budgetLineId: line,
       lineAmount,
+      ...routeOf(amount),
       status: 'submitted',
       requestedBy: uid,
       createdAt: serverTimestamp(),
@@ -1781,6 +1914,7 @@ describe('Treasury-funded projects', () => {
       budgetLineId: line,
       lineAmount,
       ...(fromTask ? { fromTask: true } : {}),
+      ...routeOf(amount),
       status: 'submitted',
       requestedBy: uid,
       createdAt: serverTimestamp(),

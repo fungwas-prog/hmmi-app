@@ -21,6 +21,7 @@
     type Condition,
   } from '../../../shared/assets';
   import { has, isAdmin, type Role } from '../../../shared/roles';
+  import { routing } from '../../lib/treasury';
 
   let { uid, roles, personId, name }: { uid: string; roles: Role[]; personId: string; name: string } = $props();
 
@@ -227,11 +228,11 @@
     say('Plan removed');
   }
 
-  /** The planned cost goes to the Treasurer as an expense request (Treasurer → Elder → paid). */
+  /** The planned cost goes to the Treasury as a request (approved by the church's rules, then paid). */
   async function toRequest(a: Asset) {
     if (sure !== a.id) {
       sure = a.id;
-      return say(`Tap again to send ${kwacha(a.planCost)} to the Treasurer`);
+      return say(`Tap again to ask the Treasury for ${kwacha(a.planCost)}`);
     }
     sure = '';
     const sync = await syncFor(uid);
@@ -246,6 +247,7 @@
         fund: a.planAction === 'Replace' ? 'Equipment' : 'Building & Maintenance',
         requesterName: myName.slice(0, 120),
         date: today,
+        ...(await routing(a.planCost, 'Other', roles)),
         status: 'submitted',
       },
       byFields: ['requestedBy'],
@@ -253,7 +255,7 @@
       label: `Expense request ${id}`,
     });
     await write({ ...a, planStatus: 'requested', requestId: id }, `Cash request for ${a.name}`);
-    say(`Cash request ${id} sent to the Treasurer`);
+    say(`Request ${id} sent for approval`);
   }
 
   async function markDone(a: Asset) {

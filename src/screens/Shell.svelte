@@ -22,7 +22,7 @@
     checkin: 'Check-In',
     register: 'Register',
     finance: 'Finance',
-    expenses: 'Expenses',
+    expenses: 'Approvals',
     admin: 'Admin',
     messages: 'Messages',
     deacons: 'Deacons',
@@ -273,13 +273,25 @@
       {#await import('./finance/FinanceScreen.svelte')}
         {@render loading()}
       {:then { default: FinanceScreen }}
-        <FinanceScreen uid={user.uid} />
+        <FinanceScreen
+          uid={user.uid}
+          {roles}
+          personId={access.personId}
+          name={user.displayName ?? user.email ?? ''}
+          ongo={go}
+        />
       {/await}
     {:else if current === 'expenses'}
       {#await import('./expenses/ExpensesScreen.svelte')}
         {@render loading()}
       {:then { default: ExpensesScreen }}
-        <ExpensesScreen uid={user.uid} {roles} personId={access.personId} name={user.displayName ?? user.email ?? ''} />
+        <ExpensesScreen
+          uid={user.uid}
+          {roles}
+          personId={access.personId}
+          name={user.displayName ?? user.email ?? ''}
+          ongo={go}
+        />
       {/await}
     {:else if current === 'care'}
       {#await import('./care/CareScreen.svelte')}
@@ -352,7 +364,7 @@
         <section class="card" aria-labelledby="push-title">
           <h2 id="push-title" class="with-icon"><Icon name="bell" size={20} /> Notifications</h2>
           <p class="muted">
-            Announcements, and anything waiting for you: expense requests, care requests, news on your own requests.
+            Announcements, and anything waiting for you: requests for money, care requests, news on your own requests.
           </p>
           <button class="btn" class:btn-primary={!push} onclick={togglePush}>
             {push ? 'Turn off on this phone' : 'Turn on notifications'}

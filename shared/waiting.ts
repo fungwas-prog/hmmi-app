@@ -15,32 +15,36 @@ export interface WaitingLine {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** Expense requests this person can move on now. */
+/** Money requests this person can move on now. */
 export function expenseLines(requests: readonly ExpenseRequest[], uid: string, roles: readonly Role[]): WaitingLine[] {
-  const count = { submitted: 0, reviewed: 0, approved: 0 };
-  for (const r of requests)
-    if (stepsFor(r, uid, roles).length && r.status in count) count[r.status as keyof typeof count]++;
+  const count = { approve: 0, send: 0, pay: 0 };
+  for (const r of requests) {
+    const steps = stepsFor(r, uid, roles);
+    if (steps.includes('approve')) count.approve++;
+    else if (steps.includes('send')) count.send++;
+    else if (steps.includes('pay')) count.pay++;
+  }
   const out: WaitingLine[] = [];
-  if (count.submitted)
-    out.push({
-      key: 'exp-recommend',
-      tab: 'expenses',
-      icon: 'cash',
-      text: `${plural(count.submitted, 'expense request', 'expense requests')} to recommend`,
-    });
-  if (count.reviewed)
+  if (count.approve)
     out.push({
       key: 'exp-approve',
       tab: 'expenses',
       icon: 'cash',
-      text: `${plural(count.reviewed, 'expense request', 'expense requests')} to approve`,
+      text: `${plural(count.approve, 'request', 'requests')} to approve`,
     });
-  if (count.approved)
+  if (count.send)
+    out.push({
+      key: 'exp-send',
+      tab: 'expenses',
+      icon: 'cash',
+      text: `${plural(count.send, 'request', 'requests')} to send to the Treasury once the money is in`,
+    });
+  if (count.pay)
     out.push({
       key: 'exp-pay',
       tab: 'expenses',
       icon: 'cash',
-      text: `${plural(count.approved, 'approved request', 'approved requests')} to pay out`,
+      text: `${plural(count.pay, 'approved request', 'approved requests')} to pay out`,
     });
   return out;
 }
@@ -72,7 +76,7 @@ export function newsLines(mine: readonly ExpenseRequest[], seen: Readonly<Record
       status: r.status,
       text: `${r.purpose}: ${
         r.status === 'rejected'
-          ? `rejected${r.elderNote || r.treasurerNote ? ` — “${r.elderNote ?? r.treasurerNote}”` : ''}`
+          ? `declined${r.declineNote ? ` — “${r.declineNote}”` : ''}`
           : STATUS_LABEL[r.status].toLowerCase()
       }`,
     }));

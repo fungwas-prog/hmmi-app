@@ -23,6 +23,8 @@
   let reference = $state('');
   let service = $state(start.service);
   let note = $state('');
+  let pledgeId = $state('');
+  const openPledges = $derived(data.pledges.filter((p) => p.status === 'open'));
   let error = $state('');
   let busy = $state(false);
   let project: ProjectPick;
@@ -75,6 +77,7 @@
       familyId: asFamily ? familyId : null,
       asFamily,
       planId: proj.planId,
+      pledgeId: pledgeId || null,
     });
     const shown = asFamily ? (data.familyName(familyId) ?? 'Family') : (person?.name ?? who.trim());
     const phone =
@@ -87,6 +90,7 @@
     reference = '';
     note = '';
     familyId = '';
+    pledgeId = '';
     busy = false;
     whoInput?.focus();
   }
@@ -158,6 +162,17 @@
       <label>Date <input type="date" bind:value={date} max={today} required /></label>
     </div>
     <ProjectPick bind:this={project} {data} {fund} {today} />
+    {#if openPledges.length}
+      <label class="stack">
+        Towards a pledge (optional)
+        <select bind:value={pledgeId} data-testid="receipt-pledge">
+          <option value="">—</option>
+          {#each openPledges as p (p.id)}<option value={p.id}>
+              {p.giverName} · {kwacha(p.amount)} · {p.fund}
+            </option>{/each}
+        </select>
+      </label>
+    {/if}
     <label class="stack">Notes <input bind:value={note} autocomplete="off" maxlength="500" /></label>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="actions">

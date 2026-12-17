@@ -26,7 +26,7 @@ async function more(page: Page) {
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'More' }).click();
 }
 
-test('the Treasurer turns on notifications and is told of a new expense request', async ({ browser }, info) => {
+test('the Treasurer turns on notifications and is told of a new request for money', async ({ browser }, info) => {
   const base = info.project.use.baseURL;
   const tess = await as(browser, base, 'tess@example.com');
   await more(tess);
@@ -37,14 +37,16 @@ test('the Treasurer turns on notifications and is told of a new expense request'
   // Dee asks for money; the server tells the Treasury (in the emulators, it records who).
   const dee = await as(browser, base, 'dee@example.com');
   await more(dee);
-  await dee.getByRole('button', { name: 'Expenses' }).click();
-  await dee.getByRole('button', { name: '+ New request' }).click();
-  const dlg = dee.getByRole('dialog', { name: 'New expense request' });
-  await dlg.getByLabel('Purpose').fill('Candles for Communion');
+  await dee.getByRole('button', { name: 'Approvals' }).click();
+  await dee.getByRole('button', { name: '+ Raise a request' }).click();
+  const dlg = dee.getByRole('dialog', { name: 'Raise a request' });
+  await dlg.getByLabel('What the money is for').fill('Candles for Communion');
   await dlg.getByLabel('Amount (K)').fill('80');
-  await dlg.getByLabel('Amount (K)').press('Enter');
+  await dlg.getByRole('button', { name: 'Raise request' }).click();
   await expect
-    .poll(async () => (await readAll('pushLog')).find((d) => d.id.endsWith('_submitted'))?.data.to, { timeout: 30_000 })
+    .poll(async () => (await readAll('pushLog')).find((d) => d.id.endsWith('_submitted-0'))?.data.to, {
+      timeout: 30_000,
+    })
     .toEqual([expect.stringMatching(/^emulator-/)]);
 
   // A link from a notification opens its screen.
