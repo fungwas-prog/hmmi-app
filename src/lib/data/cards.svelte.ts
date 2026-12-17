@@ -17,6 +17,7 @@ import {
   Tree,
   cardFrom,
   editIdsFor,
+  hasPeople,
   normName,
   taskFields,
   type Card,
@@ -233,6 +234,19 @@ export class CardsData {
   }
   nameOf = (id: string) => this.roll.get(id)?.name ?? '';
   phoneOf = (id: string | null) => (id ? (this.roll.get(id)?.phone ?? null) : null);
+  /** The roll by name, for names that belong to one person only. */
+  private rollNames: { roll: unknown; map: Map<string, string> } | null = null;
+  private rollByName(): Map<string, string> {
+    if (this.rollNames?.roll === this.roll) return this.rollNames.map;
+    const seen = new Map<string, string | null>();
+    for (const [id, p] of this.roll) {
+      const k = normName(p.name);
+      if (k) seen.set(k, seen.has(k) ? null : id);
+    }
+    const map = new Map([...seen].filter((e): e is [string, string] => !!e[1]));
+    this.rollNames = { roll: this.roll, map };
+    return map;
+  }
   /** Someone's phone: by who they are on the roll, else by their name there. */
   phoneFor = (name: string, personId: string | null) =>
     this.phoneOf(personId) ??
@@ -251,8 +265,15 @@ export class CardsData {
       return false;
     };
     const m = this.money[p.id];
+    // A person card whose name is someone on the roll is that person (their phone, their own card).
+    const byName = this.rollByName();
+    const linked = (c: Card): Card => {
+      if (hasPeople(c.type) || c.d.personId) return c;
+      const hit = byName.get(normName(c.title));
+      return hit ? { ...c, d: { ...c.d, personId: hit } } : c;
+    };
     return new Tree(
-      raw.map((t) => cardFrom(t, inProg(t), this.nameOf)),
+      raw.map((t) => linked(cardFrom(t, inProg(t), this.nameOf))),
       this.access(p).money,
       m ? { requested: m.requested, paidLine: m.paidLine } : undefined,
     );

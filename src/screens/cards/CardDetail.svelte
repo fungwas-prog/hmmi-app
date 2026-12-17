@@ -4,6 +4,7 @@
   import Pills from './Pills.svelte';
   import NamePick from './NamePick.svelte';
   import TeamSection from './TeamSection.svelte';
+  import Attachments from '../../lib/Attachments.svelte';
   import {
     CARD_TYPES,
     CONFIRM,
@@ -577,6 +578,16 @@
       {/if}
     </div>
   {/if}
+
+  <h3>Quotes, receipts and photos</h3>
+  <Attachments
+    uid={data.uid}
+    collectionPath="plans/{plan.id}/tasks/{id}/files"
+    storagePrefix="plans/{plan.id}/{id}"
+    canAdd={full || mine}
+    labels={['Quotation', 'Receipt', 'Photo']}
+    title="Quotes, receipts and photos"
+  />
 
   {#if money}
     <h3>Money request</h3>

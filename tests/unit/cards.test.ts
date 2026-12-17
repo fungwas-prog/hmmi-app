@@ -123,6 +123,13 @@ describe('cards', () => {
     });
   });
 
+  it('treats a person card as that person: theirs to tick and confirm', () => {
+    const usher = card({ type: 'person', title: 'Mary Chiyesu', d: { personId: 'p-mary', duty: 'Main door' } });
+    expect(taskFields(usher)).toMatchObject({ whoIds: ['p-mary'], people: [] });
+    // One chosen from the roll before the cards knew of person cards.
+    expect(card({ type: 'person', title: 'Mary Chiyesu', whoIds: ['p-mary'] }).d.personId).toBe('p-mary');
+  });
+
   it('names, guesses, transport and reminders', () => {
     expect(normName('Sr. Bwalya Mumbi')).toBe('bwalya mumbi');
     expect(normName('Bana Mumbi')).toBe('mumbi');

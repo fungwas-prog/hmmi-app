@@ -107,6 +107,17 @@ test('an event as cards: details, blockers, money, the program on the night', as
   await page1.getByLabel('Amount paid (K)').fill('400');
   await page1.getByLabel('Amount paid (K)').blur();
   await expect(page1).toContainText('Part-paid');
+  // The quotation's photo is kept with the card.
+  await page1.getByRole('combobox', { name: 'What it is' }).selectOption('Quotation');
+  await page1.getByLabel('Photo or PDF').setInputFiles({
+    name: 'quote.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  });
+  await expect(page1.getByTestId('attachment')).toContainText('Quotation', { timeout: 20_000 });
   // What is still owed goes to the Treasury as a request, through Approvals.
   const money = page1.getByTestId('money-request');
   await money.getByRole('button', { name: 'Request K500 for this card' }).click();

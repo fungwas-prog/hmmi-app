@@ -268,6 +268,8 @@ export function cardFrom(
   const type: CardType = isCardType(t.type) ? t.type : inProgramme ? 'program' : 'general';
   // A plain item with a price: its price is its cost.
   if (!isCardType(t.type) && type === 'general' && (t.budget ?? 0) > 0) d.cost = t.budget!;
+  // A person or guest card is that person: on the roll when they were chosen from it.
+  if (!hasPeople(type) && !d.personId && t.whoIds[0]) d.personId = t.whoIds[0];
   let people: CardPerson[] = Array.isArray(t.people)
     ? (t.people as unknown[])
         .filter((p): p is CardPerson => !!p && typeof p === 'object')
@@ -1007,7 +1009,12 @@ export function taskFields(c: Card): Record<string, unknown> {
       needsT: p.needsT,
       tAmt: p.tAmt,
     })),
-    whoIds: people.filter((p) => p.personId).map((p) => p.personId),
+    // Who the card is theirs to tick and confirm: the people on it, or the person it is.
+    whoIds: hasPeople(c.type)
+      ? people.filter((p) => p.personId).map((p) => p.personId)
+      : typeof c.d.personId === 'string' && c.d.personId
+        ? [c.d.personId]
+        : [],
     whoOthers: people.filter((p) => !p.personId).map((p) => p.name.slice(0, 120)),
     budget: cost > 0 ? cost : null,
     due: typeof c.due === 'string' && c.due ? c.due : null,
