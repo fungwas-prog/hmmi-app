@@ -38,7 +38,7 @@
   }
 </script>
 
-<div class="card" class:isdone={c.done} data-testid="card">
+<div class="pc" class:isdone={c.done} data-testid="card">
   <div class="row">
     {#if !ks.length}
       <button

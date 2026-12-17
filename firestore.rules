@@ -461,8 +461,7 @@ service cloud.firestore {
     // A request against a plan's budget line: the line is approved, the request is no more
     // than the line, and whoever asks keeps that plan's budget. (Several requests may share
     // a line; the server adds them up for the Treasury and the Elders to see.)
-    // An item in the plan's task tree (fromTask) is asked for the same way, against its approved
-    // price, by whoever keeps the budget or the person the item is given to.
+    // A card in the plan's task tree (fromTask) is asked for as below.
     function validPlanRequest(d, planId, lineId) {
       return d.get('fromTask', false) == true
         ? planLine(d, true, get(/databases/$(database)/documents/plans/$(planId)).data,
@@ -470,8 +469,14 @@ service cloud.firestore {
         : planLine(d, false, get(/databases/$(database)/documents/plans/$(planId)).data,
             get(/databases/$(database)/documents/plans/$(planId)/budget/$(lineId)).data);
     }
+    // A card asks for its unpaid balance (with the cards under it): the request itself goes
+    // to the approvers, so the card's price needs no approval first. Those who keep the cards
+    // or the budget ask, or the person on the card.
     function planLine(d, fromTask, p, line) {
-      return planLineAmount(d, fromTask, p, line, fromTask ? line.get('budget', 0) : line.amount);
+      return fromTask
+        ? (d.lineAmount is int || d.lineAmount is float) && d.amount <= d.lineAmount
+          && ((myPerson() in line.get('whoIds', []) && onTeam(p)) || can(p, 'tasks') || can(p, 'budget'))
+        : planLineAmount(d, fromTask, p, line, line.amount);
     }
     function planLineAmount(d, fromTask, p, line, amount) {
       return line.get('status', 'proposed') == 'approved' && d.amount <= amount && d.lineAmount == amount
@@ -899,9 +904,12 @@ service cloud.firestore {
                 && ((before == st && (st != 'approved' || !ch.hasAny(['budget', 'quote', 'decidedBy'])))
                     || (before in ['approved', 'rejected'] && st == 'proposed')
                     || (before == 'approved' && st == 'bought')))
-            // Assigned member ticks done, confirms, or adds notes on their own item; so do the
-            // programme's moderators (the Order of Service branch lives in the tree).
-            || ((mine || 'programme' in r) && ch.hasOnly(['done', 'doneBy', 'doneAt', 'doneTime', 'confirmed', 'notes', 'started', 'people', 'd', 'opId', 'device', 'tapAt']))
+            // Someone named on a card fills in its details (not its money), as in the church's design.
+            || (mine && !ch.hasAny(['budget', 'spent', 'status', 'decidedBy', 'quote', 'requestId', 'hired',
+                                    'parentId', 'order', 'role']))
+            // The programme's moderators record the night: ticks, confirmations, notes, a start.
+            || ('programme' in r && ch.hasOnly(['done', 'doneBy', 'doneAt', 'doneTime', 'confirmed', 'notes', 'started',
+                                                'people', 'd', 'opId', 'device', 'tapAt']))
             // Assigned member prices their own unbought item (it waits for the Elders again).
             || (mine && before != 'bought' && st == 'proposed' && data().get('decidedBy', null) == null
                 && ch.hasOnly(['budget', 'quote', 'hired', 'status', 'decidedBy', 'notes', 'opId', 'device', 'tapAt']))

@@ -107,6 +107,24 @@ test('an event as cards: details, blockers, money, the program on the night', as
   await page1.getByLabel('Amount paid (K)').fill('400');
   await page1.getByLabel('Amount paid (K)').blur();
   await expect(page1).toContainText('Part-paid');
+  // What is still owed goes to the Treasury as a request, through Approvals.
+  const money = page1.getByTestId('money-request');
+  await money.getByRole('button', { name: 'Request K500 for this card' }).click();
+  await expect(money.getByRole('status')).toContainText(/Request REQ-\d{4}-\w{5} for K500 sent/);
+  await expect(money).toContainText('K500 has been asked of the Treasury for this card', { timeout: 30_000 });
+  await expect(money.getByRole('button', { name: /^Request K/ })).toHaveCount(0);
+  await expect
+    .poll(async () => (await readAll('expenseRequests')).map((r) => r.data))
+    .toEqual([
+      expect.objectContaining({
+        purpose: 'Crossover night: Hire genset',
+        amount: 500,
+        fromTask: true,
+        department: 'Planner',
+        route: 'direct',
+        status: 'submitted',
+      }),
+    ]);
   await pat.getByRole('button', { name: '← Back to planner' }).click();
   await expect(card(pat, 'Hire genset')).toContainText('Balance K500');
   await expect(pat.getByTestId('planner-tiles')).toContainText('K900');

@@ -27,13 +27,14 @@
     uid,
     roles,
     personId,
+    name,
     ongo,
   }: { uid: string; roles: Role[]; name?: string; personId: string; ongo?: (t: Tab) => void } = $props();
 
   let data = $state<CardsData | null>(null);
   // svelte-ignore state_referenced_locally
   void Promise.all([getDb(), syncFor(uid)]).then(
-    ([db, sync]) => (data = new CardsData(db, sync, uid, roles, personId)),
+    ([db, sync]) => (data = new CardsData(db, sync, uid, roles, personId, name ?? '')),
   );
   onDestroy(() => data?.close());
 
@@ -251,6 +252,7 @@
           {nav}
           onback={back}
           {backLabel}
+          onapprovals={ongo ? () => ongo('expenses') : undefined}
         />
       {/key}
     {:else}
@@ -330,7 +332,7 @@
       {#each shown as e (e.plan.id)}
         {@const k = `${e.plan.id}/`}
         {@const r = e.tree.total()}
-        <div class="card" data-testid="plan-card">
+        <div class="pc" data-testid="plan-card">
           <div class="row">
             <button type="button" class="tog" aria-expanded={open.has(k)} onclick={() => nav.toggle(k)}>
               <span class="chev"></span>

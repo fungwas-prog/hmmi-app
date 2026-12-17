@@ -53,7 +53,7 @@ describe('Treasury-funded projects', () => {
         { budgetLineId: 'l2', amount: 30, status: 'approved' },
         { amount: 10, status: 'paid' },
       ]),
-    ).toEqual({ requested: { l1: 140, l2: 30 }, paid: 50 });
+    ).toEqual({ requested: { l1: 140, l2: 30 }, paid: 50, paidLine: { l1: 40 } });
   });
 
   it('checks a request against its line and the funds confirmed', () => {

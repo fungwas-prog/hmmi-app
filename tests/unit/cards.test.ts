@@ -138,4 +138,24 @@ describe('cards', () => {
       'Hello Joel. Reminder: Collect chairs (Crossover), due date Wed 30 Dec.',
     );
   });
+
+  it('asks the Treasury once for what is owed, and counts what it paid', () => {
+    const cards = [
+      card({ id: 'a', title: 'Sound', type: 'general' }),
+      card({ id: 'b', parentId: 'a', type: 'hire', d: { hireAmt: 900 }, spent: 100 }),
+      card({ id: 'c', parentId: 'a', type: 'general', d: { cost: 300 } }),
+    ];
+    const none = new Tree(cards);
+    expect(none.unrequested('a')).toBe(1100);
+    // K800 asked for the hire, K300 of it paid: the hire is covered; the rest is still to ask.
+    const t = new Tree(cards, true, { requested: { b: 800 }, paidLine: { b: 300 } });
+    expect(t.roll('b')).toMatchObject({ cost: 900, paid: 400, bal: 500 });
+    expect(t.openRequest('b')).toBe(500);
+    expect(t.unrequested('b')).toBe(0);
+    expect(t.unrequested('a')).toBe(300);
+    // A request on the parent covers the cards under it.
+    const p = new Tree(cards, true, { requested: { a: 1100 }, paidLine: {} });
+    expect(p.coveredBy('c')?.id).toBe('a');
+    expect(p.unrequested('c')).toBe(0);
+  });
 });

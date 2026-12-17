@@ -27,9 +27,19 @@ export interface Totals {
   requested: Record<string, number>;
   /** Paid out by the Treasury for the plan. */
   paid: number;
+  /** Paid out against each budget line (a card). */
+  paidLine: Record<string, number>;
 }
 
-export const EMPTY_TOTALS: Totals = { project: false, confirmed: 0, pending: 0, gifts: 0, requested: {}, paid: 0 };
+export const EMPTY_TOTALS: Totals = {
+  project: false,
+  confirmed: 0,
+  pending: 0,
+  gifts: 0,
+  requested: {},
+  paid: 0,
+  paidLine: {},
+};
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -68,20 +78,25 @@ export function fundingTotals(entries: Record<string, unknown>[]) {
 /** Requests to the Treasury for a plan: asked per budget line (rejected ones left out) and paid. */
 export function spendingTotals(requests: Record<string, unknown>[]) {
   const requested: Record<string, number> = {};
+  const paidLine: Record<string, number> = {};
   let paid = 0;
   for (const r of requests) {
     if (r.status === 'rejected') continue;
     const line = typeof r.budgetLineId === 'string' ? r.budgetLineId : '';
     if (line) requested[line] = round2((requested[line] ?? 0) + num(r.amount));
-    if (r.status === 'paid') paid += num(r.amount);
+    if (r.status === 'paid') {
+      paid += num(r.amount);
+      if (line) paidLine[line] = round2((paidLine[line] ?? 0) + num(r.amount));
+    }
   }
-  return { requested, paid: round2(paid) };
+  return { requested, paid: round2(paid), paidLine };
 }
 
 /** Reads the totals document (missing fields count as nothing). */
 export function totalsFrom(d: Record<string, unknown> | undefined): Totals {
-  if (!d) return { ...EMPTY_TOTALS, requested: {} };
+  if (!d) return { ...EMPTY_TOTALS, requested: {}, paidLine: {} };
   const req = (d.requested && typeof d.requested === 'object' ? d.requested : {}) as Record<string, unknown>;
+  const byLine = (d.paidLine && typeof d.paidLine === 'object' ? d.paidLine : {}) as Record<string, unknown>;
   return {
     project: d.project === true,
     confirmed: num(d.confirmed),
@@ -89,6 +104,7 @@ export function totalsFrom(d: Record<string, unknown> | undefined): Totals {
     gifts: num(d.gifts),
     requested: Object.fromEntries(Object.entries(req).map(([k, v]) => [k, num(v)])),
     paid: num(d.paid),
+    paidLine: Object.fromEntries(Object.entries(byLine).map(([k, v]) => [k, num(v)])),
   };
 }
 

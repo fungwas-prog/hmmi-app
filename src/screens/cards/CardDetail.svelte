@@ -38,6 +38,7 @@
     nav,
     onback,
     backLabel,
+    onapprovals,
   }: {
     data: CardsData;
     plan: PlanDoc;
@@ -47,14 +48,36 @@
     nav: Nav;
     onback: () => void;
     backLabel: string;
+    onapprovals?: () => void;
   } = $props();
 
   const c = $derived(tree.byId.get(id)!);
   const t = $derived(CARD_TYPES[c.type]);
   const ks = $derived(tree.kids(id));
-  const ro = $derived(!access.edit);
+  // The people on a card (on the event's team) keep their own card, but not its money.
+  const mine = $derived(c.people.some((p) => p.personId === data.personId) && data.personId in plan.members);
+  const ro = $derived(!access.edit && !mine);
   const money = $derived(access.money);
   const path = $derived(tree.path(id));
+  // Asking the Treasury for what is owed on the card (and the cards under it).
+  const fromTreasury = $derived(tree.paidByTreasury(id));
+  const cover = $derived(tree.coveredBy(id));
+  const asked = $derived(tree.requestedBelow(id));
+  const owed = $derived(tree.unrequested(id));
+  const canAsk = $derived(money && (access.edit || c.people.some((p) => p.personId === data.personId)));
+  let asking = $state(false);
+  let askMsg = $state('');
+  async function ask() {
+    asking = true;
+    try {
+      const rid = await data.request(plan, tree, id, owed);
+      askMsg = `Request ${rid} for ${kwachaShort(owed)} sent. It goes through Approvals; once the Treasury pays it, this card shows it paid.`;
+    } catch (err) {
+      askMsg = `Could not send the request: ${(err as Error).message}`;
+    } finally {
+      asking = false;
+    }
+  }
   let sure = $state(false);
   let openDrawer = $state(false);
 
@@ -380,7 +403,7 @@
             inputmode="decimal"
             placeholder="0"
             value={v ?? ''}
-            disabled={ro}
+            disabled={ro || (!access.edit && /\(K\)/.test(f.l))}
             onchange={(e) => {
               const x = e.currentTarget.value;
               const n = Number(x);
@@ -432,7 +455,7 @@
           inputmode="decimal"
           placeholder="0"
           value={c.paid || ''}
-          disabled={ro}
+          disabled={!access.edit}
           onchange={(e) => {
             const n = Number(e.currentTarget.value);
             upd((x) => (x.paid = Number.isFinite(n) && n > 0 ? n : 0));
@@ -442,15 +465,18 @@
     </div>
     <div class="sum">
       <div><span>Cost of this card</span><b>{kwachaShort(cost)}</b></div>
-      <div><span>Paid</span><b>{kwachaShort(c.paid)}</b></div>
-      <div><span>Balance</span><b>{kwachaShort(Math.max(cost - c.paid, 0))}</b></div>
+      <div><span>Paid</span><b>{kwachaShort(c.paid + fromTreasury)}</b></div>
+      {#if fromTreasury}<div><span>of which paid by the Treasury</span><b>{kwachaShort(fromTreasury)}</b></div>{/if}
+      <div><span>Balance</span><b>{kwachaShort(Math.max(cost - c.paid - fromTreasury, 0))}</b></div>
       <div>
         <span>Payment status</span><b>
           {cost > 0 ? (c.paid <= 0 ? 'Not paid' : c.paid < cost ? 'Part-paid' : 'Paid') : 'Nothing to pay yet'}
         </b>
       </div>
     </div>
-    {#if c.paid > cost && cost > 0}<div class="hint">The amount paid is more than the cost of this card.</div>{/if}
+    {#if c.paid + fromTreasury > cost && cost > 0}<div class="hint">
+        The amount paid is more than the cost of this card.
+      </div>{/if}
   {/if}
 
   {#if opt.length}
@@ -546,6 +572,30 @@
         <button type="button" class="btn sm" onclick={() => setField('people', meals)}>
           Use {meals} as the headcount
         </button>
+      {/if}
+    </div>
+  {/if}
+
+  {#if money}
+    <h3>Money request</h3>
+    <div data-testid="money-request">
+      {#if askMsg}<div class="hint ok" role="status">{askMsg}</div>{/if}
+      {#if cover}<p class="muted">Covered by the money request on “{cover.title}”.</p>{/if}
+      {#if asked > 0}
+        <p class="muted">
+          {kwachaShort(asked)} has been asked of the Treasury for this card{ks.length ? ' and the cards under it' : ''} and
+          is waiting for approval or payment.
+        </p>
+      {/if}
+      {#if owed > 0 && canAsk}
+        <button type="button" class="btn btn-primary sm" disabled={asking} onclick={ask}>
+          Request {kwachaShort(owed)}{ks.length ? ' for this card and everything under it' : ' for this card'}
+        </button>
+      {:else if !cover && !asked && owed <= 0}
+        <p class="muted">Nothing is owed on this card{ks.length ? ' or under it' : ''}.</p>
+      {/if}
+      {#if (asked > 0 || cover || askMsg) && onapprovals}
+        <button type="button" class="btn sm" onclick={onapprovals}>Open Approvals ›</button>
       {/if}
     </div>
   {/if}

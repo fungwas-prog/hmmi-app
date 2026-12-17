@@ -1423,11 +1423,23 @@ describe('planner', () => {
     };
     await assertFails(setDoc(doc(mod(), 'plans/p1/tasks/t1'), task));
     await assertSucceeds(setDoc(doc(usher(), 'plans/p1/tasks/t1'), task));
-    // The electrician ticks off their own task, and changes nothing else.
+    // The electrician ticks off their own task.
     await assertSucceeds(
       setDoc(doc(sparky(), 'plans/p1/tasks/t1'), { ...task, done: true, doneBy: 'Sam', doneAt: '2026-12-20' }),
     );
-    await assertFails(setDoc(doc(sparky(), 'plans/p1/tasks/t1'), { ...task, title: 'Something else', done: true }));
+    // …but as someone named on the card, fills in its details (not its money).
+    await assertSucceeds(
+      setDoc(
+        doc(sparky(), 'plans/p1/tasks/t1'),
+        { type: 'hire', d: { useDay: '2026-12-31' }, ...meta() },
+        { merge: true },
+      ),
+    );
+    await assertFails(setDoc(doc(sparky(), 'plans/p1/tasks/t1'), { spent: 500, ...meta() }, { merge: true }));
+    // (Put back as it was, by the keeper of the tasks.)
+    await assertSucceeds(
+      setDoc(doc(usher(), 'plans/p1/tasks/t1'), { ...task, done: true, doneBy: 'Sam', doneAt: '2026-12-20' }),
+    );
     // The moderator ticks programme items in the tree (done, ready, notes), and nothing else.
     await assertSucceeds(setDoc(doc(usher(), 'plans/p1/tasks/m1'), { ...task, title: 'Opening prayer', whoIds: [] }));
     await assertSucceeds(
@@ -1914,7 +1926,7 @@ describe('Treasury-funded projects', () => {
     await assertSucceeds(getDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ01/files/f1')));
   });
 
-  it('lets an approved item in the task tree be asked for, by the budget’s keeper or the person it is given to', async () => {
+  it('lets a card be asked for, by the budget’s keeper or the person on it', async () => {
     await seed('plans/roof', { ...project('u-elder'), createdAt: Timestamp.now() });
     const item = (extra: Record<string, unknown>) => ({
       title: 'Iron sheets',
@@ -1943,16 +1955,17 @@ describe('Treasury-funded projects', () => {
       createdAt: serverTimestamp(),
       ...meta(),
     });
-    // The helper the item is given to asks, within its approved price; not for someone else's item.
+    // The helper on the card asks, within what is owed on it (the request then goes to the
+    // approvers, so the price needs no approval first); not for someone else's card.
     await assertSucceeds(setDoc(doc(helper(), 'expenseRequests/REQ-2026-TSK01'), ask('u-help', 'sheets', 900, 1000)));
     await assertFails(setDoc(doc(helper(), 'expenseRequests/REQ-2026-TSK02'), ask('u-help', 'sheets', 1100, 1000)));
-    await assertFails(setDoc(doc(helper(), 'expenseRequests/REQ-2026-TSK03'), ask('u-help', 'nails', 100, 200)));
+    await assertSucceeds(setDoc(doc(helper(), 'expenseRequests/REQ-2026-TSK03'), ask('u-help', 'nails', 100, 200)));
     await assertFails(setDoc(doc(helper(), 'expenseRequests/REQ-2026-TSK04'), ask('u-help', 'paint', 100, 300)));
     // Without fromTask it is looked for among the old budget lines, where there is none.
     await assertFails(
       setDoc(doc(helper(), 'expenseRequests/REQ-2026-TSK05'), ask('u-help', 'sheets', 900, 1000, false)),
     );
-    // The lead keeps the budget: any approved item.
+    // The lead keeps the budget: any card.
     await assertSucceeds(setDoc(doc(lead(), 'expenseRequests/REQ-2026-TSK06'), ask('u-lead', 'paint', 300, 300)));
     // The helper notes the request on the item, and adds the quote's photo to it.
     await assertSucceeds(

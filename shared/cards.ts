@@ -380,6 +380,11 @@ export class Tree {
     readonly cards: readonly Card[],
     /** May this person see money on this plan. */
     readonly money = true,
+    /** Asked of the Treasury and paid by it, card by card (kept by the server). */
+    readonly treasury: { requested: Record<string, number>; paidLine: Record<string, number> } = {
+      requested: {},
+      paidLine: {},
+    },
   ) {
     for (const c of cards) this.byId.set(c.id, c);
     for (const c of cards) {
@@ -443,8 +448,34 @@ export class Tree {
   cost(c: Card) {
     return this.money ? costOf(c) : 0;
   }
+  /** Paid on the card: entered on it, and paid by the Treasury against it. */
   paid(c: Card) {
-    return this.money ? c.paid : 0;
+    return this.money ? c.paid + this.paidByTreasury(c.id) : 0;
+  }
+  paidByTreasury(id: string) {
+    return this.treasury.paidLine[id] ?? 0;
+  }
+  /** Asked of the Treasury for this card and not yet paid. */
+  openRequest(id: string) {
+    return Math.max(0, (this.treasury.requested[id] ?? 0) - (this.treasury.paidLine[id] ?? 0));
+  }
+  /** Asked and not yet paid for this card and the cards under it. */
+  requestedBelow(id: string) {
+    return [id, ...this.walk(id)].reduce((a, k) => a + this.openRequest(k), 0);
+  }
+  /** A card above this one whose request already covers it. */
+  coveredBy(id: string): Card | null {
+    let p = this.byId.get(id)?.parentId;
+    while (p && this.byId.has(p)) {
+      if (this.openRequest(p) > 0) return this.byId.get(p)!;
+      p = this.byId.get(p)!.parentId;
+    }
+    return null;
+  }
+  /** What is owed on the card (and under it) that nobody has asked the Treasury for yet. */
+  unrequested(id: string) {
+    if (this.coveredBy(id)) return 0;
+    return Math.max(0, Math.round((this.roll(id).bal - this.requestedBelow(id)) * 100) / 100);
   }
   roll(id: string): Roll {
     return this.once(`roll:${id}`, () => {

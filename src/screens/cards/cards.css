@@ -83,19 +83,19 @@
   color: var(--c-text);
   font: inherit;
 }
-.cards .card {
+.cards .pc {
   background: var(--c-surface);
   border: 1px solid var(--c-border);
   border-radius: 12px;
   margin-top: 0.45rem;
 }
-.cards .card .card {
+.cards .pc .pc {
   background: var(--c-bg);
 }
-.cards .card .card .card {
+.cards .pc .pc .pc {
   background: var(--c-surface);
 }
-.cards .card .card .card .card {
+.cards .pc .pc .pc .pc {
   background: var(--c-bg);
 }
 .cards .row {
