@@ -121,16 +121,15 @@ export const GUIDE: GuideTopic[] = [
   {
     id: 'planner',
     icon: 'planner',
-    title: 'Planner: events and funded projects',
+    title: 'Planner: events and projects as cards',
     for: 'everyone',
     steps: [
-      'The Planner shows each event and project as a cover, with how far along it is, its budget and what needs transport. Tap a cover to open it; ‹ Planner goes back.',
-      'An Elder starts an event or a project (+ New plan) from a template, or as a copy of an earlier plan, and names the Project lead. The Treasury can also start a project (+ New project, or “+ A new project…” when recording a gift in Finance).',
-      'Inside, each task with items is a tile (Programme, Sound and equipment, Things to buy or hire). Tap a tile to open it: its Summary, its own items, and a panel for each part (a rota). Expand all opens them all.',
-      'Tap an item to open its card: tick it done, confirm it is ready, add notes, give its price (the price is the quote; a photo of the quote is optional), and attach receipts. Elders approve a priced item there; then whoever buys it asks the Treasury and marks it bought or hired.',
-      'The Order of Service is the task marked as the programme: its items make the Programme sheet, which Elders publish to Home.',
-      'Everything else is under ⋯ More: the Budget (every priced item, gathered by task), Team (who does what, and who sees the plan), Send reminders, Programme sheet, Details, and “Show only my part”.',
-      'Projects (a roof, a borehole): the Budget also shows gifts confirmed, waiting, paid out and still needed. The lead, Elders and the Treasury see each gift (never who gave).',
+      'Everything is a card, and cards sit inside other cards: an event, its Programme, each item in it. Tap a card’s name to open or close it. The numbers at the top add up what is committed, paid and still owed, and how many cards are ticked done.',
+      'An Elder starts an event or a project (+ New event or project) and names who leads it; the Treasury can start a project. Details on the event changes its date, venue, theme and team.',
+      '+ Add card: type a name and the type is guessed (a program item, a person, a hire, a purchase, building work, a speaker, refreshments, a permit). Change it before adding if it is wrong.',
+      'Details on a card asks only for what its type needs. Yellow tags say what is still missing; red means money owed or someone who declined; green Ready means nothing is missing. Tick a card when it is done.',
+      'Reminders lists the dates coming up, with a WhatsApp or SMS message ready for the person responsible. Blockers lists what is missing; Transport, who needs transport money.',
+      'Program lays out the program items in time order to print. On the night it shows a countdown for the item running; tick each item off and add notes as you go.',
     ],
   },
   {

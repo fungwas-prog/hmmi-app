@@ -1435,6 +1435,29 @@ describe('planner', () => {
     );
     await assertFails(setDoc(doc(mod(), 'plans/p1/tasks/m1'), { budget: 50, ...meta() }, { merge: true }));
     await assertFails(setDoc(doc(mod(), 'plans/p1/tasks/m1'), { title: 'Renamed', ...meta() }, { merge: true }));
+    // Cards: a type, its details, the people on it; the keepers of the tasks write them, the
+    // moderator records the night (a note, a start) and confirmations, and the type is checked.
+    const card = {
+      ...task,
+      title: 'Genset',
+      whoIds: [],
+      type: 'hire',
+      d: { hireAmt: 900, useDay: '2026-12-31', supplier: 'Kansanshi Hire' },
+      people: [{ id: 'x1', personId: null, name: 'Br. Tembo', confirmed: '', needsT: false, tAmt: null }],
+      started: false,
+      budget: 900,
+    };
+    await assertSucceeds(setDoc(doc(usher(), 'plans/p1/tasks/c1'), card));
+    await assertFails(setDoc(doc(usher(), 'plans/p1/tasks/c2'), { ...card, type: 'party' }));
+    await assertFails(setDoc(doc(usher(), 'plans/p1/tasks/c2'), { ...card, d: 'hire' }));
+    await assertSucceeds(
+      setDoc(
+        doc(mod(), 'plans/p1/tasks/m1'),
+        { d: { runNote: 'Began late', startedAt: 1 }, started: true, ...meta() },
+        { merge: true },
+      ),
+    );
+    await assertFails(setDoc(doc(mod(), 'plans/p1/tasks/c1'), { type: 'general', ...meta() }, { merge: true }));
     // WBS leaf procurement: assigned member prices & quotes; Elders approve only once quoted; assigned marks bought.
     await assertSucceeds(
       setDoc(doc(sparky(), 'plans/p1/tasks/t1'), {

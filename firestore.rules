@@ -820,7 +820,7 @@ service cloud.firestore {
           return data().keys().hasOnly(['title', 'who', 'whoIds', 'whoOthers', 'due', 'done', 'doneBy', 'doneAt',
                                         'parentId', 'order', 'role', 'budget', 'time', 'confirmed',
                                         'notes', 'doneTime', 'quote', 'status', 'decidedBy', 'spent', 'requestId', 'hired', 'transport',
-                                        'opId', 'device', 'tapAt'])
+                                        'type', 'd', 'people', 'started', 'opId', 'device', 'tapAt'])
             && str(data().title, 200) && validWho()
             // The tree: parent, place, optional programme branch marker, money, time, confirmed, notes.
             && optStr('parentId', 64) && data().get('order', 0) is int
@@ -835,7 +835,16 @@ service cloud.firestore {
                 || ((data().spent is int || data().spent is float) && data().spent >= 0 && data().spent < 100000000))
             && data().get('hired', false) is bool && data().get('transport', false) is bool
             && (data().get('due', null) == null || isDate(data().due)) && data().done is bool
+            && cardParts(data())
             && opMeta();
+        }
+        // A card's type, its details (a small map), the people on it and whether it is under way.
+        function cardParts(t) {
+          return t.get('type', 'general') in ['general', 'program', 'person', 'hire', 'purchase', 'works',
+                                              'advertising', 'speaker', 'refreshments', 'permit']
+            && t.get('d', {}) is map && t.get('d', {}).size() <= 40
+            && t.get('people', []) is list && t.get('people', []).size() <= 20
+            && t.get('started', false) is bool;
         }
         function wasTask() { return resource.data.get('status', 'proposed'); }
         // An update: who may make it, then only the fields it changes are checked (the rest were
@@ -845,7 +854,7 @@ service cloud.firestore {
           return ch.hasOnly(['title', 'who', 'whoIds', 'whoOthers', 'due', 'done', 'doneBy', 'doneAt',
                              'parentId', 'order', 'role', 'budget', 'time', 'confirmed',
                              'notes', 'doneTime', 'quote', 'status', 'decidedBy', 'spent', 'requestId', 'hired', 'transport',
-                             'opId', 'device', 'tapAt'])
+                             'type', 'd', 'people', 'started', 'opId', 'device', 'tapAt'])
             && (!('title' in ch) || str(data().get('title', ''), 200))
             && (!ch.hasAny(['who', 'whoIds', 'whoOthers']) || validWho())
             && (!('parentId' in ch) || optStr('parentId', 64))
@@ -867,6 +876,7 @@ service cloud.firestore {
             && (!('transport' in ch) || data().get('transport', false) is bool)
             && (!('due' in ch) || data().get('due', null) == null || isDate(data().due))
             && (!('done' in ch) || ('done' in data() && data().done is bool))
+            && (!ch.hasAny(['type', 'd', 'people', 'started']) || cardParts(data()))
             && opMeta();
         }
         function taskQuotedIfApproving(before) {
@@ -891,7 +901,7 @@ service cloud.firestore {
                     || (before == 'approved' && st == 'bought')))
             // Assigned member ticks done, confirms, or adds notes on their own item; so do the
             // programme's moderators (the Order of Service branch lives in the tree).
-            || ((mine || 'programme' in r) && ch.hasOnly(['done', 'doneBy', 'doneAt', 'doneTime', 'confirmed', 'notes', 'opId', 'device', 'tapAt']))
+            || ((mine || 'programme' in r) && ch.hasOnly(['done', 'doneBy', 'doneAt', 'doneTime', 'confirmed', 'notes', 'started', 'people', 'd', 'opId', 'device', 'tapAt']))
             // Assigned member prices their own unbought item (it waits for the Elders again).
             || (mine && before != 'bought' && st == 'proposed' && data().get('decidedBy', null) == null
                 && ch.hasOnly(['budget', 'quote', 'hired', 'status', 'decidedBy', 'notes', 'opId', 'device', 'tapAt']))

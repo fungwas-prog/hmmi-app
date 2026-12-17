@@ -1,0 +1,445 @@
+<script lang="ts">
+  /**
+   * The Planner: church events and projects as cards inside cards. Totals at the top, then
+   * the cards; a card's Details page, or a list (blockers, transport, reminders, the program),
+   * takes their place. Built from the church's own design.
+   */
+  import './cards.css';
+  import { onDestroy } from 'svelte';
+  import { getDb } from '../../lib/firebase';
+  import { syncFor } from '../../lib/sync/index.svelte';
+  import { CardsData } from '../../lib/data/cards.svelte';
+  import { churchDate } from '../../../shared/attendance';
+  import { isActivePlan } from '../../../shared/planner';
+  import { addDays } from '../../../shared/attendance';
+  import { bucketOf, cardDates, kwachaShort, transportOf, type CardType } from '../../../shared/cards';
+  import { isElder, isTreasurer, type Role, type Tab } from '../../../shared/roles';
+  import CardRow from './CardRow.svelte';
+  import CardDetail from './CardDetail.svelte';
+  import PlanDetail from './PlanDetail.svelte';
+  import Lists from './Lists.svelte';
+  import Program from './Program.svelte';
+  import AddCard from './AddCard.svelte';
+  import NamePick from './NamePick.svelte';
+  import type { Entry, Nav } from './nav';
+
+  let {
+    uid,
+    roles,
+    personId,
+    ongo,
+  }: { uid: string; roles: Role[]; name?: string; personId: string; ongo?: (t: Tab) => void } = $props();
+
+  let data = $state<CardsData | null>(null);
+  // svelte-ignore state_referenced_locally
+  void Promise.all([getDb(), syncFor(uid)]).then(
+    ([db, sync]) => (data = new CardsData(db, sync, uid, roles, personId)),
+  );
+  onDestroy(() => data?.close());
+
+  // Where we are, kept for the session (coming back opens the same place).
+  type View = 'tree' | 'blockers' | 'transport' | 'reminders' | 'program' | 'who';
+  const saved = JSON.parse(sessionStorage.getItem('hmmi:cards') ?? '{}') as {
+    view?: View;
+    plan?: string;
+    card?: string | null;
+    proj?: string;
+    who?: string;
+    open?: string[];
+    scope?: { planId: string; cardId: string | null } | null;
+    from?: View;
+  };
+  let view = $state<View>(saved.view ?? 'tree');
+  let cur = $state<{ plan: string; card: string | null } | null>(
+    saved.plan ? { plan: saved.plan, card: saved.card ?? null } : null,
+  );
+  let from = $state<View>(saved.from ?? 'tree');
+  let proj = $state(saved.proj ?? '');
+  let who = $state(saved.who ?? '');
+  let scope = $state<{ planId: string; cardId: string | null } | null>(saved.scope ?? null);
+  let open = $state<Set<string>>(new Set(saved.open ?? []));
+  let firstOpen = !saved.open;
+  let q = $state('');
+  let showPast = $state(false);
+  $effect(() => {
+    sessionStorage.setItem(
+      'hmmi:cards',
+      JSON.stringify({ view, plan: cur?.plan, card: cur?.card, proj, who, open: [...open], scope, from }),
+    );
+  });
+
+  const today = churchDate(Date.now());
+  const elder = $derived(isElder(roles));
+  const entries = $derived(
+    data
+      ? data.plans
+          .map((plan) => ({ plan, access: data!.access(plan) }))
+          .filter((x) => x.access.see)
+          .map((x): Entry => ({ ...x, tree: data!.tree(x.plan) }))
+      : [],
+  );
+  const active = $derived(
+    entries
+      .filter((e) => isActivePlan(e.plan, today))
+      .sort((a, b) => (a.plan.date || '9').localeCompare(b.plan.date || '9')),
+  );
+  const past = $derived(
+    entries.filter((e) => !isActivePlan(e.plan, today)).sort((a, b) => b.plan.date.localeCompare(a.plan.date)),
+  );
+  const shown = $derived(proj ? entries.filter((e) => e.plan.id === proj) : active);
+  // The first time, each event and project starts open.
+  $effect(() => {
+    if (firstOpen && active.length) {
+      firstOpen = false;
+      open = new Set(active.map((e) => `${e.plan.id}/`));
+    }
+  });
+
+  const nav: Nav = {
+    isOpen: (k) => open.has(k),
+    toggle(k) {
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never changed in place
+      const n = new Set(open);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      open = n;
+    },
+    details(planId, cardId) {
+      if (!cur) from = view === 'tree' ? 'tree' : view;
+      cur = { plan: planId, card: cardId };
+      scrollTo(0, 0);
+    },
+    blockers(planId, cardId) {
+      cur = null;
+      scope = planId ? { planId, cardId } : null;
+      view = 'blockers';
+      scrollTo(0, 0);
+    },
+    who(name) {
+      cur = null;
+      who = name;
+      view = 'who';
+      scrollTo(0, 0);
+    },
+  };
+  function go(v: View) {
+    cur = null;
+    view = v;
+    scope = null;
+    scrollTo(0, 0);
+  }
+  function back() {
+    cur = null;
+    view = from;
+    scrollTo(0, 0);
+  }
+  const backLabel = $derived(
+    from === 'blockers'
+      ? 'Back to blockers'
+      : from === 'transport'
+        ? 'Back to transport'
+        : from === 'reminders'
+          ? 'Back to reminders'
+          : from === 'who'
+            ? `Back to ${who}`
+            : from === 'program'
+              ? 'Back to the program'
+              : 'Back to planner',
+  );
+
+  // The numbers at the top.
+  const totals = $derived.by(() => {
+    const t = { cost: 0, paid: 0, bal: 0, bl: 0, done: 0, total: 0, tr: 0, trAmt: 0, rem: 0, over: 0 };
+    const weekOn = addDays(today, 7);
+    for (const e of shown) {
+      const r = e.tree.total();
+      t.cost += r.cost;
+      t.paid += r.paid;
+      t.bal += r.bal;
+      t.bl += r.own + r.below;
+      t.done += r.done;
+      t.total += r.total;
+      for (const c of e.tree.cards) {
+        const x = transportOf(c, e.access.money);
+        if (x.needed) {
+          t.tr++;
+          t.trAmt += x.amount;
+        }
+        if (!c.done)
+          for (const d of cardDates(c, e.tree)) {
+            const b = bucketOf(d.date, today, weekOn);
+            if (b === 'overdue') t.over++;
+            if (b === 'overdue' || b === 'today') t.rem++;
+          }
+      }
+    }
+    return t;
+  });
+  const money = $derived(shown.some((e) => e.access.money));
+  const pct = $derived(totals.total ? Math.round((totals.done / totals.total) * 100) : 0);
+
+  // Search: cards by name, type, people, suppliers, notes or anything typed in.
+  const found = $derived.by(() => {
+    const s = q.trim().toLowerCase();
+    if (!s) return [];
+    return shown.flatMap((e) =>
+      e.tree
+        .walk()
+        .map((id) => e.tree.byId.get(id)!)
+        .filter((c) =>
+          [c.title, c.notes ?? '', ...Object.values(c.d).map(String), ...c.people.map((p) => p.name)]
+            .join(' ')
+            .toLowerCase()
+            .includes(s),
+        )
+        .map((c) => ({ e, c })),
+    );
+  });
+
+  // Starting an event or project (Elders; the Treasury starts projects).
+  let starting = $state(false);
+  let f = $state({
+    kind: 'event' as 'event' | 'project',
+    title: '',
+    date: '',
+    location: '',
+    lead: '',
+    leadId: null as string | null,
+  });
+  let error = $state('');
+  const canStart = $derived(elder || isTreasurer(roles));
+  async function start(e: SubmitEvent) {
+    e.preventDefault();
+    error = '';
+    if (!f.title.trim()) return void (error = `Give the ${f.kind} a name`);
+    if (!f.date && f.kind === 'event') return void (error = 'Choose the date');
+    const id = await data!.startPlan({ ...f, leadId: f.leadId });
+    starting = false;
+    open = new Set([...open, `${id}/`]);
+    f = { kind: 'event', title: '', date: '', location: '', lead: '', leadId: null };
+  }
+
+  const current = $derived(cur ? entries.find((e) => e.plan.id === cur!.plan) : undefined);
+  const long = (d: string) =>
+    d
+      ? new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          timeZone: 'UTC',
+        })
+      : 'no date yet';
+  function addTop(e: Entry, title: string, type: CardType, pid: string | null) {
+    void data!.add(e.plan, null, title, type, pid ? { d: { personId: pid } } : {});
+  }
+</script>
+
+<section class="cards" aria-labelledby="cards-title">
+  <h2 id="cards-title" class="visually-hidden">Planner</h2>
+  {#if !data || !data.ready}
+    <p class="muted" aria-busy="true">Opening the planner…</p>
+  {:else if cur && current}
+    {#if cur.card && current.tree.byId.has(cur.card)}
+      {#key cur.card}
+        <CardDetail
+          {data}
+          plan={current.plan}
+          tree={current.tree}
+          access={current.access}
+          id={cur.card}
+          {nav}
+          onback={back}
+          {backLabel}
+        />
+      {/key}
+    {:else}
+      <PlanDetail {data} plan={current.plan} tree={current.tree} access={current.access} {nav} onback={back} />
+    {/if}
+  {:else if view === 'program'}
+    <Program {data} entries={shown} {nav} onback={() => go('tree')} />
+  {:else if view !== 'tree'}
+    <Lists {data} entries={shown} kind={view} {scope} {who} {nav} onback={() => go('tree')} />
+  {:else}
+    <div class="actrow">
+      {#if entries.length > 1 || proj}
+        <label for="projsel">Project</label>
+        <select id="projsel" bind:value={proj}>
+          <option value="">All current events and projects</option>
+          {#each active as e (e.plan.id)}<option value={e.plan.id}>{e.plan.title}</option>{/each}
+          {#each past as e (e.plan.id)}<option value={e.plan.id}>{e.plan.title} (past)</option>{/each}
+        </select>
+      {/if}
+    </div>
+
+    <div class="tiles" data-testid="planner-tiles">
+      {#if money}
+        <div class="tile"><span>Committed</span><b>{kwachaShort(totals.cost)}</b></div>
+        <div class="tile"><span>Paid</span><b>{kwachaShort(totals.paid)}</b></div>
+        <div class="tile"><span>Balance</span><b>{kwachaShort(totals.bal)}</b></div>
+      {/if}
+      <div class="tile"><span>Done</span><b>{totals.done}/{totals.total}</b></div>
+    </div>
+    <div class="prog">
+      <div><i style="width:{pct}%"></i></div>
+      <span>{pct}% of items ticked off</span>
+    </div>
+    <div class="bar">
+      <button
+        type="button"
+        class="btn sm"
+        class:danger={totals.over > 0}
+        aria-label="Reminders: {totals.over} overdue, {totals.rem - totals.over} today"
+        onclick={() => go('reminders')}
+      >
+        Reminders{totals.rem ? ` ${totals.rem}` : ''} ›
+      </button>
+      <button type="button" class="btn sm" onclick={() => nav.blockers(proj, null)}>
+        {totals.bl ? `${totals.bl} ${totals.bl === 1 ? 'blocker' : 'blockers'} ›` : 'No blockers'}
+      </button>
+      <button type="button" class="btn sm" onclick={() => go('transport')}>
+        Transport {totals.tr ? `${totals.tr}${money ? ` · ${kwachaShort(totals.trAmt)}` : ''}` : '0'} ›
+      </button>
+      <button type="button" class="btn sm" onclick={() => go('program')}>Program ›</button>
+      {#if ongo}<button type="button" class="btn sm" onclick={() => ongo('expenses')}>Approvals ›</button>{/if}
+      <button
+        type="button"
+        class="btn sm"
+        onclick={() =>
+          (open = new Set(shown.flatMap((e) => [`${e.plan.id}/`, ...e.tree.cards.map((c) => `${e.plan.id}/${c.id}`)])))}
+      >
+        Expand all
+      </button>
+      <button type="button" class="btn sm" onclick={() => (open = new Set())}>Collapse all</button>
+    </div>
+    <input type="search" bind:value={q} placeholder="Search cards, people, suppliers" aria-label="Search the planner" />
+
+    {#if q.trim()}
+      {#if !found.length}<p class="empty">No cards match that search.</p>{/if}
+      {#each found as r (r.e.plan.id + r.c.id)}
+        <button type="button" class="btn lrow" onclick={() => nav.details(r.e.plan.id, r.c.id)}>
+          <span class="ttl">{r.c.title}<small>{r.e.plan.title}</small></span>
+        </button>
+      {/each}
+    {:else}
+      {#if !shown.length}
+        <p class="empty">
+          {canStart ? 'No events or projects yet. Start one below.' : 'No events or projects for you yet.'}
+        </p>
+      {/if}
+      {#each shown as e (e.plan.id)}
+        {@const k = `${e.plan.id}/`}
+        {@const r = e.tree.total()}
+        <div class="card" data-testid="plan-card">
+          <div class="row">
+            <button type="button" class="tog" aria-expanded={open.has(k)} onclick={() => nav.toggle(k)}>
+              <span class="chev"></span>
+              <span class="ttl">
+                {e.plan.title}<small>
+                  {e.plan.kind === 'project' ? 'Project' : 'Event'} · {long(e.plan.date)} · {r.done}/{r.total} done
+                </small>
+              </span>
+            </button>
+            <div class="pills">
+              {#if r.own + r.below}
+                <button type="button" class="pill" onclick={() => nav.blockers(e.plan.id, null)}>
+                  {r.own + r.below}
+                  {r.own + r.below === 1 ? 'blocker' : 'blockers'} ›
+                </button>
+              {/if}
+              {#if r.bal > 0}<span class="pill bad">Balance {kwachaShort(r.bal)}</span>{/if}
+              {#if !(r.own + r.below) && r.bal <= 0 && r.total}<span class="pill ok">Ready</span>{/if}
+              <button
+                type="button"
+                class="btn sm"
+                aria-label="Details for {e.plan.title}"
+                onclick={() => nav.details(e.plan.id, null)}
+              >
+                Details
+              </button>
+            </div>
+          </div>
+          {#if open.has(k)}
+            <div class="kids">
+              {#if !data.loaded[e.plan.id] && !e.tree.cards.length}<p class="muted" aria-busy="true">Loading…</p>{/if}
+              {#each e.tree.kids('') as id (id)}
+                <CardRow {data} plan={e.plan} tree={e.tree} access={e.access} {id} {nav} />
+              {/each}
+              {#if e.access.edit}
+                <AddCard
+                  key="top-{e.plan.id}"
+                  defType="general"
+                  roll={data.roll}
+                  onadd={(t, ty, pid) => addTop(e, t, ty, pid)}
+                />
+              {/if}
+            </div>
+          {/if}
+        </div>
+      {/each}
+
+      {#if !proj && past.length}
+        <button type="button" class="btn sm" onclick={() => (showPast = !showPast)} aria-expanded={showPast}>
+          {showPast ? 'Hide' : 'Show'} past events and projects ({past.length})
+        </button>
+        {#if showPast}
+          {#each past as e (e.plan.id)}
+            <button type="button" class="btn lrow" onclick={() => (proj = e.plan.id)}>
+              <span class="ttl">{e.plan.title}<small>{long(e.plan.date)}</small></span>
+            </button>
+          {/each}
+        {/if}
+      {/if}
+
+      {#if canStart && !proj}
+        {#if !starting}
+          <button type="button" class="btn dashed" onclick={() => (starting = true)}>+ New event or project</button>
+        {:else}
+          <form class="pbox" onsubmit={start} data-testid="start-plan">
+            <div class="grid">
+              <div class="fld">
+                <label for="np-kind">What</label>
+                <select id="np-kind" bind:value={f.kind} disabled={!elder}>
+                  {#if elder}<option value="event">An event</option>{/if}
+                  <option value="project">A project</option>
+                </select>
+              </div>
+              <div class="fld">
+                <label for="np-title">Name</label>
+                <input id="np-title" type="text" bind:value={f.title} maxlength="120" placeholder="Crossover night" />
+              </div>
+              <div class="fld">
+                <label for="np-date">{f.kind === 'project' ? 'Target date (optional)' : 'Date'}</label>
+                <input id="np-date" type="date" bind:value={f.date} />
+              </div>
+              <div class="fld">
+                <label for="np-venue">Venue</label>
+                <input id="np-venue" type="text" bind:value={f.location} maxlength="120" placeholder="Church hall" />
+              </div>
+              <div class="fld">
+                <label for="np-lead">Led by</label>
+                <NamePick
+                  id="np-lead"
+                  roll={data.roll}
+                  value={f.lead}
+                  placeholder="You, unless you choose someone"
+                  onpick={(n, pid) => {
+                    f.lead = n;
+                    f.leadId = pid;
+                    if (n && !pid) error = `${n} is not on the roll: choose someone on it, or leave it for yourself`;
+                    else error = '';
+                  }}
+                />
+              </div>
+            </div>
+            {#if error}<p class="err" role="alert">{error}</p>{/if}
+            <div class="addrow">
+              <button class="btn btn-primary sm">Start it</button>
+              <button type="button" class="btn sm" onclick={() => (starting = false)}>Cancel</button>
+            </div>
+          </form>
+        {/if}
+      {/if}
+    {/if}
+  {/if}
+</section>

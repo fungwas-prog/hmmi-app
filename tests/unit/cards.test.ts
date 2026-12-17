@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest';
+import {
+  Tree,
+  addMinutes,
+  blockers,
+  cardFrom,
+  costOf,
+  facts,
+  guessType,
+  nameForms,
+  normName,
+  nudgeText,
+  program,
+  taskFields,
+  transportOf,
+  waNumber,
+  type Card,
+} from '../../shared/cards';
+import type { PlanTask } from '../../shared/planner';
+
+const task = (t: Partial<PlanTask> & Record<string, unknown>): PlanTask & Record<string, unknown> => ({
+  id: 'x',
+  title: 'Item',
+  due: null,
+  done: false,
+  whoIds: [],
+  whoOthers: [],
+  ...t,
+});
+const card = (t: Partial<PlanTask> & Record<string, unknown>, inProg = false): Card => cardFrom(task(t), inProg);
+
+describe('cards', () => {
+  it('reads tasks from before the cards: programme items, prices and people', () => {
+    const p = card({ id: 'p', title: 'Opening prayer', time: '21:00', whoIds: ['p-joe'], confirmed: true }, true);
+    expect(p.type).toBe('program');
+    expect(p.time).toBe('21:00');
+    const named = cardFrom(task({ whoIds: ['p-joe'], confirmed: true }), false, () => 'Joe Mwale');
+    expect(named.people).toMatchObject([{ personId: 'p-joe', name: 'Joe Mwale', confirmed: 'Yes' }]);
+    const paint = card({ title: 'Paint 20 L', budget: 750 });
+    expect(paint.type).toBe('general');
+    expect(costOf(paint)).toBe(750);
+  });
+
+  it('works out cost by type, and what is missing', () => {
+    const hire = card({ type: 'hire', d: { hireAmt: 900, fuel: 150 } });
+    expect(costOf(hire)).toBe(1050);
+    expect(blockers(hire)).toEqual(['No day of use', 'No owner']);
+    const buy = card({ type: 'purchase', d: { qty: 4, unit: 25 }, due: '2026-12-20' });
+    expect(costOf(buy)).toBe(100);
+    expect(blockers(buy)).toEqual(['No owner']);
+    const prog = card({
+      type: 'program',
+      time: '21:00',
+      d: { end: '21:15' },
+      people: [
+        { id: 'a', personId: null, name: 'Br. Tembo', confirmed: 'Yes', needsT: true, tAmt: null },
+        { id: 'b', personId: null, name: 'Sr. Mumbi', confirmed: 'No', needsT: false, tAmt: null },
+      ],
+    });
+    expect(blockers(prog)).toEqual(['1 declined', '1 of 2 confirmed', 'No transport amount']);
+    expect(blockers({ ...prog, done: true })).toEqual([]);
+    const permit = card({ type: 'permit', d: { authority: 'Police', pstatus: 'Pending' }, whoOthers: ['Dcn Banda'] });
+    expect(blockers(permit)).toEqual(['Not approved']);
+  });
+
+  it('rolls costs, payments and blockers up the tree, and a parent takes its date from below', () => {
+    const tree = new Tree([
+      card({ id: 'a', title: 'Sound', type: 'general' }),
+      card({
+        id: 'b',
+        parentId: 'a',
+        type: 'hire',
+        d: { hireAmt: 900, useDay: '2026-12-31' },
+        whoOthers: ['Tembo'],
+        spent: 400,
+      }),
+      card({ id: 'c', parentId: 'a', type: 'general', d: { cost: 100 }, due: '2026-12-28', done: true }),
+    ]);
+    expect(tree.roll('a')).toMatchObject({ cost: 1000, paid: 400, bal: 600, below: 0, total: 2, done: 1 });
+    expect(tree.valueOf(tree.byId.get('a')!, 'due')).toBe('2026-12-31');
+    // Without the right to see money, no amounts.
+    expect(new Tree(tree.cards, false).roll('a').cost).toBe(0);
+    expect(facts(tree.byId.get('b')!, tree, false)).toEqual(['Tembo', 'Use 31 Dec', 'K900']);
+  });
+
+  it('lays out an overnight program past midnight, with the serving team', () => {
+    const tree = new Tree([
+      card({ id: 'pr', title: 'Programme', role: 'programme' }),
+      card({ id: 'p2', parentId: 'pr', order: 1, title: 'Prayer', type: 'program', time: '00:30', d: { mins: 30 } }),
+      card({
+        id: 'p1',
+        parentId: 'pr',
+        order: 2,
+        title: 'Worship',
+        type: 'program',
+        time: '22:00',
+        d: { end: '23:00' },
+        whoOthers: ['Praise team'],
+      }),
+      card({ id: 'us', title: 'Ushers', whoOthers: ['Br. Phiri'] }),
+      card({ id: 'u1', parentId: 'us', title: 'Joel', type: 'person', d: { duty: 'Main door' } }),
+    ]);
+    const p = program(tree);
+    expect(p.items.map((i) => [i.title, i.time, i.mins, i.by])).toEqual([
+      ['Worship', '22:00 – 23:00', 60, 'Praise team'],
+      ['Prayer', '00:30', 30, ''],
+    ]);
+    expect(p.total).toBe(90);
+    expect(p.teams).toEqual([{ title: 'Ushers', lead: 'Br. Phiri', members: [{ name: 'Joel', extra: 'Main door' }] }]);
+    expect(addMinutes('23:45', 30)).toBe('00:15');
+  });
+
+  it('writes a card back with its cost and people in step', () => {
+    const c = card({ type: 'refreshments', d: { people: 40, perHead: 15, menu: '' }, whoOthers: ['Sr. Mumbi'] });
+    expect(taskFields(c)).toMatchObject({
+      type: 'refreshments',
+      d: { people: 40, perHead: 15 },
+      budget: 600,
+      whoIds: [],
+      whoOthers: ['Sr. Mumbi'],
+      confirmed: false,
+    });
+  });
+
+  it('names, guesses, transport and reminders', () => {
+    expect(normName('Sr. Bwalya Mumbi')).toBe('bwalya mumbi');
+    expect(normName('Bana Mumbi')).toBe('mumbi');
+    expect(nameForms('Br. Joel Ngwira')).toEqual(['Br. Joel Ngwira', 'Joel Ngwira', 'Br. Ngwira', 'Joel']);
+    expect(guessType('Hire genset')).toBe('hire');
+    expect(guessType('Opening prayer')).toBe('program');
+    expect(transportOf(card({ type: 'speaker', d: { needsT: true, transport: 200 } }))).toEqual({
+      needed: true,
+      amount: 200,
+    });
+    expect(waNumber('0977 123 456')).toBe('260977123456');
+    const c = card({ title: 'Collect chairs' });
+    expect(nudgeText(c, 'Crossover', { date: '2026-12-30', label: 'Due date' }, 'Br. Joel Ngwira')).toBe(
+      'Hello Joel. Reminder: Collect chairs (Crossover), due date Wed 30 Dec.',
+    );
+  });
+});

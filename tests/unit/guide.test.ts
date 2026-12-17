@@ -13,7 +13,7 @@ describe('the user guide', () => {
     expect(guideFor(['member', 'usher'], 'receipt photo').mine.map((t) => t.id)).toContain('expenses');
     expect(guideFor(['member'], 'receipt photo').mine.map((t) => t.id)).not.toContain('bible');
     // The Planner's topic shows only while the Planner is on.
-    expect(guideFor(['member'], 'funded project').mine.some((t) => t.id === 'planner')).toBe(PLANNER_ON);
+    expect(guideFor(['member'], 'program items').mine.some((t) => t.id === 'planner')).toBe(PLANNER_ON);
     expect(new Set(GUIDE.map((t) => t.id)).size).toBe(GUIDE.length);
   });
 });

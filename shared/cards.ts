@@ -1,0 +1,836 @@
+/**
+ * The Planner as cards (the design the church drew up): everything is a card, and cards sit
+ * inside other cards. Each card has a type (a program item, a person, a hire, a purchase,
+ * building work, …) and its details ask only for what that type needs. A card shows what is
+ * still missing ("blockers") and rolls up what is committed, paid and still owed, in kwacha.
+ *
+ * An event or project is a plan (plans/{id}); its cards are the plan's tasks
+ * (plans/{id}/tasks/{taskId}), so plans already loaded keep everything they had. A card's
+ * cost is kept in `budget` and what has been paid in `spent`, which the server's summaries
+ * already add up.
+ */
+import type { PlanTask } from './planner.js';
+
+export type CardType =
+  | 'general'
+  | 'program'
+  | 'person'
+  | 'hire'
+  | 'purchase'
+  | 'works'
+  | 'advertising'
+  | 'speaker'
+  | 'refreshments'
+  | 'permit';
+
+export type FieldKind = 'date' | 'time' | 'contact' | 'check' | 'text' | 'select' | 'money' | 'tel' | 'pct';
+export interface Field {
+  k: string;
+  l: string;
+  t: FieldKind;
+  /** The blocker shown while it is empty (or not `ok`). */
+  req?: string;
+  /** The value that clears the blocker. */
+  ok?: string;
+  o?: string[];
+  ph?: string;
+  /** Shown only when this checkbox is ticked. */
+  showIf?: string;
+  /** Asked before the day (with the required fields) though it never blocks. */
+  top?: boolean;
+}
+export type Values = Record<string, string | number | boolean | undefined>;
+
+const YN = ['', 'Yes', 'No', 'Awaiting reply'];
+export const CONFIRM = YN;
+
+export const num = (v: unknown) => {
+  const x = Number(v);
+  return Number.isFinite(x) && x > 0 ? x : 0;
+};
+
+export const CARD_TYPES: Record<
+  CardType,
+  { label: string; pay: boolean; fields: Field[]; cost: (d: Values) => number }
+> = {
+  general: {
+    label: 'General',
+    pay: true,
+    // A plain card's cost is typed in (the price of what it stands for).
+    cost: (d) => num(d.cost),
+    fields: [
+      { k: 'due', l: 'Due date', t: 'date', top: true },
+      { k: 'cost', l: 'Cost (K)', t: 'money', top: true },
+    ],
+  },
+  program: {
+    label: 'Program item',
+    pay: true,
+    cost: () => 0,
+    fields: [
+      { k: 'start', l: 'Start time', t: 'time', req: 'No start time' },
+      { k: 'end', l: 'End time', t: 'time', req: 'No end time' },
+      { k: 'standIn', l: 'Stand-in if absent', t: 'contact', ph: 'Br. Shadreck' },
+      { k: 'guest', l: 'Speaker or guest', t: 'contact', ph: 'Name of the guest' },
+      { k: 'translator', l: 'Translator needed', t: 'check' },
+      { k: 'language', l: 'Language', t: 'text', ph: 'Kaonde', showIf: 'translator' },
+    ],
+  },
+  person: {
+    label: 'Person',
+    pay: true,
+    cost: (d) => (d.needsT ? num(d.tAmt) : 0),
+    fields: [
+      { k: 'confirmed', l: 'Attendance confirmed', t: 'select', o: YN, req: 'Unconfirmed', ok: 'Yes' },
+      { k: 'needsT', l: 'Needs transport money', t: 'check', top: true },
+      { k: 'tAmt', l: 'Transport amount (K)', t: 'money', req: 'No transport amount', showIf: 'needsT' },
+      { k: 'phone', l: 'Phone number', t: 'tel', ph: '0977 000 000' },
+      { k: 'duty', l: 'Duty or post', t: 'text', ph: 'Main door' },
+      { k: 'shiftStart', l: 'Shift start', t: 'time' },
+      { k: 'shiftEnd', l: 'Shift end', t: 'time' },
+      { k: 'meal', l: 'Meal needed', t: 'check' },
+    ],
+  },
+  hire: {
+    label: 'Hire',
+    pay: true,
+    cost: (d) => num(d.hireAmt) + num(d.fuel) + num(d.transport),
+    fields: [
+      { k: 'hireAmt', l: 'Hire amount (K)', t: 'money', req: 'No hire amount' },
+      { k: 'useDay', l: 'Day of use', t: 'date', req: 'No day of use' },
+      { k: 'fuel', l: 'Fuel (K)', t: 'money' },
+      { k: 'transport', l: 'Transport (K)', t: 'money' },
+      { k: 'supplier', l: 'Supplier', t: 'contact', ph: 'Hire company' },
+      { k: 'phone', l: 'Supplier phone', t: 'tel', ph: '0977 000 000' },
+      { k: 'due', l: 'Book by', t: 'date' },
+      { k: 'collectDay', l: 'Collection day', t: 'date' },
+      { k: 'returnDay', l: 'Return day', t: 'date' },
+    ],
+  },
+  purchase: {
+    label: 'Purchase or printing',
+    pay: true,
+    cost: (d) => num(d.qty) * num(d.unit),
+    fields: [
+      { k: 'qty', l: 'Quantity', t: 'money', req: 'No quantity' },
+      { k: 'unit', l: 'Unit price (K)', t: 'money', req: 'No unit price' },
+      { k: 'due', l: 'Due date', t: 'date', req: 'No due date' },
+      { k: 'supplier', l: 'Supplier', t: 'contact', ph: 'Printer or shop' },
+      { k: 'phone', l: 'Supplier phone', t: 'tel', ph: '0977 000 000' },
+      { k: 'designOk', l: 'Design approved', t: 'check' },
+      { k: 'collected', l: 'Collected', t: 'check' },
+    ],
+  },
+  works: {
+    label: 'Building work',
+    pay: true,
+    cost: (d) => num(d.labour),
+    fields: [
+      { k: 'budget', l: 'Budget ceiling (K)', t: 'money', req: 'No budget' },
+      { k: 'finishD', l: 'Target finish', t: 'date', req: 'No finish date' },
+      { k: 'labour', l: 'Labour cost (K)', t: 'money' },
+      { k: 'contractor', l: 'Contractor', t: 'contact', ph: 'Name' },
+      { k: 'phone', l: 'Contractor phone', t: 'tel', ph: '0977 000 000' },
+      { k: 'startD', l: 'Start date', t: 'date' },
+      { k: 'pct', l: 'Percent complete', t: 'pct' },
+    ],
+  },
+  advertising: {
+    label: 'Advertising',
+    pay: true,
+    cost: (d) => num(d.cost),
+    fields: [
+      {
+        k: 'channel',
+        l: 'Channel',
+        t: 'select',
+        o: ['', 'Church announcement', 'WhatsApp', 'Radio', 'Facebook', 'Poster', 'Other'],
+        req: 'No channel',
+      },
+      { k: 'goDate', l: 'Date going out', t: 'date', req: 'No date' },
+      { k: 'audience', l: 'Audience', t: 'text', ph: 'Sister congregations' },
+      { k: 'cost', l: 'Cost (K)', t: 'money' },
+      { k: 'sent', l: 'Sent out', t: 'check' },
+    ],
+  },
+  speaker: {
+    label: 'Speaker or guest',
+    pay: true,
+    cost: (d) => num(d.honorarium) + (d.needsT ? num(d.transport) : 0) + (d.needsAccom ? num(d.accom) : 0),
+    fields: [
+      { k: 'confirmed', l: 'Attendance confirmed', t: 'select', o: YN, req: 'Unconfirmed', ok: 'Yes' },
+      { k: 'topic', l: 'Topic', t: 'text', ph: 'Topic of the message', req: 'No topic' },
+      { k: 'needsT', l: 'Needs transport money', t: 'check', top: true },
+      { k: 'transport', l: 'Transport amount (K)', t: 'money', req: 'No transport amount', showIf: 'needsT' },
+      { k: 'origin', l: 'Church or town', t: 'text', ph: 'Solwezi Central' },
+      { k: 'phone', l: 'Phone number', t: 'tel', ph: '0977 000 000' },
+      { k: 'honorarium', l: 'Honorarium (K)', t: 'money' },
+      { k: 'needsAccom', l: 'Needs accommodation', t: 'check' },
+      { k: 'accom', l: 'Accommodation cost (K)', t: 'money', showIf: 'needsAccom' },
+      { k: 'host', l: 'Host or lodge name', t: 'text', ph: 'Family hosting the guest', showIf: 'needsAccom' },
+    ],
+  },
+  refreshments: {
+    label: 'Refreshments',
+    pay: true,
+    cost: (d) => num(d.people) * num(d.perHead),
+    fields: [
+      { k: 'people', l: 'Number of people', t: 'money', req: 'No headcount' },
+      { k: 'perHead', l: 'Cost per head (K)', t: 'money', req: 'No cost per head' },
+      { k: 'menu', l: 'Menu', t: 'text', ph: 'Tea, bread and eggs' },
+      { k: 'cook', l: 'Cook or supplier', t: 'contact', ph: 'Name' },
+      { k: 'serveTime', l: 'Serving time', t: 'time' },
+    ],
+  },
+  permit: {
+    label: 'Permit or approval',
+    pay: true,
+    cost: (d) => num(d.fee),
+    fields: [
+      { k: 'authority', l: 'Authority', t: 'text', ph: 'Police, council or venue', req: 'No authority' },
+      {
+        k: 'pstatus',
+        l: 'Approval status',
+        t: 'select',
+        o: ['', 'Not submitted', 'Pending', 'Approved'],
+        req: 'Not approved',
+        ok: 'Approved',
+      },
+      { k: 'submitted', l: 'Submitted date', t: 'date' },
+      { k: 'due', l: 'Needed by', t: 'date' },
+      { k: 'fee', l: 'Fee (K)', t: 'money' },
+      { k: 'ref', l: 'Reference number', t: 'text', ph: 'Letter or receipt number' },
+    ],
+  },
+};
+export const TYPE_KEYS = Object.keys(CARD_TYPES) as CardType[];
+export const isCardType = (v: unknown): v is CardType => typeof v === 'string' && v in CARD_TYPES;
+/** Cards that take people (a person or a speaker card is the person). */
+export const hasPeople = (t: CardType) => t !== 'person' && t !== 'speaker';
+/** Types that need someone responsible before they are ready. */
+const NEEDS_OWNER = new Set<CardType>(['hire', 'purchase', 'works', 'advertising', 'refreshments', 'permit']);
+
+/** Someone on a card: on the roll (personId) or a name typed in; the first leads. */
+export interface CardPerson {
+  id: string;
+  personId: string | null;
+  name: string;
+  confirmed: string;
+  needsT: boolean;
+  tAmt: number | null;
+}
+
+/** A card as the screens use it: the plan's task with its type, values and people. */
+export interface Card {
+  id: string;
+  parentId: string | null;
+  order: number;
+  title: string;
+  type: CardType;
+  d: Values;
+  people: CardPerson[];
+  done: boolean;
+  started: boolean;
+  notes: string | null;
+  /** Paid so far (the task's `spent`). */
+  paid: number;
+  /** The task's own due date and start time (kept where they were). */
+  due: string | null;
+  time: string | null;
+  doneTime: string | null;
+  transport: boolean;
+  role: 'programme' | null;
+  requestId: string | null;
+  /** What the server already has, to know what changed. */
+  budget: number | null;
+  status: string | null;
+}
+
+/** Field values live in `d`, except the due date and a program item's start (kept on the task). */
+export function value(c: Pick<Card, 'd' | 'due' | 'time' | 'type'>, k: string): string | number | boolean | undefined {
+  if (k === 'due') return c.due ?? undefined;
+  if (k === 'start' && c.type === 'program') return c.time ?? undefined;
+  return c.d[k];
+}
+
+/** A task, read as a card. Tasks from before the cards get a type from where they sit. */
+export function cardFrom(
+  t: PlanTask & Record<string, unknown>,
+  inProgramme: boolean,
+  nameOf: (personId: string) => string = () => '',
+): Card {
+  const raw = (t.d && typeof t.d === 'object' ? t.d : {}) as Values;
+  const d: Values = { ...raw };
+  const type: CardType = isCardType(t.type) ? t.type : inProgramme ? 'program' : 'general';
+  // A plain item with a price: its price is its cost.
+  if (!isCardType(t.type) && type === 'general' && (t.budget ?? 0) > 0) d.cost = t.budget!;
+  let people: CardPerson[] = Array.isArray(t.people)
+    ? (t.people as unknown[])
+        .filter((p): p is CardPerson => !!p && typeof p === 'object')
+        .map((p) => person({ ...p, name: p.personId ? nameOf(p.personId) || p.name : p.name }))
+    : [];
+  if (!Array.isArray(t.people)) {
+    people = [
+      ...t.whoIds.map((id, i) =>
+        person({ id: `r-${id}`, personId: id, name: nameOf(id), confirmed: i === 0 && t.confirmed ? 'Yes' : '' }),
+      ),
+      ...t.whoOthers.map((n, i) =>
+        person({
+          id: `o-${i}`,
+          personId: null,
+          name: n,
+          confirmed: !t.whoIds.length && i === 0 && t.confirmed ? 'Yes' : '',
+        }),
+      ),
+    ];
+  }
+  return {
+    id: t.id,
+    parentId: t.parentId ?? null,
+    order: t.order ?? 0,
+    title: t.title,
+    type,
+    d,
+    people,
+    done: t.done,
+    started: t.started === true,
+    notes: t.notes ?? null,
+    paid: num(t.spent),
+    due: t.due,
+    time: t.time ?? null,
+    doneTime: t.doneTime ?? null,
+    transport: t.transport === true,
+    role: t.role === 'programme' ? 'programme' : null,
+    requestId: t.requestId ?? null,
+    budget: t.budget ?? null,
+    status: (t.status as string | undefined) ?? null,
+  };
+}
+function person(p: Partial<CardPerson>): CardPerson {
+  return {
+    id: String(p.id ?? Math.random().toString(36).slice(2, 10)),
+    personId: typeof p.personId === 'string' && p.personId ? p.personId : null,
+    name: String(p.name ?? ''),
+    confirmed: YN.includes(String(p.confirmed ?? '')) ? String(p.confirmed ?? '') : '',
+    needsT: p.needsT === true,
+    tAmt: typeof p.tAmt === 'number' && p.tAmt >= 0 ? p.tAmt : null,
+  };
+}
+
+// ---- Names ----------------------------------------------------------------------------------
+
+const TITLES =
+  'br|bro|brother|sr|sis|sister|ps|pastor|elder|dcn|deacon|mr|mrs|ms|ap|apostle|rev|reverend|bishop|dr|evang|evangelist|prophet|bana|bashi';
+/** A name to compare: no title, no dots, lower case ("Sr. Bwalya Mumbi" → "bwalya mumbi"). */
+export function normName(s: string | null | undefined): string {
+  return String(s ?? '')
+    .toLowerCase()
+    .replace(/[.()]/g, ' ')
+    .replace(new RegExp(`^\\s*(${TITLES})\\s+`), '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+/** Shorter forms of a name, longest first, to fit beside a title ("Br. Joel Ngwira" → "Br. Ngwira" → "Joel"). */
+export function nameForms(name: string): string[] {
+  const tk = String(name || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!tk.length) return [];
+  const hasT = tk.length > 1 && new RegExp(`^(${TITLES})\\.?$`, 'i').test(tk[0]!);
+  const title = hasT ? tk[0]! : '';
+  const rest = hasT ? tk.slice(1) : tk;
+  const forms = [tk.join(' ')];
+  if (title && rest.length > 1) {
+    forms.push(rest.join(' '));
+    forms.push(`${title} ${rest[rest.length - 1]}`);
+  }
+  if (rest.length > 1) forms.push(rest[0]!);
+  return [...new Set(forms)].sort((a, b) => b.length - a.length);
+}
+export function firstName(name: string): string {
+  const f = nameForms(name);
+  return f.length ? f[f.length - 1]! : name;
+}
+
+/** The type a new card's name suggests ('' when it says nothing). */
+export function guessType(title: string): CardType | '' {
+  const t = title.toLowerCase();
+  if (!t.trim()) return '';
+  if (/translator|usher|security|guard|\bbr\.|\bsr\.|\bsis\b|\bbro\b/.test(t)) return 'person';
+  if (/permit|clearance|approval|licen/.test(t)) return 'permit';
+  if (/refreshment|catering|food|meal|tea\b|lunch|supper|breakfast/.test(t)) return 'refreshments';
+  if (/speaker|guest|preacher|pastor|\bps\./.test(t)) return 'speaker';
+  if (/advert|radio|announce|whatsapp|facebook|poster/.test(t)) return 'advertising';
+  if (/flyer|banner|print|cement|paint|block|material|buy|purchase/.test(t)) return 'purchase';
+  if (/sound|light|hire|genset|generator|equipment|tent|chair|speaker system|\bpa\b/.test(t)) return 'hire';
+  if (/build|construct|labour|plaster|roof|foundation|excavat/.test(t)) return 'works';
+  if (/prayer|remarks|worship|sermon|service|praise|offering|testimon|motivation/.test(t)) return 'program';
+  return '';
+}
+
+// ---- The tree -------------------------------------------------------------------------------
+
+/** The cards of one plan, with the tree worked out once. */
+export class Tree {
+  readonly byId = new Map<string, Card>();
+  private kidsOf = new Map<string, string[]>();
+  private memo = new Map<string, unknown>();
+  constructor(
+    readonly cards: readonly Card[],
+    /** May this person see money on this plan. */
+    readonly money = true,
+  ) {
+    for (const c of cards) this.byId.set(c.id, c);
+    for (const c of cards) {
+      // A card whose parent has gone sits at the top.
+      const p = c.parentId && this.byId.has(c.parentId) ? c.parentId : '';
+      const list = this.kidsOf.get(p) ?? [];
+      list.push(c.id);
+      this.kidsOf.set(p, list);
+    }
+    for (const list of this.kidsOf.values())
+      list.sort((a, b) => this.byId.get(a)!.order - this.byId.get(b)!.order || a.localeCompare(b));
+  }
+  private once<T>(key: string, f: () => T): T {
+    if (!this.memo.has(key)) this.memo.set(key, f());
+    return this.memo.get(key) as T;
+  }
+  kids(id: string | ''): string[] {
+    return this.kidsOf.get(id) ?? [];
+  }
+  /** Every card in the order it shows, top to bottom. */
+  walk(from: string | '' = ''): string[] {
+    const out: string[] = [];
+    const go = (p: string) =>
+      this.kids(p).forEach((k) => {
+        out.push(k);
+        go(k);
+      });
+    go(from);
+    return out;
+  }
+  path(id: string): Card[] {
+    const out: Card[] = [];
+    let p = this.byId.get(id)?.parentId;
+    while (p && this.byId.has(p)) {
+      out.unshift(this.byId.get(p)!);
+      p = this.byId.get(p)!.parentId;
+    }
+    return out;
+  }
+  /** The latest date among the cards under this one (a parent's due date follows them). */
+  derivedDue(id: string): string {
+    return this.once(`due:${id}`, () => {
+      let m = '';
+      for (const k of this.walk(id)) {
+        const c = this.byId.get(k)!;
+        for (const f of ['due', 'finishD', 'useDay', 'returnDay', 'goDate']) {
+          const v = String(value(c, f) ?? '');
+          if (/^\d{4}-\d\d-\d\d$/.test(v) && v > m) m = v;
+        }
+      }
+      return m;
+    });
+  }
+  valueOf(c: Card, k: string) {
+    if (k === DUE_KEY[c.type] && this.kids(c.id).length) return this.derivedDue(c.id) || value(c, k);
+    return value(c, k);
+  }
+  blockers(c: Card): string[] {
+    return this.once(`bl:${c.id}`, () => blockers(c, this));
+  }
+  cost(c: Card) {
+    return this.money ? costOf(c) : 0;
+  }
+  paid(c: Card) {
+    return this.money ? c.paid : 0;
+  }
+  roll(id: string): Roll {
+    return this.once(`roll:${id}`, () => {
+      const c = this.byId.get(id)!;
+      const ks = this.kids(id);
+      const cost = this.cost(c);
+      const paid = this.paid(c);
+      const r: Roll = {
+        cost,
+        paid,
+        bal: Math.max(cost - paid, 0),
+        own: this.blockers(c).length,
+        below: 0,
+        total: ks.length ? 0 : 1,
+        done: !ks.length && c.done ? 1 : 0,
+      };
+      for (const k of ks) {
+        const s = this.roll(k);
+        r.cost += s.cost;
+        r.paid += s.paid;
+        r.bal += s.bal;
+        r.below += s.own + s.below;
+        r.total += s.total;
+        r.done += s.done;
+      }
+      return r;
+    });
+  }
+  /** The whole plan added up. */
+  total(): Roll {
+    return this.kids('').reduce<Roll>(
+      (t, k) => {
+        const r = this.roll(k);
+        return {
+          cost: t.cost + r.cost,
+          paid: t.paid + r.paid,
+          bal: t.bal + r.bal,
+          own: t.own + r.own,
+          below: t.below + r.below,
+          total: t.total + r.total,
+          done: t.done + r.done,
+        };
+      },
+      { cost: 0, paid: 0, bal: 0, own: 0, below: 0, total: 0, done: 0 },
+    );
+  }
+}
+export interface Roll {
+  cost: number;
+  paid: number;
+  bal: number;
+  own: number;
+  below: number;
+  total: number;
+  done: number;
+}
+const DUE_KEY: Partial<Record<CardType, string>> = { general: 'due', works: 'finishD', purchase: 'due', permit: 'due' };
+
+/** People on the card with a name. */
+export const named = (c: Card) => (hasPeople(c.type) ? c.people.filter((p) => normName(p.name)) : []);
+/** Program items always ask each person to confirm; other cards when "needed on the day". */
+export const attendOn = (c: Card) => c.type === 'program' || c.d.attend === true;
+/** Transport money for the people on the card. */
+const peopleCost = (c: Card) => (attendOn(c) ? named(c).reduce((s, p) => s + (p.needsT ? num(p.tAmt) : 0), 0) : 0);
+export const costOf = (c: Card) => CARD_TYPES[c.type].cost(c.d) + peopleCost(c);
+const visible = (c: Card, f: Field) => !f.showIf || !!c.d[f.showIf];
+export const fieldShown = visible;
+const confTag = (v: string) => (v === 'No' ? 'Declined' : v === 'Awaiting reply' ? 'Awaiting reply' : 'Unconfirmed');
+
+/** What is still missing on a card (none once it is done). */
+export function blockers(c: Card, tree?: Tree): string[] {
+  if (c.done) return [];
+  const out: string[] = [];
+  for (const f of CARD_TYPES[c.type].fields) {
+    if (!f.req || !visible(c, f)) continue;
+    const v = tree ? tree.valueOf(c, f.k) : value(c, f.k);
+    if (v === undefined || v === null || v === '') out.push(f.req);
+    else if (f.ok && v !== f.ok) out.push(f.k === 'confirmed' ? confTag(String(v)) : f.req);
+  }
+  if (hasPeople(c.type)) {
+    const P = named(c);
+    const lead = c.type === 'program' ? 'No lead' : NEEDS_OWNER.has(c.type) ? 'No owner' : '';
+    if (!P.length) {
+      if (lead) out.push(lead);
+    } else if (attendOn(c)) {
+      if (P.length === 1) {
+        if (P[0]!.confirmed !== 'Yes') out.push(confTag(P[0]!.confirmed));
+      } else {
+        const yes = P.filter((p) => p.confirmed === 'Yes').length;
+        const no = P.filter((p) => p.confirmed === 'No').length;
+        if (no) out.push(`${no} declined`);
+        if (yes < P.length) out.push(`${yes} of ${P.length} confirmed`);
+      }
+      if (P.some((p) => p.needsT && !num(p.tAmt))) out.push('No transport amount');
+    }
+  }
+  return out;
+}
+/** Blockers of one kind together ("2 of 3 confirmed" and "1 of 2 confirmed" are one kind). */
+export const blockKind = (b: string) =>
+  / of \d+ confirmed$/.test(b) ? 'Not all confirmed' : / declined$/.test(b) ? 'Declined' : b;
+
+export const kwachaShort = (v: number) => `K${Math.round(v).toLocaleString('en')}`;
+const span = (a: unknown, b: unknown) => (a || b ? `${a || '?'}–${b || '?'}` : '');
+export function shortDate(s: unknown): string {
+  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(s ?? ''));
+  return m
+    ? new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, 12)).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        timeZone: 'UTC',
+      })
+    : '';
+}
+
+/** The short line under a card's name: the facts worth seeing without opening it. */
+export function facts(c: Card, tree: Tree, nameShown: boolean): string[] {
+  const d = c.d;
+  const money = tree.money;
+  let f: unknown[];
+  switch (c.type) {
+    case 'program':
+      f = [span(c.time, d.end), d.translator ? d.language || 'Translator' : ''];
+      break;
+    case 'person':
+      f = [d.duty, span(d.shiftStart, d.shiftEnd), d.meal ? 'Meal' : ''];
+      break;
+    case 'hire':
+      f = [d.useDay ? `Use ${shortDate(d.useDay)}` : '', d.supplier];
+      break;
+    case 'purchase':
+      f = [
+        num(d.qty) ? `${num(d.qty)}${num(d.unit) && money ? ` × ${kwachaShort(num(d.unit))}` : ''}` : '',
+        d.designOk ? 'Design approved' : '',
+        d.collected ? 'Collected' : '',
+      ];
+      break;
+    case 'works':
+      f = [
+        num(d.budget) && money ? `Ceiling ${kwachaShort(num(d.budget))}` : '',
+        d.contractor,
+        num(d.pct) ? `${Math.round(num(d.pct))}% built` : '',
+      ];
+      break;
+    case 'advertising':
+      f = [d.channel, shortDate(d.goDate), d.sent ? 'Sent out' : ''];
+      break;
+    case 'speaker':
+      f = [d.origin, d.topic];
+      break;
+    case 'refreshments':
+      f = [num(d.people) ? `${num(d.people)} people` : '', d.serveTime];
+      break;
+    case 'permit':
+      f = [d.authority, d.pstatus];
+      break;
+    default: {
+      const due = tree.valueOf(c, 'due');
+      f = [due ? `Due ${shortDate(due)}` : ''];
+    }
+  }
+  const P = named(c);
+  if (P.length) {
+    if (nameShown) {
+      if (P.length > 1) f.push(`+${P.length - 1} helping`);
+    } else f.unshift(P.length === 1 ? P[0]!.name : `${P[0]!.name} + ${P.length - 1}`);
+  }
+  const cost = tree.cost(c);
+  if (cost > 0) f.push(kwachaShort(cost));
+  return f.filter((x): x is string => typeof x === 'string' && !!x);
+}
+
+/** Who is on a card, and as what. */
+export function namesOn(c: Card): { name: string; key: string; role: string; personId: string | null }[] {
+  const out: { name: string; key: string; role: string; personId: string | null }[] = [];
+  const seen = new Set<string>();
+  const add = (name: unknown, role: string, personId: string | null = null) => {
+    const k = normName(String(name ?? ''));
+    if (!k || seen.has(k)) return;
+    seen.add(k);
+    out.push({ name: String(name).trim(), key: k, role, personId });
+  };
+  named(c).forEach((p, i) =>
+    add(p.name, i === 0 ? (c.type === 'program' ? 'Leading' : 'Responsible') : 'Helping', p.personId),
+  );
+  if (c.type === 'program') add(c.d.standIn, 'Stand-in');
+  if (c.type === 'person') add(c.title, String(c.d.duty || 'Rota'), (c.d.personId as string) || null);
+  if (c.type === 'speaker') add(c.title, 'Guest', (c.d.personId as string) || null);
+  return out;
+}
+
+/** Transport needed on a card, and how much. */
+export function transportOf(c: Card, money = true): { needed: boolean; amount: number } {
+  const d = c.d;
+  let r = { needed: c.transport, amount: 0 };
+  if (c.type === 'person') r = { needed: r.needed || !!d.needsT, amount: d.needsT ? num(d.tAmt) : 0 };
+  else if (c.type === 'speaker') r = { needed: r.needed || !!d.needsT, amount: d.needsT ? num(d.transport) : 0 };
+  else if (c.type === 'hire') {
+    const a = num(d.fuel) + num(d.transport);
+    r = { needed: r.needed || a > 0, amount: a };
+  }
+  if (attendOn(c) && named(c).some((p) => p.needsT)) {
+    r.needed = true;
+    r.amount += peopleCost(c);
+  }
+  if (!money) r.amount = 0;
+  return r;
+}
+
+// ---- Reminders ------------------------------------------------------------------------------
+
+const ISO = /^\d{4}-\d\d-\d\d$/;
+export interface CardDate {
+  date: string;
+  label: string;
+  own?: boolean;
+}
+/** Every date on a card worth a reminder (the one set by hand first). */
+export function cardDates(c: Card, tree: Tree): CardDate[] {
+  const out: CardDate[] = [];
+  if (ISO.test(String(c.d.remindOn ?? '')))
+    out.push({ date: String(c.d.remindOn), label: String(c.d.remindNote ?? '').trim() || 'Reminder', own: true });
+  for (const f of CARD_TYPES[c.type].fields) {
+    const v = String(tree.valueOf(c, f.k) ?? '');
+    if (f.t === 'date' && f.k !== 'submitted' && visible(c, f) && ISO.test(v)) out.push({ date: v, label: f.l });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+export type Bucket = 'overdue' | 'today' | 'week' | 'later';
+export function bucketOf(date: string, today: string, weekOn: string): Bucket {
+  return date < today ? 'overdue' : date === today ? 'today' : date <= weekOn ? 'week' : 'later';
+}
+/** The reminder message for WhatsApp or SMS. */
+export function nudgeText(card: Card, plan: string, x: CardDate | null, name: string): string {
+  let t = `Hello ${firstName(name)}. Reminder: ${card.title} (${plan})`;
+  if (x) {
+    t += `, ${x.own ? '' : `${x.label.toLowerCase()} `}${longDate(x.date)}`;
+    if (x.own && x.label !== 'Reminder') t += `. ${x.label}`;
+  }
+  return `${t.replace(/[.]+$/, '')}.`;
+}
+export function longDate(s: string): string {
+  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s);
+  return m
+    ? new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, 12)).toLocaleDateString('en-GB', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        timeZone: 'UTC',
+      })
+    : '';
+}
+/** A Zambian number as international digits for WhatsApp ("0977…" → "260977…"). */
+export function waNumber(p: string | null | undefined): string {
+  let d = String(p ?? '').replace(/\D/g, '');
+  if (d.length === 10 && d[0] === '0') d = `260${d.slice(1)}`;
+  return d.length >= 9 ? d : '';
+}
+
+// ---- The program ----------------------------------------------------------------------------
+
+export const minutesOf = (t: unknown): number | null => {
+  const m = /^(\d\d):(\d\d)$/.exec(String(t ?? ''));
+  return m ? +m[1]! * 60 + +m[2]! : null;
+};
+export function addMinutes(t: string, m: number): string {
+  const s = minutesOf(t);
+  if (s === null) return '';
+  const x = (((s + Math.round(m)) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`;
+}
+/** An item's minutes: from its start and end, or as set. */
+export function duration(c: Pick<Card, 'time' | 'd'>): number {
+  const a = minutesOf(c.time);
+  const b = minutesOf(c.d.end);
+  if (a !== null && b !== null) return (b - a + 1440) % 1440;
+  return num(c.d.mins);
+}
+export const hoursMinutes = (m: number) => {
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return h ? `${h} h${r ? ` ${r} min` : ''}` : `${r} min`;
+};
+export interface ProgramItem {
+  id: string;
+  title: string;
+  time: string;
+  mins: number;
+  start: number | null;
+  by: string;
+  subs: string[];
+  done: boolean;
+  doneAt: string;
+  note: string;
+  started: number;
+}
+/** The plan's program items in time order (an overnight program runs on past midnight). */
+export function program(tree: Tree): {
+  items: ProgramItem[];
+  teams: { title: string; lead: string; members: { name: string; extra: string }[] }[];
+  total: number;
+} {
+  const order = tree.walk();
+  const items = order
+    .map((id, ix) => [tree.byId.get(id)!, ix] as const)
+    .filter(([c]) => c.type === 'program')
+    .map(([c, ix]) => {
+      const P = named(c);
+      const subs: string[] = [];
+      if (P.length > 1)
+        subs.push(
+          `With ${P.slice(1)
+            .map((p) => p.name)
+            .join(', ')}`,
+        );
+      if (c.d.guest) subs.push(`Guest: ${c.d.guest}`);
+      if (c.d.translator) subs.push(`Translation${c.d.language ? `: ${c.d.language}` : ''}`);
+      if (c.d.standIn) subs.push(`Stand-in: ${c.d.standIn}`);
+      const end = String(c.d.end ?? '');
+      return {
+        ix,
+        id: c.id,
+        title: c.title,
+        time: c.time ? (end ? `${c.time} – ${end}` : c.time) : '',
+        mins: duration(c),
+        start: minutesOf(c.time),
+        by: P[0]?.name ?? '',
+        subs,
+        done: c.done,
+        doneAt: c.doneTime ?? '',
+        note: String(c.d.runNote ?? ''),
+        started: num(c.d.startedAt),
+      };
+    });
+  const night =
+    items.some((i) => i.start !== null && i.start >= 1080) && items.some((i) => i.start !== null && i.start < 360);
+  const key = (i: (typeof items)[number]) =>
+    i.start === null ? 1e9 : night && i.start < 720 ? i.start + 1440 : i.start;
+  items.sort((a, b) => key(a) - key(b) || a.ix - b.ix);
+  const teams = order
+    .map((id) => tree.byId.get(id)!)
+    .filter((c) => c.type !== 'person' && tree.kids(c.id).some((k) => tree.byId.get(k)!.type === 'person'))
+    .map((c) => ({
+      title: c.title,
+      lead: named(c)[0]?.name ?? '',
+      members: tree
+        .kids(c.id)
+        .map((k) => tree.byId.get(k)!)
+        .filter((m) => m.type === 'person')
+        .map((m) => ({
+          name: m.title,
+          extra: [m.d.duty, span(m.d.shiftStart, m.d.shiftEnd)].filter(Boolean).join(', '),
+        })),
+    }));
+  return {
+    items: items.map(({ ix: _ix, ...i }) => i),
+    teams,
+    total: items.reduce((a, i) => a + i.mins, 0),
+  };
+}
+
+/** What to write for a card: the task's fields, with the cost and who is on it kept in step. */
+export function taskFields(c: Card): Record<string, unknown> {
+  const people = hasPeople(c.type) ? c.people.filter((p) => normName(p.name) || p.personId) : [];
+  const d: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(c.d))
+    if (v !== undefined && v !== '' && k !== 'due' && !(k === 'start' && c.type === 'program')) d[k] = v;
+  const cost = Math.round(costOf(c) * 100) / 100;
+  return {
+    title: c.title.trim().slice(0, 200),
+    type: c.type,
+    d,
+    people: people.map((p) => ({
+      id: p.id,
+      personId: p.personId,
+      name: p.name.slice(0, 120),
+      confirmed: p.confirmed,
+      needsT: p.needsT,
+      tAmt: p.tAmt,
+    })),
+    whoIds: people.filter((p) => p.personId).map((p) => p.personId),
+    whoOthers: people.filter((p) => !p.personId).map((p) => p.name.slice(0, 120)),
+    budget: cost > 0 ? cost : null,
+    due: typeof c.due === 'string' && c.due ? c.due : null,
+    time: c.time || null,
+    started: c.started,
+    confirmed: named(c).length > 0 && named(c).every((p) => p.confirmed === 'Yes'),
+  };
+}

@@ -1,0 +1,445 @@
+/* The Planner as cards (see shared/cards.ts): tiles, then the cards; a details page replaces them. */
+.cards {
+  max-width: 48rem;
+  margin: 0 auto;
+  display: grid;
+  gap: 0.6rem;
+  font-size: var(--text);
+}
+.cards .muted {
+  color: var(--c-muted);
+  font-size: var(--text-sm);
+  margin: 0;
+}
+.cards .lhead {
+  font-size: var(--text-lg);
+  font-weight: 700;
+  margin: 0.6rem 0 0.1rem;
+}
+.cards .tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 0.5rem;
+}
+.cards .tile {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.7rem;
+}
+.cards .tile span {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--c-muted);
+}
+.cards .tile b {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.cards .prog div {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--c-border);
+  overflow: hidden;
+}
+.cards .prog i {
+  display: block;
+  height: 100%;
+  background: var(--c-ok);
+}
+.cards .prog span {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--c-muted);
+  margin-top: 0.2rem;
+}
+.cards .bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.cards .sm {
+  min-height: 36px;
+  padding: 0.25rem 0.7rem;
+  font-size: var(--text-sm);
+}
+.cards .danger {
+  color: var(--c-bad);
+}
+.cards input[type='text'],
+.cards input[type='tel'],
+.cards input[type='number'],
+.cards input[type='date'],
+.cards input[type='time'],
+.cards input[type='search'],
+.cards select,
+.cards textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: inherit;
+}
+.cards .card {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: 12px;
+  margin-top: 0.45rem;
+}
+.cards .card .card {
+  background: var(--c-bg);
+}
+.cards .card .card .card {
+  background: var(--c-surface);
+}
+.cards .card .card .card .card {
+  background: var(--c-bg);
+}
+.cards .row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.45rem 0.35rem 0.2rem;
+  flex-wrap: wrap;
+}
+.cards .tog {
+  flex: 1;
+  min-width: 150px;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: none;
+  border: 0;
+  text-align: left;
+  padding: 0.3rem;
+  cursor: pointer;
+  border-radius: 8px;
+  min-height: 42px;
+  color: inherit;
+  font: inherit;
+}
+.cards .tog:hover {
+  background: var(--c-surface-hover);
+}
+.cards .chev {
+  width: 0;
+  height: 0;
+  border-left: 6px solid var(--c-muted);
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  transition: transform 0.15s;
+  flex: none;
+  margin: 0 0.2rem;
+}
+.cards .tog[aria-expanded='true'] .chev {
+  transform: rotate(90deg);
+}
+.cards .ttl {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.cards .ttl small {
+  display: block;
+  font-weight: 400;
+  font-size: 0.8rem;
+  color: var(--c-muted);
+}
+.cards .tline {
+  display: flex;
+  gap: 0.7rem;
+  align-items: baseline;
+}
+.cards .who {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  font-size: var(--text-sm);
+  color: var(--c-brand);
+}
+.cards .isdone > .row .tt {
+  text-decoration: line-through;
+  color: var(--c-muted);
+}
+.cards .pills {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.cards .pill {
+  font-size: 0.8rem;
+  line-height: 1.4;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  background: var(--c-accent);
+  color: var(--c-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  border: 0;
+  font-family: inherit;
+}
+.cards .pill.warn {
+  background: color-mix(in srgb, var(--c-wait) 16%, var(--c-surface));
+  color: color-mix(in srgb, var(--c-wait) 70%, var(--c-text));
+}
+.cards .pill.ok {
+  background: var(--c-ok-bg);
+  color: var(--c-ok);
+}
+.cards .pill.bad {
+  background: color-mix(in srgb, var(--c-bad) 14%, var(--c-surface));
+  color: var(--c-bad);
+}
+.cards a.pill,
+.cards button.pill {
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  color: var(--c-brand);
+  text-decoration: none;
+  cursor: pointer;
+}
+.cards .tick {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 2px solid var(--c-border);
+  border-radius: 8px;
+  background: var(--c-surface);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  color: transparent;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0;
+  margin-left: 0.3rem;
+}
+.cards .tick[aria-pressed='true'] {
+  background: var(--c-ok);
+  border-color: var(--c-ok);
+  color: #fff;
+}
+.cards .kids {
+  padding: 0 0.6rem 0.6rem 0.85rem;
+}
+.cards .addrow {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 0.45rem;
+}
+.cards .addrow input {
+  flex: 1;
+  min-width: 140px;
+}
+.cards .addrow select {
+  width: auto;
+}
+.cards .dashed {
+  border-style: dashed;
+  color: var(--c-muted);
+}
+.cards .err {
+  color: var(--c-bad);
+  font-size: var(--text-sm);
+  width: 100%;
+}
+.cards .empty {
+  padding: 1.4rem 1rem;
+  text-align: center;
+  color: var(--c-muted);
+  border: 1px dashed var(--c-border);
+  border-radius: 12px;
+}
+.cards .crumb {
+  font-size: var(--text-sm);
+  color: var(--c-muted);
+  overflow-wrap: anywhere;
+}
+.cards .crumb button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--c-brand);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+.cards .page {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: 12px;
+  padding: 0.9rem;
+}
+.cards .page h3 {
+  font-size: 1rem;
+  margin: 1.1rem 0 0.4rem;
+}
+.cards .titlein {
+  font-size: 1.35rem !important;
+  font-weight: 700;
+  border-color: transparent !important;
+  padding-left: 0 !important;
+}
+.cards .titlein:hover,
+.cards .titlein:focus {
+  border-color: var(--c-border) !important;
+  padding-left: 0.6rem !important;
+}
+.cards .grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.7rem;
+}
+.cards .fld label,
+.cards .fld .lbl {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--c-muted);
+  margin-bottom: 0.2rem;
+}
+.cards .req {
+  color: var(--c-bad);
+}
+.cards .chk {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 42px;
+  color: var(--c-text) !important;
+  font-size: var(--text) !important;
+}
+.cards .chk input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.cards .sum {
+  background: var(--c-accent);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.7rem;
+  margin-top: 0.6rem;
+  font-size: var(--text-sm);
+}
+.cards .sum div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.7rem;
+  padding: 0.1rem 0;
+  font-variant-numeric: tabular-nums;
+}
+.cards .hint {
+  margin-top: 0.5rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--c-wait) 14%, var(--c-surface));
+  font-size: var(--text-sm);
+}
+.cards .hint.bad {
+  background: color-mix(in srgb, var(--c-bad) 12%, var(--c-surface));
+  color: var(--c-bad);
+}
+.cards .hint.ok {
+  background: var(--c-ok-bg);
+  color: var(--c-ok);
+}
+.cards details.drawer {
+  margin-top: 0.9rem;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+}
+.cards details.drawer > summary {
+  cursor: pointer;
+  padding: 0.6rem 0.7rem;
+  font-weight: 600;
+  font-size: var(--text-sm);
+  min-height: 42px;
+}
+.cards details.drawer > div {
+  padding: 0 0.7rem 0.7rem;
+}
+.cards .lrow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  width: 100%;
+  text-align: left;
+  margin-top: 0.45rem;
+  min-height: 48px;
+}
+.cards .lrow .ttl {
+  min-width: 140px;
+}
+.cards .pbox {
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  padding: 0.6rem 0.7rem;
+  margin-top: 0.45rem;
+  background: var(--c-surface);
+}
+.cards .phead {
+  display: flex;
+  gap: 0.5rem 0.6rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.cards .foot {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 0.9rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--c-border);
+}
+.cards .pbox .foot {
+  margin-top: 0.5rem;
+  padding-top: 0;
+  border-top: 0;
+}
+.cards .links {
+  display: flex;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+  flex-wrap: wrap;
+}
+.cards .chips {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin: 0.4rem 0;
+}
+.cards .chip[aria-pressed='true'] {
+  background: var(--c-brand);
+  color: var(--c-brand-ink);
+  border-color: var(--c-brand);
+}
+.cards .actrow {
+  display: flex;
+  gap: 0.4rem 0.6rem;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: var(--text-sm);
+  color: var(--c-muted);
+}
+.cards .actrow select {
+  width: auto;
+  max-width: 100%;
+  min-height: 38px;
+}
+.cards > .btn,
+.cards > .noprint > .btn {
+  justify-self: start;
+}

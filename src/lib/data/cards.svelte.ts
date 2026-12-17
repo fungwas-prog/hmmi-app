@@ -1,0 +1,386 @@
+/* eslint-disable svelte/prefer-svelte-reactivity -- maps here are built fresh and replaced whole, never changed in place, or are not shown on screen. */
+// The Planner's data: the plans this person may see, each plan's cards (its tasks), and the
+// people on the roll (names and phones). Changes go through the outbox, so they are kept
+// with no signal and sent when it returns. See shared/cards.ts.
+import { collection, onSnapshot, query, where, type Firestore, type Query, type Unsubscribe } from 'firebase/firestore';
+import type { SyncEngine } from '../sync/engine';
+import { Tree, cardFrom, taskFields, type Card, type CardType } from '../../../shared/cards';
+import {
+  planSummaryFrom,
+  rightsFor,
+  sameSummary,
+  seesPart,
+  type PlanDoc,
+  type PlanTask,
+  type TeamMember,
+} from '../../../shared/planner';
+import { isElder, isTreasurer, type Role } from '../../../shared/roles';
+import { churchDate, churchTime } from '../../../shared/attendance';
+import { refreshPlanSummary } from '../projects';
+import { syncPlanActivity } from '../planActivity';
+
+const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
+const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+export function toPlan(id: string, d: Record<string, unknown>): PlanDoc {
+  const show = (d.show ?? {}) as Record<string, string>;
+  const vis = (v: string | undefined, dflt: 'everyone' | 'team') => (v === 'everyone' || v === 'team' ? v : dflt);
+  return {
+    id,
+    kind: d.kind === 'project' ? 'project' : 'event',
+    fund: s(d.fund),
+    title: String(d.title ?? ''),
+    date: String(d.date ?? ''),
+    startTime: s(d.startTime),
+    endTime: s(d.endTime),
+    location: s(d.location),
+    description: s(d.description),
+    team: s(d.team),
+    status: String(d.status ?? 'planning'),
+    open: d.open === true,
+    show: {
+      programme: vis(show.programme, 'everyone'),
+      tasks: vis(show.tasks, 'team'),
+      budget: vis(show.budget, 'team'),
+    },
+    members: (d.members as Record<string, TeamMember> | undefined) ?? {},
+    summary: (d.summary as PlanDoc['summary']) ?? null,
+  };
+}
+
+export interface Access {
+  /** Sees the cards at all. */
+  see: boolean;
+  /** Adds, changes and removes cards. */
+  edit: boolean;
+  /** Sees costs and payments. */
+  money: boolean;
+  /** Runs the program on the night (ticks and notes on program items). */
+  program: boolean;
+  /** Changes the event or project itself, and its team. */
+  details: boolean;
+  team: boolean;
+  lead: boolean;
+}
+
+export class CardsData {
+  plans = $state<PlanDoc[]>([]);
+  ready = $state(false);
+  /** Cards of each plan, as stored (tasks) and as cards. */
+  tasks = $state<Record<string, (PlanTask & Record<string, unknown>)[]>>({});
+  loaded = $state<Record<string, boolean>>({});
+  roll = $state<Map<string, { name: string; phone: string | null }>>(new Map());
+  private byQuery: Record<string, PlanDoc[]> = {};
+  private stops: Unsubscribe[] = [];
+  private planStops = new Map<string, Unsubscribe>();
+  private summaryAsked = new Map<string, string>();
+  readonly elder: boolean;
+
+  constructor(
+    private db: Firestore,
+    private sync: SyncEngine,
+    readonly uid: string,
+    readonly roles: Role[],
+    readonly personId: string,
+  ) {
+    this.elder = isElder(roles);
+    const col = collection(db, 'plans');
+    const qs: Record<string, Query> = this.elder
+      ? { all: col }
+      : {
+          mine: query(col, where('memberIds', 'array-contains', personId)),
+          open: query(col, where('open', '==', true)),
+          ...(isTreasurer(roles) ? { projects: query(col, where('kind', '==', 'project')) } : {}),
+        };
+    for (const [k, q] of Object.entries(qs))
+      this.stops.push(
+        onSnapshot(
+          q,
+          (snap) => {
+            this.byQuery[k] = snap.docs.map((d) => toPlan(d.id, d.data()));
+            this.plans = [
+              ...new Map(
+                Object.values(this.byQuery)
+                  .flat()
+                  .map((p) => [p.id, p]),
+              ).values(),
+            ];
+            this.ready = true;
+            this.follow();
+          },
+          () => (this.ready = true),
+        ),
+      );
+    this.stops.push(
+      onSnapshot(
+        collection(db, 'people'),
+        (snap) =>
+          (this.roll = new Map(
+            snap.docs
+              .filter((d) => !d.get('mergedInto'))
+              .map((d) => [d.id, { name: String(d.get('name') ?? ''), phone: s(d.get('phone')) }]),
+          )),
+        () => {},
+      ),
+    );
+  }
+
+  /** The cards of each plan this person may see, kept live. */
+  private follow() {
+    const want = new Set(this.plans.filter((p) => this.access(p).see).map((p) => p.id));
+    for (const [id, stop] of this.planStops)
+      if (!want.has(id)) {
+        stop();
+        this.planStops.delete(id);
+      }
+    for (const id of want)
+      if (!this.planStops.has(id))
+        this.planStops.set(
+          id,
+          onSnapshot(
+            collection(this.db, `plans/${id}/tasks`),
+            (snap) => {
+              this.tasks = {
+                ...this.tasks,
+                [id]: snap.docs.map((d) => {
+                  const x = d.data();
+                  return {
+                    ...x,
+                    id: d.id,
+                    title: String(x.title ?? ''),
+                    due: s(x.due),
+                    done: x.done === true,
+                    whoIds: list(x.whoIds),
+                    whoOthers: list(x.whoOthers).concat(!x.whoOthers && s(x.who) ? [String(x.who)] : []),
+                    parentId: s(x.parentId),
+                    order: Number(x.order ?? 0),
+                    budget: typeof x.budget === 'number' ? x.budget : null,
+                    spent: typeof x.spent === 'number' ? x.spent : null,
+                    time: s(x.time),
+                    notes: s(x.notes),
+                    doneTime: s(x.doneTime),
+                    role: x.role === 'programme' ? 'programme' : null,
+                  } as PlanTask & Record<string, unknown>;
+                }),
+              };
+              this.loaded = { ...this.loaded, [id]: true };
+              this.keepSummary(id);
+            },
+            () => (this.loaded = { ...this.loaded, [id]: true }),
+          ),
+        );
+  }
+
+  access(p: PlanDoc): Access {
+    const r = rightsFor(p, this.personId, this.elder);
+    const treasury = p.kind === 'project' && isTreasurer(this.roles);
+    return {
+      see: seesPart(p, 'tasks', this.personId, this.elder) || treasury,
+      edit: r.has('tasks') || r.has('lead'),
+      money: seesPart(p, 'budget', this.personId, this.elder) || treasury,
+      program: r.has('programme') || r.has('tasks') || r.has('lead'),
+      details: r.has('details') || r.has('lead'),
+      team: r.has('team') || r.has('lead'),
+      lead: r.has('lead'),
+    };
+  }
+  nameOf = (id: string) => this.roll.get(id)?.name ?? '';
+  phoneOf = (id: string | null) => (id ? (this.roll.get(id)?.phone ?? null) : null);
+
+  /** A plan's cards as a tree (the programme branch's items are program items). */
+  tree(p: PlanDoc): Tree {
+    const raw = this.tasks[p.id] ?? [];
+    const byId = new Map(raw.map((t) => [t.id, t]));
+    const inProg = (t: PlanTask) => {
+      let x: PlanTask | undefined = t.parentId ? byId.get(t.parentId) : undefined;
+      while (x) {
+        if (x.role === 'programme') return true;
+        x = x.parentId ? byId.get(x.parentId) : undefined;
+      }
+      return false;
+    };
+    return new Tree(
+      raw.map((t) => cardFrom(t, inProg(t), this.nameOf)),
+      this.access(p).money,
+    );
+  }
+
+  /** Saves what changed on a card. */
+  async save(p: PlanDoc, before: Card, after: Card, label?: string, extra: Record<string, unknown> = {}) {
+    const a = taskFields(before);
+    const b = taskFields(after);
+    const change: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(b)) if (JSON.stringify(v) !== JSON.stringify(a[k])) change[k] = v;
+    if (after.notes !== before.notes) change.notes = after.notes?.slice(0, 500) || null;
+    if (after.paid !== before.paid) change.spent = after.paid > 0 ? after.paid : null;
+    if (after.done !== before.done) {
+      change.done = after.done;
+      change.doneTime = after.done ? churchTime(Date.now()) : null;
+      change.doneAt = after.done ? churchDate(Date.now()) : null;
+    }
+    if (after.parentId !== before.parentId) change.parentId = after.parentId;
+    if (after.order !== before.order) change.order = after.order;
+    // A new cost on an item the Elders had approved goes back to waiting.
+    if ('budget' in change && before.status === 'approved') {
+      change.status = 'proposed';
+      change.decidedBy = null;
+    }
+    Object.assign(change, extra);
+    if (!Object.keys(change).length) return;
+    this.patchLocal(p.id, after.id, change);
+    await this.sync.submit({
+      path: `plans/${p.id}/tasks/${after.id}`,
+      data: change,
+      merge: true,
+      label: label ?? `${p.title}: ${after.title}`,
+    });
+  }
+  /** Shown at once, before the server has it. */
+  private patchLocal(planId: string, id: string, change: Record<string, unknown>) {
+    const cur = this.tasks[planId];
+    if (!cur) return;
+    this.tasks = {
+      ...this.tasks,
+      [planId]: cur.map((t) => (t.id === id ? ({ ...t, ...change } as PlanTask & Record<string, unknown>) : t)),
+    };
+  }
+
+  async add(p: PlanDoc, parentId: string | null, title: string, type: CardType, extra: Partial<Card> = {}) {
+    const tree = this.tree(p);
+    const sibs = tree.kids(parentId ?? '');
+    const order = sibs.length ? (tree.byId.get(sibs[sibs.length - 1]!)!.order || 0) + 10 : 10;
+    const id = crypto.randomUUID().replaceAll('-', '').slice(0, 16);
+    const c: Card = {
+      id,
+      parentId,
+      order,
+      title,
+      type,
+      d: {},
+      people: [],
+      done: false,
+      started: false,
+      notes: null,
+      paid: 0,
+      due: null,
+      time: null,
+      doneTime: null,
+      transport: false,
+      role: null,
+      requestId: null,
+      budget: null,
+      status: null,
+      ...extra,
+    };
+    const data = { ...taskFields(c), done: false, parentId, order, notes: null, status: 'proposed' };
+    this.tasks = {
+      ...this.tasks,
+      [p.id]: [...(this.tasks[p.id] ?? []), { ...data, id } as unknown as PlanTask & Record<string, unknown>],
+    };
+    this.loaded = { ...this.loaded, [p.id]: true };
+    await this.sync.submit({ path: `plans/${p.id}/tasks/${id}`, data, label: `${p.title}: ${title}` });
+    return id;
+  }
+
+  /** Removes a card and every card under it. */
+  async remove(p: PlanDoc, id: string) {
+    const tree = this.tree(p);
+    const ids = [id, ...tree.walk(id)];
+    this.tasks = { ...this.tasks, [p.id]: (this.tasks[p.id] ?? []).filter((t) => !ids.includes(t.id)) };
+    for (const x of ids)
+      await this.sync.submit({
+        path: `plans/${p.id}/tasks/${x}`,
+        data: {},
+        delete: true,
+        label: `Remove from ${p.title}`,
+      });
+  }
+
+  /** The event or project itself. */
+  async savePlan(p: PlanDoc, change: Partial<PlanDoc>) {
+    if ('date' in change && !change.date) (change as Record<string, unknown>).date = null;
+    await this.sync.submit({
+      path: `plans/${p.id}`,
+      data: change,
+      merge: true,
+      byFields: ['updatedBy'],
+      stamp: ['updatedAt'],
+      label: `Plan: ${change.title ?? p.title}`,
+    });
+    const next = { ...p, ...change };
+    if (next.kind === 'event')
+      await syncPlanActivity(this.sync, {
+        id: p.id,
+        kind: next.kind,
+        title: next.title,
+        date: next.date,
+        startTime: next.startTime,
+        endTime: next.endTime,
+      });
+  }
+
+  /** A new event or project, led by the person who starts it (or the lead chosen). */
+  async startPlan(f: {
+    kind: 'event' | 'project';
+    title: string;
+    date: string;
+    location: string;
+    leadId: string | null;
+  }) {
+    const id = crypto.randomUUID().slice(0, 12);
+    const leadId = f.leadId ?? this.personId;
+    await this.sync.submit({
+      path: `plans/${id}`,
+      data: {
+        kind: f.kind,
+        fund: f.kind === 'project' ? 'Building Fund' : null,
+        title: f.title.trim().slice(0, 120),
+        date: f.date || null,
+        startTime: null,
+        endTime: null,
+        location: f.location.trim() || null,
+        description: null,
+        team: null,
+        status: 'planning',
+        open: false,
+        show: { programme: 'everyone', tasks: 'team', budget: 'team' },
+        members: leadId
+          ? { [leadId]: { name: this.nameOf(leadId).slice(0, 120), role: 'Project lead', rights: ['lead'] } }
+          : {},
+        memberIds: leadId ? [leadId] : [],
+      },
+      byFields: ['createdBy', 'updatedBy'],
+      stamp: ['createdAt', 'updatedAt'],
+      label: `Plan: ${f.title.trim()}`,
+    });
+    if (f.kind === 'event' && f.date)
+      await syncPlanActivity(this.sync, {
+        id,
+        kind: 'event',
+        title: f.title,
+        date: f.date,
+        startTime: null,
+        endTime: null,
+      });
+    return id;
+  }
+
+  /** The summary on Home is the server's; asked again when it no longer matches the cards. */
+  private keepSummary(id: string) {
+    const p = this.plans.find((x) => x.id === id);
+    const raw = this.tasks[id];
+    if (!p || !raw || !this.access(p).edit) return;
+    const want = planSummaryFrom(raw, { today: churchDate(Date.now()), eventDate: p.date || null });
+    if (sameSummary(p.summary, want)) return;
+    const key = JSON.stringify(want);
+    if (this.summaryAsked.get(id) === key) return;
+    this.summaryAsked.set(id, key);
+    setTimeout(() => void refreshPlanSummary(id, (got) => sameSummary(got, want)), 2500);
+  }
+
+  close() {
+    this.stops.forEach((x) => x());
+    this.planStops.forEach((x) => x());
+    this.planStops.clear();
+  }
+}

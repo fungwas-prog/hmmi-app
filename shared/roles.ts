@@ -102,7 +102,7 @@ export const isLeader = (roles: readonly Role[]) => roles.some((r) => r !== 'mem
  * The Planner, switched off while it is redesigned (its plans, tasks and money stay as they
  * are; Finance still records gifts for a project). Set to true to bring it back.
  */
-export const PLANNER_ON = false;
+export const PLANNER_ON = true;
 
 /** Every screen this person can use, in order of importance. */
 export function screensFor(roles: readonly Role[]): Tab[] {

@@ -318,10 +318,10 @@
         <Guide {roles} />
       {/await}
     {:else if current === 'planner'}
-      {#await import('./planner/Planner.svelte')}
+      {#await import('./cards/CardsScreen.svelte')}
         {@render loading()}
       {:then { default: Planner }}
-        <Planner uid={user.uid} {roles} name={churchName} personId={access.personId} />
+        <Planner uid={user.uid} {roles} name={churchName} personId={access.personId} ongo={go} />
       {/await}
     {:else if current === 'roles'}
       {#await import('./roles/Roles.svelte')}
