@@ -168,4 +168,30 @@ test('an event as cards: details, blockers, money, the program on the night', as
   const zed = await as(browser, base, 'zed@example.com');
   await openPlanner(zed);
   await expect(zed.getByTestId('plan-card')).toHaveCount(0);
+
+  // A team on the hire card: Zed sees everything in that item and its money, and nothing else.
+  await pat.getByRole('button', { name: '← Back to planner' }).click();
+  await card(pat, 'Hire genset').getByRole('button', { name: 'Details for Hire genset' }).click();
+  const team = pat.getByTestId('card-team');
+  await team.getByRole('button', { name: 'Set up a team' }).click();
+  await team.getByLabel('Add a team member').fill('Zed Member');
+  await team.getByLabel('Add a team member').press('Enter');
+  const member = team.getByTestId('team-member').filter({ hasText: 'Zed Member' });
+  await member.getByLabel('Can see', { exact: true }).selectOption('all');
+  await member.getByLabel('Can see money').check();
+
+  // View as: Pat sees the planner as Zed does.
+  await member.getByRole('button', { name: 'View as Zed Member ›' }).click();
+  await expect(pat.getByTestId('viewing-as')).toContainText('Viewing as Zed Member');
+  await pat.getByRole('button', { name: 'Back to yourself' }).click();
+  await expect(pat.getByTestId('viewing-as')).toHaveCount(0);
+
+  // Zed is now on the event: the hire card with its money, but not the programme.
+  await zed.reload();
+  await openPlanner(zed);
+  await expect(zed.getByTestId('plan-card')).toContainText('Crossover night');
+  await expect(card(zed, 'Hire genset')).toContainText('K900');
+  await expect(zed.getByTestId('card').filter({ hasText: 'Opening prayer' })).toHaveCount(0);
+  await expect(zed.getByTestId('card').filter({ hasText: 'Programme' })).toHaveCount(0);
+  await shot(zed, 'pl-5-zed');
 });

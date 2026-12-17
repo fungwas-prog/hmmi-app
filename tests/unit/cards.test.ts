@@ -5,6 +5,7 @@ import {
   blockers,
   cardFrom,
   costOf,
+  editIdsFor,
   facts,
   guessType,
   nameForms,
@@ -157,5 +158,45 @@ describe('cards', () => {
     const p = new Tree(cards, true, { requested: { a: 1100 }, paidLine: {} });
     expect(p.coveredBy('c')?.id).toBe('a');
     expect(p.unrequested('c')).toBe(0);
+  });
+
+  it('gives access card by card: a team lead, members as set, and people on their own cards', () => {
+    const who = (personId: string, name: string) => ({
+      id: personId,
+      personId,
+      name,
+      confirmed: '',
+      needsT: false,
+      tAmt: null,
+    });
+    const cards = [
+      card({
+        id: 'sound',
+        title: 'Sound',
+        people: [who('p-lee', 'Lee')],
+        team: { leadId: null, members: [{ personId: 'p-mo', name: 'Mo', see: 'all', edit: 'none', money: true }] },
+      }),
+      card({ id: 'mixer', parentId: 'sound', type: 'hire', d: { hireAmt: 900 }, people: [who('p-sam', 'Sam')] }),
+      card({ id: 'cables', parentId: 'mixer', type: 'general', d: { cost: 50 } }),
+      card({ id: 'food', title: 'Food', type: 'general', d: { cost: 300 } }),
+    ];
+    // The first person on the card leads its team: everything in the item, with money; nothing outside it.
+    const lee = new Tree(cards).gated('p-lee');
+    expect(lee.perm('cables')).toMatchObject({ see: true, edit: true, money: true, lead: true });
+    expect(lee.perm('food').see).toBe(false);
+    expect(lee.kids('')).toEqual(['sound']);
+    expect(editIdsFor(new Tree(cards), 'cables')).toEqual(['p-lee']);
+    // A member set to see everything and its money, and change nothing.
+    const mo = new Tree(cards).gated('p-mo');
+    expect(mo.perm('mixer')).toMatchObject({ see: true, edit: false, money: true });
+    expect(mo.roll('sound').cost).toBe(950);
+    // Someone only named on a card: that card and those under it, no money; the way to it is shown by name.
+    const sam = new Tree(cards).gated('p-sam');
+    expect(sam.perm('sound').see).toBe(false);
+    expect(sam.shown('sound')).toBe(true);
+    expect(sam.perm('mixer')).toMatchObject({ see: true, edit: true, money: false });
+    expect(sam.perm('cables')).toMatchObject({ see: true, edit: false });
+    expect(sam.roll('sound').cost).toBe(0);
+    expect(sam.blockers(sam.byId.get('sound')!)).toEqual([]);
   });
 });

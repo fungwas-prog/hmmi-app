@@ -76,7 +76,7 @@
       ? data.plans
           .map((plan) => ({ plan, access: data!.access(plan) }))
           .filter((x) => x.access.see)
-          .map((x): Entry => ({ ...x, tree: data!.tree(x.plan) }))
+          .map((x): Entry => ({ ...x, tree: data!.treeFor(x.plan) }))
       : [],
   );
   const active = $derived(
@@ -161,7 +161,8 @@
       t.done += r.done;
       t.total += r.total;
       for (const c of e.tree.cards) {
-        const x = transportOf(c, e.access.money);
+        if (!e.tree.perm(c.id).see) continue;
+        const x = transportOf(c, e.tree.moneyOn(c.id));
         if (x.needed) {
           t.tr++;
           t.trAmt += x.amount;
@@ -187,6 +188,7 @@
       e.tree
         .walk()
         .map((id) => e.tree.byId.get(id)!)
+        .filter((c) => e.tree.perm(c.id).see)
         .filter((c) =>
           [c.title, c.notes ?? '', ...Object.values(c.d).map(String), ...c.people.map((p) => p.name)]
             .join(' ')
@@ -220,6 +222,26 @@
     f = { kind: 'event', title: '', date: '', location: '', lead: '', leadId: null };
   }
 
+  // View as: whoever manages a plan's team sees the planner as someone on it does.
+  const canViewAs = $derived(!data?.as && (elder || entries.some((e) => e.access.team)));
+  const viewable = $derived.by(() => {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built fresh each time
+    const m = new Map<string, string>();
+    for (const e of entries) {
+      for (const [pid, x] of Object.entries(e.plan.members)) m.set(pid, data!.nameOf(pid) || x.name);
+      for (const c of e.tree.cards) for (const p of c.people) if (p.personId) m.set(p.personId, p.name);
+    }
+    m.delete(personId);
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  });
+  function viewAs(pid: string) {
+    const name = viewable.find(([id]) => id === pid)?.[1] ?? '';
+    data!.as = pid ? { id: pid, name } : null;
+    cur = null;
+    view = 'tree';
+    scrollTo(0, 0);
+  }
+
   const current = $derived(cur ? entries.find((e) => e.plan.id === cur!.plan) : undefined);
   const long = (d: string) =>
     d
@@ -238,6 +260,18 @@
 
 <section class="cards" aria-labelledby="cards-title">
   <h2 id="cards-title" class="visually-hidden">Planner</h2>
+  {#if data?.as}
+    <div class="actbox" data-testid="viewing-as">
+      <div class="phead">
+        <span class="ttl">
+          Viewing as {data.as.name}<small>
+            This is what they see and can change. Changes you make here are real, made by you.
+          </small>
+        </span>
+        <button type="button" class="btn sm" onclick={() => viewAs('')}>Back to yourself</button>
+      </div>
+    </div>
+  {/if}
   {#if !data || !data.ready}
     <p class="muted" aria-busy="true">Opening the planner…</p>
   {:else if cur && current}
@@ -264,6 +298,13 @@
     <Lists {data} entries={shown} kind={view} {scope} {who} {nav} onback={() => go('tree')} />
   {:else}
     <div class="actrow">
+      {#if canViewAs && viewable.length}
+        <label for="viewas">View as</label>
+        <select id="viewas" value="" onchange={(ev) => viewAs(ev.currentTarget.value)}>
+          <option value="">Yourself</option>
+          {#each viewable as [pid, n] (pid)}<option value={pid}>{n}</option>{/each}
+        </select>
+      {/if}
       {#if entries.length > 1 || proj}
         <label for="projsel">Project</label>
         <select id="projsel" bind:value={proj}>

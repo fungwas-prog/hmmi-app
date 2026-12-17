@@ -129,6 +129,7 @@ export const GUIDE: GuideTopic[] = [
       '+ Add card: type a name and the type is guessed (a program item, a person, a hire, a purchase, building work, a speaker, refreshments, a permit). Change it before adding if it is wrong.',
       'Details on a card asks only for what its type needs. Yellow tags say what is still missing; red means money owed or someone who declined; green Ready means nothing is missing. Tick a card when it is done.',
       'Reminders lists the dates coming up, with a WhatsApp or SMS message ready for the person responsible. Blockers lists what is missing; Transport, who needs transport money.',
+      'Team and access (on a card’s Details): whoever keeps the event’s team can set up a team on any card. Its lead sees and changes everything in that item; each member sees and edits only their own cards or everything, with or without money. “View as” shows the planner as that person sees it.',
       'Program lays out the program items in time order to print. On the night it shows a countdown for the item running; tick each item off and add notes as you go.',
     ],
   },

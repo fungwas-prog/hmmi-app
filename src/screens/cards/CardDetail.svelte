@@ -3,6 +3,7 @@
   import AddCard from './AddCard.svelte';
   import Pills from './Pills.svelte';
   import NamePick from './NamePick.svelte';
+  import TeamSection from './TeamSection.svelte';
   import {
     CARD_TYPES,
     CONFIRM,
@@ -54,17 +55,20 @@
   const c = $derived(tree.byId.get(id)!);
   const t = $derived(CARD_TYPES[c.type]);
   const ks = $derived(tree.kids(id));
-  // The people on a card (on the event's team) keep their own card, but not its money.
-  const mine = $derived(c.people.some((p) => p.personId === data.personId) && data.personId in plan.members);
-  const ro = $derived(!access.edit && !mine);
-  const money = $derived(access.money);
+  // The people on a card (on the event's team) keep their own card, but not its money;
+  // its team's lead and full editors change everything in it.
+  const mine = $derived(c.people.some((p) => p.personId === data.me) && data.me in plan.members);
+  const editor = $derived(c.editIds.includes(data.me));
+  const full = $derived(access.edit || editor);
+  const ro = $derived(!full && !(access.limited ? tree.perm(id).edit : mine));
+  const money = $derived(access.money && tree.moneyOn(id));
   const path = $derived(tree.path(id));
   // Asking the Treasury for what is owed on the card (and the cards under it).
   const fromTreasury = $derived(tree.paidByTreasury(id));
   const cover = $derived(tree.coveredBy(id));
   const asked = $derived(tree.requestedBelow(id));
   const owed = $derived(tree.unrequested(id));
-  const canAsk = $derived(money && (access.edit || c.people.some((p) => p.personId === data.personId)));
+  const canAsk = $derived(money && (full || mine));
   let asking = $state(false);
   let askMsg = $state('');
   async function ask() {
@@ -273,7 +277,7 @@
               <select
                 id="p-{p.id}-conf"
                 value={p.confirmed}
-                disabled={ro && p.personId !== data.personId}
+                disabled={ro && p.personId !== data.me}
                 onchange={(e) => {
                   const v = e.currentTarget.value;
                   upd((x) => (x.people[ix]!.confirmed = v));
@@ -403,7 +407,7 @@
             inputmode="decimal"
             placeholder="0"
             value={v ?? ''}
-            disabled={ro || (!access.edit && /\(K\)/.test(f.l))}
+            disabled={ro || (!full && /\(K\)/.test(f.l))}
             onchange={(e) => {
               const x = e.currentTarget.value;
               const n = Number(x);
@@ -455,7 +459,7 @@
           inputmode="decimal"
           placeholder="0"
           value={c.paid || ''}
-          disabled={!access.edit}
+          disabled={!full}
           onchange={(e) => {
             const n = Number(e.currentTarget.value);
             upd((x) => (x.paid = Number.isFinite(n) && n > 0 ? n : 0));
@@ -543,7 +547,7 @@
     aria-label="Notes"
     placeholder="Anything else worth recording"
     value={c.notes ?? ''}
-    disabled={ro && !c.people.some((p) => p.personId === data.personId)}
+    disabled={ro && !c.people.some((p) => p.personId === data.me)}
     maxlength="500"
     onchange={(e) => {
       const v = e.currentTarget.value;
@@ -600,6 +604,8 @@
     </div>
   {/if}
 
+  <TeamSection {data} {plan} {tree} {access} card={c} {nav} />
+
   <h3>{ks.length ? 'Cards under this one' : 'No cards under this one yet'}</h3>
   {#each ks as k (k)}
     {@const x = tree.byId.get(k)!}
@@ -608,7 +614,7 @@
       <span class="pills"><Pills {tree} card={x} /></span>
     </button>
   {/each}
-  {#if access.edit}
+  {#if full}
     <AddCard
       key="d-{id}"
       defType={c.type === 'program' ? 'program' : 'general'}

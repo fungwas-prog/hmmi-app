@@ -241,6 +241,10 @@ export interface Card {
   transport: boolean;
   role: 'programme' | null;
   requestId: string | null;
+  /** A team set on this card (the cards under it follow it), or none. */
+  team: CardTeam | null;
+  /** Who may change this card besides the plan's keepers: its team's lead and full editors. */
+  editIds: string[];
   /** What the server already has, to know what changed. */
   budget: number | null;
   status: string | null;
@@ -302,6 +306,8 @@ export function cardFrom(
     transport: t.transport === true,
     role: t.role === 'programme' ? 'programme' : null,
     requestId: t.requestId ?? null,
+    team: teamFrom(t.team, nameOf),
+    editIds: Array.isArray(t.editIds) ? (t.editIds as unknown[]).filter((x): x is string => typeof x === 'string') : [],
     budget: t.budget ?? null,
     status: (t.status as string | undefined) ?? null,
   };
@@ -315,6 +321,113 @@ function person(p: Partial<CardPerson>): CardPerson {
     needsT: p.needsT === true,
     tAmt: typeof p.tAmt === 'number' && p.tAmt >= 0 ? p.tAmt : null,
   };
+}
+
+// ---- Teams and access -------------------------------------------------------------------
+
+/** Someone on a card's team, and what they may do in that item (the card and those under it). */
+export interface CardTeamMember {
+  personId: string;
+  name: string;
+  see: 'own' | 'all';
+  edit: 'none' | 'own' | 'all';
+  money: boolean;
+}
+/** A team set on a card. Its lead: the one chosen, else the first person on the card. */
+export interface CardTeam {
+  leadId: string | null;
+  members: CardTeamMember[];
+}
+function teamFrom(v: unknown, nameOf: (id: string) => string): CardTeam | null {
+  if (!v || typeof v !== 'object') return null;
+  const t = v as { leadId?: unknown; members?: unknown };
+  return {
+    leadId: typeof t.leadId === 'string' && t.leadId ? t.leadId : null,
+    members: (Array.isArray(t.members) ? t.members : [])
+      .filter((m): m is Record<string, unknown> => !!m && typeof m === 'object' && typeof m.personId === 'string')
+      .map((m) => ({
+        personId: String(m.personId),
+        name: nameOf(String(m.personId)) || String(m.name ?? ''),
+        see: m.see === 'all' ? 'all' : 'own',
+        edit: m.edit === 'all' ? 'all' : m.edit === 'none' ? 'none' : 'own',
+        money: m.money === true,
+      })),
+  };
+}
+export interface Perm {
+  see: boolean;
+  edit: boolean;
+  money: boolean;
+  /** Leads the team this card follows. */
+  lead: boolean;
+}
+export const FULL: Perm = { see: true, edit: true, money: true, lead: true };
+
+/** The team a card follows: its own, or the nearest one above it. */
+export function effectiveTeam(tree: Tree, id: string): { at: Card; team: CardTeam } | null {
+  let c = tree.byId.get(id);
+  while (c) {
+    if (c.team) return { at: c, team: c.team };
+    c = c.parentId ? tree.byId.get(c.parentId) : undefined;
+  }
+  return null;
+}
+/** Who leads a team: the one chosen, else the first person on its card (if on the roll). */
+export function teamLeadId(e: { at: Card; team: CardTeam }): string | null {
+  return e.team.leadId ?? named(e.at)[0]?.personId ?? null;
+}
+/** Who may change a card besides the plan's keepers: its team's lead and those who edit everything. */
+export function editIdsFor(tree: Tree, id: string): string[] {
+  const e = effectiveTeam(tree, id);
+  if (!e) return [];
+  const lead = teamLeadId(e);
+  return [
+    ...new Set([...(lead ? [lead] : []), ...e.team.members.filter((m) => m.edit === 'all').map((m) => m.personId)]),
+  ];
+}
+/** Named on the card (leading, helping, the person or guest it is). */
+const onCard = (c: Card, personId: string) => namesOn(c).some((x) => x.personId === personId);
+/**
+ * What someone sees and changes card by card, as in the church's design: a team's lead,
+ * everything in its item; a member, as the lead set for them; anyone else named on a card,
+ * their own cards (those they are on, and the cards under those), without money.
+ */
+export function permFor(tree: Tree, personId: string): (id: string) => Perm {
+  const memo = new Map<string, Perm>();
+  const onPath = (id: string) => {
+    let c = tree.byId.get(id);
+    while (c) {
+      if (onCard(c, personId)) return true;
+      c = c.parentId ? tree.byId.get(c.parentId) : undefined;
+    }
+    return false;
+  };
+  return (id) => {
+    const had = memo.get(id);
+    if (had) return had;
+    let r: Perm = { see: false, edit: false, money: false, lead: false };
+    const e = effectiveTeam(tree, id);
+    if (e && teamLeadId(e) === personId) r = { see: true, edit: true, money: true, lead: true };
+    else {
+      const listed = e?.team.members.find((m) => m.personId === personId);
+      const m = listed ?? { see: 'own', edit: 'own', money: false };
+      const mine = onPath(id);
+      if (listed || mine) {
+        const see = m.see === 'all' || mine;
+        // Their own card to change is one they are named on (the rules check the same).
+        const own = !!tree.byId.get(id) && onCard(tree.byId.get(id)!, personId);
+        r = { see, edit: see && (m.edit === 'all' || (m.edit === 'own' && own)), money: m.money && see, lead: false };
+      }
+    }
+    memo.set(id, r);
+    return r;
+  };
+}
+/** In words, for the person and for whoever set it. */
+export function accessText(m: Pick<CardTeamMember, 'see' | 'edit' | 'money'>): string {
+  return `sees ${m.see === 'all' ? 'everything in this item' : 'only the cards they are on'}; edits ${
+    m.edit === 'all' ? 'everything in this item' : m.edit === 'own' ? 'only the cards they are on' : 'nothing'
+  }; ${m.money ? 'can see money' : 'cannot see money'}`;
 }
 
 // ---- Names ----------------------------------------------------------------------------------
@@ -401,8 +514,42 @@ export class Tree {
     if (!this.memo.has(key)) this.memo.set(key, f());
     return this.memo.get(key) as T;
   }
+  /** The cards inside a card (only those this person is shown, when access is by card). */
   kids(id: string | ''): string[] {
+    const all = this.kidsOf.get(id) ?? [];
+    return this.gate ? all.filter((k) => this.shown(k)) : all;
+  }
+  /** Every card inside, whoever is looking (to remove a branch, or to work out a team). */
+  kidsRaw(id: string | ''): string[] {
     return this.kidsOf.get(id) ?? [];
+  }
+  walkRaw(from: string | '' = ''): string[] {
+    const out: string[] = [];
+    const go = (p: string) =>
+      this.kidsRaw(p).forEach((k) => {
+        out.push(k);
+        go(k);
+      });
+    go(from);
+    return out;
+  }
+  /**
+   * Access card by card, for someone on the plan with no role of their own there: what
+   * they see, change and whether they see money (see permFor). Unset: everything.
+   */
+  private gate: ((id: string) => Perm) | null = null;
+  gated(personId: string): this {
+    this.gate = permFor(this, personId);
+    this.memo.clear();
+    return this;
+  }
+  perm(id: string): Perm {
+    return this.gate ? this.gate(id) : FULL;
+  }
+  /** Shown in the tree: seen, or on the way to a card that is. */
+  shown(id: string): boolean {
+    if (!this.gate) return true;
+    return this.once(`shown:${id}`, () => this.gate!(id).see || this.kidsRaw(id).some((k) => this.shown(k)));
   }
   /** Every card in the order it shows, top to bottom. */
   walk(from: string | '' = ''): string[] {
@@ -443,14 +590,18 @@ export class Tree {
     return value(c, k);
   }
   blockers(c: Card): string[] {
-    return this.once(`bl:${c.id}`, () => blockers(c, this));
+    return this.once(`bl:${c.id}`, () => (this.perm(c.id).see ? blockers(c, this) : []));
+  }
+  /** Whether this person sees money on this card. */
+  moneyOn(id: string) {
+    return this.money && this.perm(id).money;
   }
   cost(c: Card) {
-    return this.money ? costOf(c) : 0;
+    return this.moneyOn(c.id) ? costOf(c) : 0;
   }
   /** Paid on the card: entered on it, and paid by the Treasury against it. */
   paid(c: Card) {
-    return this.money ? c.paid + this.paidByTreasury(c.id) : 0;
+    return this.moneyOn(c.id) ? c.paid + this.paidByTreasury(c.id) : 0;
   }
   paidByTreasury(id: string) {
     return this.treasury.paidLine[id] ?? 0;
@@ -594,7 +745,7 @@ export function shortDate(s: unknown): string {
 /** The short line under a card's name: the facts worth seeing without opening it. */
 export function facts(c: Card, tree: Tree, nameShown: boolean): string[] {
   const d = c.d;
-  const money = tree.money;
+  const money = tree.moneyOn(c.id);
   let f: unknown[];
   switch (c.type) {
     case 'program':

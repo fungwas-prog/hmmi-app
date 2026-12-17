@@ -13,7 +13,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { SyncEngine } from '../sync/engine';
-import { Tree, cardFrom, taskFields, type Card, type CardType } from '../../../shared/cards';
+import { Tree, cardFrom, editIdsFor, taskFields, type Card, type CardTeam, type CardType } from '../../../shared/cards';
 import {
   planSummaryFrom,
   rightsFor,
@@ -74,6 +74,8 @@ export interface Access {
   details: boolean;
   team: boolean;
   lead: boolean;
+  /** On the plan with no role there: access is card by card (see permFor in shared/cards.ts). */
+  limited: boolean;
 }
 
 export class CardsData {
@@ -85,11 +87,18 @@ export class CardsData {
   /** Asked of the Treasury and paid, card by card, for each plan whose money one may see. */
   money = $state<Record<string, Totals>>({});
   roll = $state<Map<string, { name: string; phone: string | null }>>(new Map());
+  /** Looking at the planner as someone else sees it (for whoever manages it). */
+  as = $state<{ id: string; name: string } | null>(null);
+  /** The person whose access applies: oneself, or whoever is being viewed as. */
+  get me() {
+    return this.as?.id ?? this.personId;
+  }
   private byQuery: Record<string, PlanDoc[]> = {};
   private stops: Unsubscribe[] = [];
   private planStops = new Map<string, Unsubscribe>();
   private moneyStops = new Map<string, Unsubscribe>();
   private summaryAsked = new Map<string, string>();
+  private recent = new Map<string, { change: Record<string, unknown>; at: number }>();
   readonly elder: boolean;
 
   constructor(
@@ -190,6 +199,7 @@ export class CardsData {
                     notes: s(x.notes),
                     doneTime: s(x.doneTime),
                     role: x.role === 'programme' ? 'programme' : null,
+                    ...this.stillRecent(`${id}/${d.id}`),
                   } as PlanTask & Record<string, unknown>;
                 }),
               };
@@ -202,17 +212,26 @@ export class CardsData {
   }
 
   access(p: PlanDoc): Access {
-    const r = rightsFor(p, this.personId, this.elder);
-    const treasury = p.kind === 'project' && isTreasurer(this.roles);
+    // Viewing as someone else: as a member of the church with their place on this plan.
+    const elder = this.elder && !this.as;
+    const r = rightsFor(p, this.me, elder);
+    const treasury = !this.as && p.kind === 'project' && isTreasurer(this.roles);
+    const limited = !elder && !treasury && this.me in p.members && (p.members[this.me]?.rights ?? []).length === 0;
     return {
-      see: seesPart(p, 'tasks', this.personId, this.elder) || treasury,
+      see: seesPart(p, 'tasks', this.me, elder) || treasury,
       edit: r.has('tasks') || r.has('lead'),
-      money: seesPart(p, 'budget', this.personId, this.elder) || treasury,
+      money: seesPart(p, 'budget', this.me, elder) || treasury,
       program: r.has('programme') || r.has('tasks') || r.has('lead'),
       details: r.has('details') || r.has('lead'),
       team: r.has('team') || r.has('lead'),
       lead: r.has('lead'),
+      limited,
     };
+  }
+  /** The plan's cards as this person is shown them. */
+  treeFor(p: PlanDoc): Tree {
+    const t = this.tree(p);
+    return this.access(p).limited ? t.gated(this.me) : t;
   }
   nameOf = (id: string) => this.roll.get(id)?.name ?? '';
   phoneOf = (id: string | null) => (id ? (this.roll.get(id)?.phone ?? null) : null);
@@ -266,9 +285,82 @@ export class CardsData {
       merge: true,
       label: label ?? `${p.title}: ${after.title}`,
     });
+    // The first person on a card leads its team unless a lead was chosen: kept in step.
+    if (after.team && !after.team.leadId && before.people[0]?.personId !== after.people[0]?.personId)
+      await this.syncEditors(p, after.id);
+  }
+
+  /**
+   * Sets (or removes) the team on a card. The cards under it follow it, so each is told who
+   * may change it; and everyone on the team is put on the plan, so that they can open it.
+   */
+  async saveTeam(p: PlanDoc, id: string, team: CardTeam | null) {
+    const data = team
+      ? {
+          leadId: team.leadId,
+          members: team.members.map((m) => ({ ...m, name: (this.nameOf(m.personId) || m.name).slice(0, 120) })),
+        }
+      : null;
+    this.patchLocal(p.id, id, { team: data });
+    await this.sync.submit({
+      path: `plans/${p.id}/tasks/${id}`,
+      data: { team: data },
+      merge: true,
+      label: `${p.title}: team`,
+    });
+    await this.syncEditors(p, id);
+    if (!team) return;
+    const tree = this.tree(p);
+    const lead = tree.byId.get(id) ? editIdsFor(tree, id)[0] : null;
+    const people = [...new Set([...(lead ? [lead] : []), ...team.members.map((m) => m.personId)])];
+    const missing = people.filter((pid) => !(pid in p.members));
+    if (!missing.length) return;
+    const members = {
+      ...p.members,
+      ...Object.fromEntries(
+        missing.map((pid) => [pid, { name: this.nameOf(pid).slice(0, 120), role: 'Card team', rights: [] }]),
+      ),
+    };
+    await this.sync.submit({
+      path: `plans/${p.id}`,
+      data: { members, memberIds: Object.keys(members) },
+      merge: true,
+      byFields: ['updatedBy'],
+      stamp: ['updatedAt'],
+      label: `Team: ${p.title}`,
+    });
+  }
+  /** Tells a card and the cards that follow its team who may change them. */
+  private async syncEditors(p: PlanDoc, id: string) {
+    const tree = this.tree(p);
+    for (const k of [id, ...tree.walkRaw(id)]) {
+      const c = tree.byId.get(k);
+      if (!c) continue;
+      const want = editIdsFor(tree, k);
+      if (JSON.stringify(want) === JSON.stringify(c.editIds)) continue;
+      this.patchLocal(p.id, k, { editIds: want });
+      await this.sync.submit({
+        path: `plans/${p.id}/tasks/${k}`,
+        data: { editIds: want },
+        merge: true,
+        label: `${p.title}: who may change ${c.title}`,
+      });
+    }
+  }
+  private stillRecent(key: string): Record<string, unknown> {
+    const r = this.recent.get(key);
+    if (!r) return {};
+    if (Date.now() - r.at > 4000) {
+      this.recent.delete(key);
+      return {};
+    }
+    return r.change;
   }
   /** Shown at once, before the server has it. */
   private patchLocal(planId: string, id: string, change: Record<string, unknown>) {
+    // Kept for a few seconds, so that the server's echo of an earlier change does not undo it on screen.
+    const key = `${planId}/${id}`;
+    this.recent.set(key, { change: { ...(this.recent.get(key)?.change ?? {}), ...change }, at: Date.now() });
     const cur = this.tasks[planId];
     if (!cur) return;
     this.tasks = {
@@ -302,9 +394,19 @@ export class CardsData {
       requestId: null,
       budget: null,
       status: null,
+      team: null,
+      editIds: parentId ? editIdsFor(tree, parentId) : [],
       ...extra,
     };
-    const data = { ...taskFields(c), done: false, parentId, order, notes: null, status: 'proposed' };
+    const data = {
+      ...taskFields(c),
+      done: false,
+      parentId,
+      order,
+      notes: null,
+      status: 'proposed',
+      ...(c.editIds.length ? { editIds: c.editIds } : {}),
+    };
     this.tasks = {
       ...this.tasks,
       [p.id]: [...(this.tasks[p.id] ?? []), { ...data, id } as unknown as PlanTask & Record<string, unknown>],
@@ -317,7 +419,7 @@ export class CardsData {
   /** Removes a card and every card under it. */
   async remove(p: PlanDoc, id: string) {
     const tree = this.tree(p);
-    const ids = [id, ...tree.walk(id)];
+    const ids = [id, ...tree.walkRaw(id)];
     this.tasks = { ...this.tasks, [p.id]: (this.tasks[p.id] ?? []).filter((t) => !ids.includes(t.id)) };
     for (const x of ids)
       await this.sync.submit({

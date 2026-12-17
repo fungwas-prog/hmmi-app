@@ -50,7 +50,7 @@
           : e.tree.walk()
       )
         .map((id) => e.tree.byId.get(id))
-        .filter((c): c is Card => !!c)
+        .filter((c): c is Card => !!c && e.tree.perm(c.id).see)
         .map((c) => ({ e, c })),
     ),
   );
@@ -73,7 +73,9 @@
   });
 
   // Transport
-  const moving = $derived(all.map((r) => ({ ...r, t: transportOf(r.c, r.e.access.money) })).filter((r) => r.t.needed));
+  const moving = $derived(
+    all.map((r) => ({ ...r, t: transportOf(r.c, r.e.tree.moneyOn(r.c.id)) })).filter((r) => r.t.needed),
+  );
   const moveTotal = $derived(moving.reduce((a, r) => a + r.t.amount, 0));
 
   // Reminders
@@ -147,7 +149,7 @@
   {#each moving as r (r.e.plan.id + r.c.id)}
     {@render row(
       r,
-      !r.e.access.money ? 'Needs transport' : r.t.amount > 0 ? kwachaShort(r.t.amount) : 'Amount not set',
+      !r.e.tree.moneyOn(r.c.id) ? 'Needs transport' : r.t.amount > 0 ? kwachaShort(r.t.amount) : 'Amount not set',
     )}
   {/each}
 {:else if kind === 'reminders'}

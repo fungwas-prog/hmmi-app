@@ -1470,6 +1470,33 @@ describe('planner', () => {
       ),
     );
     await assertFails(setDoc(doc(mod(), 'plans/p1/tasks/c1'), { type: 'general', ...meta() }, { merge: true }));
+    // A card's team: the keeper of the tasks sets it, and tells the cards who may change them.
+    await assertSucceeds(
+      setDoc(
+        doc(usher(), 'plans/p1/tasks/c1'),
+        {
+          team: { leadId: null, members: [{ personId: 'p-mod', name: 'Mo', see: 'all', edit: 'all', money: true }] },
+          editIds: ['p-mod'],
+          ...meta(),
+        },
+        { merge: true },
+      ),
+    );
+    // Its full editor changes the card (its cost too) and adds a card inside it…
+    await assertSucceeds(
+      setDoc(doc(mod(), 'plans/p1/tasks/c1'), { d: { hireAmt: 950 }, budget: 950, ...meta() }, { merge: true }),
+    );
+    await assertSucceeds(
+      setDoc(doc(mod(), 'plans/p1/tasks/c1a'), { ...card, title: 'Fuel', parentId: 'c1', editIds: ['p-mod'] }),
+    );
+    // …but not the team itself, nor a card elsewhere; and the one on the card cannot make themselves an editor.
+    await assertFails(
+      setDoc(doc(mod(), 'plans/p1/tasks/c1'), { editIds: ['p-mod', 'p-sparky'], ...meta() }, { merge: true }),
+    );
+    await assertFails(setDoc(doc(mod(), 'plans/p1/tasks/c9'), { ...card, title: 'Elsewhere' }));
+    await assertFails(
+      setDoc(doc(sparky(), 'plans/p1/tasks/t1'), { editIds: ['p-sparky'], ...meta() }, { merge: true }),
+    );
     // WBS leaf procurement: assigned member prices & quotes; Elders approve only once quoted; assigned marks bought.
     await assertSucceeds(
       setDoc(doc(sparky(), 'plans/p1/tasks/t1'), {

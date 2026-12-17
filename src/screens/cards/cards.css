@@ -443,3 +443,9 @@
 .cards > .noprint > .btn {
   justify-self: start;
 }
+.cards .actbox {
+  border: 2px solid var(--c-wait);
+  background: color-mix(in srgb, var(--c-wait) 12%, var(--c-surface));
+  border-radius: 12px;
+  padding: 0.6rem 0.8rem;
+}

@@ -825,7 +825,7 @@ service cloud.firestore {
           return data().keys().hasOnly(['title', 'who', 'whoIds', 'whoOthers', 'due', 'done', 'doneBy', 'doneAt',
                                         'parentId', 'order', 'role', 'budget', 'time', 'confirmed',
                                         'notes', 'doneTime', 'quote', 'status', 'decidedBy', 'spent', 'requestId', 'hired', 'transport',
-                                        'type', 'd', 'people', 'started', 'opId', 'device', 'tapAt'])
+                                        'type', 'd', 'people', 'started', 'team', 'editIds', 'opId', 'device', 'tapAt'])
             && str(data().title, 200) && validWho()
             // The tree: parent, place, optional programme branch marker, money, time, confirmed, notes.
             && optStr('parentId', 64) && data().get('order', 0) is int
@@ -849,7 +849,9 @@ service cloud.firestore {
                                               'advertising', 'speaker', 'refreshments', 'permit']
             && t.get('d', {}) is map && t.get('d', {}).size() <= 40
             && t.get('people', []) is list && t.get('people', []).size() <= 20
-            && t.get('started', false) is bool;
+            && t.get('started', false) is bool
+            && (t.get('team', null) == null || t.team is map)
+            && t.get('editIds', []) is list && t.get('editIds', []).size() <= 30;
         }
         function wasTask() { return resource.data.get('status', 'proposed'); }
         // An update: who may make it, then only the fields it changes are checked (the rest were
@@ -859,7 +861,7 @@ service cloud.firestore {
           return ch.hasOnly(['title', 'who', 'whoIds', 'whoOthers', 'due', 'done', 'doneBy', 'doneAt',
                              'parentId', 'order', 'role', 'budget', 'time', 'confirmed',
                              'notes', 'doneTime', 'quote', 'status', 'decidedBy', 'spent', 'requestId', 'hired', 'transport',
-                             'type', 'd', 'people', 'started', 'opId', 'device', 'tapAt'])
+                             'type', 'd', 'people', 'started', 'team', 'editIds', 'opId', 'device', 'tapAt'])
             && (!('title' in ch) || str(data().get('title', ''), 200))
             && (!ch.hasAny(['who', 'whoIds', 'whoOthers']) || validWho())
             && (!('parentId' in ch) || optStr('parentId', 64))
@@ -881,7 +883,7 @@ service cloud.firestore {
             && (!('transport' in ch) || data().get('transport', false) is bool)
             && (!('due' in ch) || data().get('due', null) == null || isDate(data().due))
             && (!('done' in ch) || ('done' in data() && data().done is bool))
-            && (!ch.hasAny(['type', 'd', 'people', 'started']) || cardParts(data()))
+            && (!ch.hasAny(['type', 'd', 'people', 'started', 'team', 'editIds']) || cardParts(data()))
             && opMeta();
         }
         function taskQuotedIfApproving(before) {
@@ -906,7 +908,11 @@ service cloud.firestore {
                     || (before == 'approved' && st == 'bought')))
             // Someone named on a card fills in its details (not its money), as in the church's design.
             || (mine && !ch.hasAny(['budget', 'spent', 'status', 'decidedBy', 'quote', 'requestId', 'hired',
-                                    'parentId', 'order', 'role']))
+                                    'parentId', 'order', 'role', 'team', 'editIds']))
+            // A card's team: its lead and those set to edit everything in the item change the
+            // card (its money too), but not the team, nor what the Elders or the Treasury decided.
+            || (isMember() && myPerson() in resource.data.get('editIds', []) && before == st
+                && !ch.hasAny(['team', 'editIds', 'decidedBy', 'requestId', 'role']))
             // The programme's moderators record the night: ticks, confirmations, notes, a start.
             || ('programme' in r && ch.hasOnly(['done', 'doneBy', 'doneAt', 'doneTime', 'confirmed', 'notes', 'started',
                                                 'people', 'd', 'opId', 'device', 'tapAt']))
@@ -922,8 +928,11 @@ service cloud.firestore {
           let r = rightsIn(p);
           return (isElder() && taskQuotedIfApproving('proposed'))
             // Those who keep the tasks; or a budget contributor ('lines') adding an item of their own.
+            // …or someone who edits everything in a card's team, adding a card inside it.
             || (isMember() && ('tasks' in r || 'lead' in r
-                               || ('lines' in r && myPerson() in data().get('whoIds', [])))
+                               || ('lines' in r && myPerson() in data().get('whoIds', []))
+                               || (data().get('parentId', null) != null && data().get('team', null) == null
+                                   && myPerson() in get(/databases/$(database)/documents/plans/$(planId)/tasks/$(data().parentId)).data.get('editIds', [])))
                 && data().get('status', 'proposed') == 'proposed'
                 && data().get('spent', null) == null && data().get('requestId', null) == null
                 && data().get('decidedBy', null) == null);
