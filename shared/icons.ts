@@ -59,6 +59,16 @@ export const LUCIDE_NAMES = [
   'pause',
   'prev',
   'next',
+  'bus',
+  'wallet',
+  'shield',
+  'search',
+  'chevron',
+  'plus',
+  'heart',
+  'food',
+  'language',
+  'checklist',
 ] as const;
 
 export type LucideName = (typeof LUCIDE_NAMES)[number];

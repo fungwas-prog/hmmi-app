@@ -148,6 +148,8 @@ export interface PlanTask extends Who {
   spent?: number | null;
   requestId?: string | null;
   hired?: boolean;
+  /** Needs transport (a lift, a pick-up or a drop-off). */
+  transport?: boolean;
 }
 
 export interface TaskNode {
@@ -986,4 +988,41 @@ export function countdown(date: string, today: string): string {
   if (days === 1) return 'tomorrow';
   if (days > 1) return `in ${days} days`;
   return days === -1 ? 'yesterday' : `${-days} days ago`;
+}
+
+/** An icon for a card, from the words in its title (a folder when nothing fits). */
+export function tileIcon(title: string): import('./icons.js').IconName {
+  const t = title.toLowerCase();
+  const has = (...w: string[]) => w.some((x) => t.includes(x));
+  if (has('program', 'service', 'order of')) return 'programme';
+  if (has('advert', 'publicity', 'flyer', 'banner', 'announce')) return 'publish';
+  if (has('sound', 'mic', 'music', 'equipment')) return 'mic';
+  if (has('light', 'electric', 'bulb')) return 'tip';
+  if (has('hire', 'genset', 'generator', 'transport')) return 'bus';
+  if (has('usher')) return 'team';
+  if (has('security')) return 'shield';
+  if (has('translat')) return 'language';
+  if (has('deacon', 'food', 'refresh', 'water', 'candle', 'catering')) return 'food';
+  if (has('buy', 'material', 'purchase', 'budget')) return 'cash';
+  if (has('children', 'care', 'visit')) return 'heart';
+  return 'folder';
+}
+
+/** What a card's items add up to: done, the price of what is not turned down, and what needs transport. */
+export function itemsSummary(items: readonly PlanTask[]): {
+  done: number;
+  total: number;
+  pct: number;
+  budget: number;
+  transport: PlanTask[];
+} {
+  const done = items.filter((t) => t.done).length;
+  const budget = items.reduce((a, t) => a + (t.status === 'rejected' ? 0 : (t.budget ?? 0)), 0);
+  return {
+    done,
+    total: items.length,
+    pct: items.length ? Math.round((done / items.length) * 100) : 0,
+    budget: Math.round(budget * 100) / 100,
+    transport: items.filter((t) => t.transport),
+  };
 }

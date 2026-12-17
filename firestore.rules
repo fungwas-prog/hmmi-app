@@ -770,7 +770,7 @@ service cloud.firestore {
         function task() {
           return data().keys().hasOnly(['title', 'who', 'whoIds', 'whoOthers', 'due', 'done', 'doneBy', 'doneAt',
                                         'parentId', 'order', 'role', 'budget', 'time', 'confirmed',
-                                        'notes', 'doneTime', 'quote', 'status', 'decidedBy', 'spent', 'requestId', 'hired',
+                                        'notes', 'doneTime', 'quote', 'status', 'decidedBy', 'spent', 'requestId', 'hired', 'transport',
                                         'opId', 'device', 'tapAt'])
             && str(data().title, 200) && validWho()
             // The tree: parent, place, optional programme branch marker, money, time, confirmed, notes.
@@ -784,7 +784,7 @@ service cloud.firestore {
             && data().get('status', 'proposed') in ['proposed', 'approved', 'rejected', 'bought']
             && (data().get('spent', null) == null
                 || ((data().spent is int || data().spent is float) && data().spent >= 0 && data().spent < 100000000))
-            && data().get('hired', false) is bool
+            && data().get('hired', false) is bool && data().get('transport', false) is bool
             && (data().get('due', null) == null || isDate(data().due)) && data().done is bool
             && opMeta();
         }
@@ -795,7 +795,7 @@ service cloud.firestore {
         function taskChange(ch) {
           return ch.hasOnly(['title', 'who', 'whoIds', 'whoOthers', 'due', 'done', 'doneBy', 'doneAt',
                              'parentId', 'order', 'role', 'budget', 'time', 'confirmed',
-                             'notes', 'doneTime', 'quote', 'status', 'decidedBy', 'spent', 'requestId', 'hired',
+                             'notes', 'doneTime', 'quote', 'status', 'decidedBy', 'spent', 'requestId', 'hired', 'transport',
                              'opId', 'device', 'tapAt'])
             && (!('title' in ch) || str(data().get('title', ''), 200))
             && (!ch.hasAny(['who', 'whoIds', 'whoOthers']) || validWho())
@@ -815,6 +815,7 @@ service cloud.firestore {
             && (!('spent' in ch) || data().get('spent', null) == null
                 || ((data().spent is int || data().spent is float) && data().spent >= 0 && data().spent < 100000000))
             && (!('hired' in ch) || data().get('hired', false) is bool)
+            && (!('transport' in ch) || data().get('transport', false) is bool)
             && (!('due' in ch) || data().get('due', null) == null || isDate(data().due))
             && (!('done' in ch) || ('done' in data() && data().done is bool))
             && opMeta();

@@ -229,6 +229,7 @@
       budget?: number | null;
       time?: string | null;
       role?: 'programme' | null;
+      transport?: boolean;
       whoIds?: string[];
       whoOthers?: string[];
       who?: string | null;
@@ -267,6 +268,7 @@
           order: Number(x.order ?? 0),
           budget: typeof x.budget === 'number' ? x.budget : null,
           time: typeof x.time === 'string' ? x.time : null,
+          transport: x.transport === true,
           role: x.role === 'programme' ? ('programme' as const) : null,
         };
         if (!f.date || !source.date || typeof x.due !== 'string' || !x.due)
@@ -324,6 +326,7 @@
           confirmed: false,
           role: x.role ?? null,
           notes: x.notes ?? null,
+          transport: x.transport === true,
         },
         label: `Task: ${x.title}`,
       });

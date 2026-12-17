@@ -188,9 +188,14 @@
       {/if}
     </div>
 
-    {#if who(t) || t.due || t.time}
+    {#if who(t) || t.due || t.time || t.transport}
       <p class="muted meta">
-        {[who(t) ? `Assigned: ${who(t)}` : null, t.time ? `Time ${t.time}` : null, t.due ? `Due ${short(t.due)}` : null]
+        {[
+          who(t) ? `Assigned: ${who(t)}` : null,
+          t.time ? `Time ${t.time}` : null,
+          t.due ? `Due ${short(t.due)}` : null,
+          t.transport ? 'Transport needed' : null,
+        ]
           .filter(Boolean)
           .join(' · ')}
       </p>

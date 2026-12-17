@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '../../lib/Icon.svelte';
+  import type { IconName } from '../../../shared/icons';
   /** One plan: details, programme (order of service), tasks, budget, and reminders to those taking part. */
   import { onDestroy, untrack } from 'svelte';
   import {
@@ -41,14 +42,14 @@
     assignedTasksFor,
     planProgress,
     programmeFromTree,
+    itemsSummary,
+    tileIcon,
     pricedByBranch,
     rollupPlan,
     planSummaryFrom,
     type PlanSummary,
     sameSummary,
     runSheetPacing,
-    progressOf,
-    branchBudget,
     branchIds,
     MAX_TASK_DEPTH,
     type TaskNode,
@@ -254,6 +255,7 @@
         spent: typeof d.get('spent') === 'number' ? (d.get('spent') as number) : null,
         requestId: s(d.get('requestId')),
         hired: d.get('hired') === true,
+        transport: d.get('transport') === true,
       }));
       tasksReady = true;
     });
@@ -470,6 +472,7 @@
     spent: t.spent ?? null,
     requestId: t.requestId ?? null,
     hired: t.hired === true,
+    transport: t.transport === true,
     ...whoData(t),
   });
   // A tick changes only itself (so whoever it is given to may tick it, on any task).
@@ -539,68 +542,91 @@
     attention: 'Needs attention',
     blocked: 'Blocked',
   };
-  // ---- The cards: the tree shown one level at a time ----
-  // The card opened (null: the plan's own tasks). A card with items opens to show them as cards;
-  // an item without any opens its details card.
-  let focusId = $state<string | null>(null);
-  const focusNode = $derived(focusId ? (findNode(visibleTree, focusId) ?? findNode(tree, focusId)) : null);
-  const ancestorsOf = (id: string | null | undefined): PlanTask[] => {
-    const out: PlanTask[] = [];
-    let pid = id ? tasks.find((x) => x.id === id)?.parentId : null;
-    while (pid && out.length < 6) {
-      const p = tasks.find((x) => x.id === pid);
-      if (!p) break;
-      out.unshift(p);
-      pid = p.parentId;
+  // ---- The planner's cards (the tree underneath) ----
+  // Home: a tile for each task with items (and one for the tasks on their own). A tile opens to
+  // its panels: a summary, its own items, and one panel for each part with items of its own.
+  // An item opens its details card.
+  const LOOSE = '__loose';
+  interface Tile {
+    key: string;
+    title: string;
+    node: TaskNode | null;
+    own: TaskNode[];
+    parts: TaskNode[];
+    leaves: PlanTask[];
+  }
+  const leavesOf = (n: TaskNode): PlanTask[] => (n.children.length ? n.children.flatMap(leavesOf) : [n.task]);
+  const tiles = $derived.by((): Tile[] => {
+    const out: Tile[] = [];
+    const loose: TaskNode[] = [];
+    for (const n of visibleTree) {
+      if (!n.children.length) {
+        loose.push(n);
+        continue;
+      }
+      out.push({
+        key: n.task.id,
+        title: n.task.title,
+        node: n,
+        own: n.children.filter((c) => !c.children.length),
+        parts: n.children.filter((c) => c.children.length > 0),
+        leaves: leavesOf(n),
+      });
     }
-    return out;
-  };
-  const focusTrail = $derived(ancestorsOf(focusNode?.task.id));
-  const level = $derived(focusNode ? focusNode.children : visibleTree);
-  // Shown as cards: a task with items is a card of its own; items side by side with no items
-  // under them share one card (a plain list).
-  const levelCards = $derived.by(() => {
-    const out: ({ kind: 'card'; node: TaskNode } | { kind: 'list'; nodes: TaskNode[] })[] = [];
-    for (const n of level) {
-      const last = out.at(-1);
-      if (n.children.length) out.push({ kind: 'card', node: n });
-      else if (last?.kind === 'list') last.nodes.push(n);
-      else out.push({ kind: 'list', nodes: [n] });
-    }
+    if (loose.length)
+      out.push({
+        key: LOOSE,
+        title: out.length ? 'Other tasks' : 'Tasks',
+        node: null,
+        own: loose,
+        parts: [],
+        leaves: loose.map((n) => n.task),
+      });
     return out;
   });
-  const PREVIEW = 6;
+  let search = $state('');
+  let transportOnly = $state(false);
+  const tileWords = (t: Tile) =>
+    [t.title, ...(t.node ? [who(t.node.task)] : []), ...t.leaves.flatMap((x) => [x.title, who(x)])]
+      .join(' ')
+      .toLowerCase();
+  const shownTiles = $derived(
+    tiles.filter(
+      (t) =>
+        (!search.trim() || tileWords(t).includes(search.trim().toLowerCase())) &&
+        (!transportOnly || t.leaves.some((x) => x.transport)),
+    ),
+  );
+  const allTransport = $derived(tasks.filter((t) => t.transport && !tasks.some((c) => c.parentId === t.id)));
+  let focusId = $state<string | null>(null);
+  const focusTile = $derived(focusId ? (tiles.find((t) => t.key === focusId) ?? null) : null);
+  // Panels open in the opened tile; one opened on its own shows alone (Back returns to all).
+  let openPanels = $state<string[]>([]);
+  const onePanel = $derived(openPanels.length === 1 ? openPanels[0] : null);
+  const panelKeys = (t: Tile) => [...(t.node ? ['summary'] : []), 'own', ...t.parts.map((p) => p.task.id)];
   let tasksTop = $state<HTMLElement | null>(null);
-  function openNode(n: TaskNode) {
-    if (n.children.length) {
-      focusId = n.task.id;
-      tasksTop?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    } else activeNodeId = n.task.id;
+  const toTop = () => tasksTop?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  function openTile(key: string) {
+    focusId = key;
+    openPanels = [];
+    toTop();
   }
-  function goTo(id: string | null) {
-    focusId = id;
-    tasksTop?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  function back() {
+    if (onePanel) openPanels = [];
+    else {
+      focusId = null;
+      openPanels = [];
+    }
+    toTop();
   }
-  // Who may add an item under a card: those who keep the tasks, or a budget contributor on their own.
+  function togglePanel(key: string) {
+    openPanels = openPanels.includes(key) ? openPanels.filter((k) => k !== key) : [key];
+    toTop();
+  }
+  const showPanel = (key: string) => !onePanel || onePanel === key;
+  // Who may add an item under a task: those who keep the tasks, or a budget contributor on their own.
   const canAdd = (n: TaskNode) => n.depth < MAX_TASK_DEPTH - 1 && (canTasks || (canLines && mine(n.task)));
-  // One line about an item: who, its price and where that stands, time, when by.
-  function itemLine(n: TaskNode): string {
-    const t = n.task;
-    const money = branchBudget(n);
-    const st = t.status ?? 'proposed';
-    return [
-      who(t) || null,
-      money
-        ? `${kwacha(money)}${n.children.length ? '' : ` · ${st === 'bought' ? (t.hired ? 'Hired' : 'Bought') : LINE_STATUS[st]}`}`
-        : null,
-      t.time ? `${t.time}` : null,
-      t.due ? `by ${short(t.due)}` : null,
-      !n.children.length && t.confirmed && !t.done ? '✓ Ready' : null,
-      late.has(t.id) && !n.children.length ? 'late' : null,
-    ]
-      .filter(Boolean)
-      .join(' · ');
-  }
+  const whenOf = (t: PlanTask) => [t.time, t.due ? `by ${short(t.due)}` : null].filter(Boolean).join(' · ');
   let budgetText = $state('');
   function openTask(t: PlanTask | null, parent: PlanTask | null = null) {
     if (t) {
@@ -1019,7 +1045,7 @@
 
   <div class="parts" data-tab={tab}>
     <!-- The programme is a branch of the tasks; on the team, its run sheet sits above them. -->
-    {#if see.tasks && (onTeam || elder) && (sorted.length || useTreeProg) && !focusNode}
+    {#if see.tasks && (onTeam || elder) && (sorted.length || useTreeProg) && !focusTile}
       <section class="card part-tasks" aria-labelledby="prog-title">
         <h3 id="prog-title">Run sheet{useTreeProg ? ` · ${treeProgTitle}` : ' · Programme'}</h3>
         {#if onTeam || elder}
@@ -1123,12 +1149,21 @@
     {#if !see.tasks}{@render locked('Tasks')}{:else}
       <section class="card part-tasks" aria-labelledby="task-title">
         <h3 id="task-title">Tasks ({progress.done}/{progress.total})</h3>
-        {#if progress.total}
+        <!-- The whole plan, added up from its items. -->
+        <div class="plan-sum">
           <div class="progress" data-testid="task-progress">
-            <div class="bar-out" aria-hidden="true"><div class="bar-in" style="width: {progress.pct}%"></div></div>
             <span><b>{progress.pct}%</b> done · {progress.done} of {progress.total} tasks</span>
+            <div class="bar-out" aria-hidden="true"><div class="bar-in" style="width: {progress.pct}%"></div></div>
           </div>
-        {/if}
+          <div class="chips">
+            <span class="chip money big">
+              <Icon name="wallet" size={14} />Total budget: <b>{kwacha(planRollup.est)}</b>
+            </span>
+            <span class="chip trans big" class:zero={!allTransport.length}>
+              <Icon name="bus" size={14} />{allTransport.length} transport item{allTransport.length === 1 ? '' : 's'}
+            </span>
+          </div>
+        </div>
         {#if onTeam && myScoped.length}
           <div class="scope-bar" role="group" aria-label="Task scope">
             <button type="button" class:on={taskScope === 'all'} onclick={() => (taskScope = 'all')}>
@@ -1139,111 +1174,277 @@
             </button>
           </div>
         {/if}
-        {#snippet itemRow(c: TaskNode)}
-          {@const cp = progressOf(c)}
-          <li data-testid="task" class:done={c.children.length ? cp.total > 0 && cp.pct === 100 : c.task.done}>
-            {#if c.children.length}
-              <span class="sub-ic" aria-hidden="true">▸</span>
-            {:else}
-              <input
-                type="checkbox"
-                checked={c.task.done}
-                onchange={() => toggle(c.task)}
-                disabled={!canTick(c.task)}
-                aria-label="{c.task.title}: done"
-              />
-            {/if}
-            <button type="button" class="tc-row" onclick={() => openNode(c)}>
-              <span class="ttitle">{c.task.title}</span>
-              {#if itemLine(c)}<span class="muted tmeta">{itemLine(c)}</span>{/if}
-            </button>
-            {#if c.children.length}
-              <span class="pct" data-testid="branch-progress">{cp.pct}% · {cp.done}/{cp.total}</span>
-            {/if}
-          </li>
-        {/snippet}
-        {#snippet taskCard(n: TaskNode)}
+        {#snippet itemRow(n: TaskNode)}
           {@const t = n.task}
-          {@const p = progressOf(n)}
-          {@const leaf = !n.children.length}
-          <article
-            class="tcard"
-            class:done={leaf ? t.done : p.total > 0 && p.pct === 100}
-            class:prog={t.role === 'programme'}
-            data-testid="task-card"
+          {@const st = t.status ?? 'proposed'}
+          <div class="trow" class:done={t.done} data-testid="task">
+            <input
+              type="checkbox"
+              checked={t.done}
+              onchange={() => toggle(t)}
+              disabled={!canTick(t)}
+              aria-label="{t.title}: done"
+            />
+            <button type="button" class="tr-main" onclick={() => (activeNodeId = t.id)}>
+              <span class="ttitle">{t.title}</span>
+              {#if who(t) || whenOf(t) || t.budget || t.transport || (t.confirmed && !t.done) || late.has(t.id)}<span
+                  class="chips"
+                >
+                  {#if who(t)}<span class="chip"><Icon name="team" size={12} />{who(t)}</span>{/if}
+                  {#if whenOf(t)}<span class="chip"><Icon name="clock" size={12} />{whenOf(t)}</span>{/if}
+                  {#if t.budget}<span class="chip money">
+                      <Icon name="wallet" size={12} />{kwacha(t.budget)} · {st === 'bought'
+                        ? t.hired
+                          ? 'Hired'
+                          : 'Bought'
+                        : LINE_STATUS[st]}
+                    </span>{/if}
+                  {#if t.transport}<span class="chip trans"><Icon name="bus" size={12} />Transport</span>{/if}
+                  {#if t.confirmed && !t.done}<span class="chip ok">✓ Ready</span>{/if}
+                  {#if late.has(t.id)}<span class="chip bad">Late</span>{/if}
+                </span>{/if}
+              {#if t.notes && onTeam}<span class="tr-notes">{t.notes}</span>{/if}
+            </button>
+            <span class="tr-edit" aria-hidden="true"><Icon name="edit" size={16} /></span>
+          </div>
+        {/snippet}
+        {#snippet panelHead(key: string, icon: IconName, title: string, items: PlanTask[], sub: string)}
+          {@const ps = itemsSummary(items)}
+          <button
+            type="button"
+            class="ph"
+            class:open={openPanels.includes(key)}
+            aria-expanded={openPanels.includes(key)}
+            onclick={() => togglePanel(key)}
           >
-            {#if !leaf}
-              <div class="tc-head">
-                <button type="button" class="tc-title" onclick={() => openNode(n)}>
-                  <span class="ttitle">{t.title}</span>
-                  <span class="pct" data-testid="branch-progress">{p.pct}% · {p.done}/{p.total}</span>
-                </button>
-                {#if canTasks}
-                  <button class="icon" onclick={() => openTask(t)} aria-label="Edit {t.title}">
-                    <Icon name="edit" size={18} />
-                  </button>
-                {/if}
-              </div>
-              <div class="bar-out" aria-hidden="true"><div class="bar-in" style="width: {p.pct}%"></div></div>
-              {#if itemLine(n)}<p class="muted tmeta">{itemLine(n)}</p>{/if}
-              <ul class="tc-items">
-                {#each n.children.slice(0, PREVIEW) as c (c.task.id)}{@render itemRow(c)}{/each}
-              </ul>
-              {#if n.children.length > PREVIEW}
-                <button type="button" class="link-more" onclick={() => openNode(n)}>
-                  Show all {n.children.length} ›
-                </button>
-              {/if}
-            {/if}
-            {#if canAdd(n) && !leaf}
-              <button class="btn small add" onclick={() => openTask(null, t)} aria-label="Add an item under {t.title}">
-                + Item
-              </button>
-            {/if}
-          </article>
+            <span class="ph-ic"><Icon name={icon} size={18} /></span>
+            <span class="ph-text">
+              <span class="ph-title">
+                <b>{title}</b>
+                {#if key !== 'summary'}<span class="badge">{ps.done}/{ps.total}</span>{/if}
+                {#if ps.budget}<span class="chip money">{kwacha(ps.budget)}</span>{/if}
+                {#if ps.transport.length}<span class="chip trans">
+                    <Icon name="bus" size={12} />{ps.transport.length}
+                  </span>{/if}
+              </span>
+              {#if sub}<span class="muted ph-sub">{sub}</span>{/if}
+            </span>
+            <span class="ph-chev" aria-hidden="true"><Icon name="chevron" size={18} /></span>
+          </button>
         {/snippet}
         <div bind:this={tasksTop}></div>
-        {#if focusNode}
-          <nav class="crumbs" aria-label="Where you are">
-            <button type="button" class="btn small" onclick={() => goTo(focusNode.task.parentId ?? null)}>
-              ‹ Back
+        {#if !focusTile}
+          <div class="filter-bar">
+            <label class="search">
+              <Icon name="search" size={16} />
+              <input
+                type="search"
+                bind:value={search}
+                placeholder="Search cards, tasks, names…"
+                aria-label="Search the plan"
+              />
+            </label>
+            <button
+              type="button"
+              class="filter"
+              class:on={transportOnly}
+              aria-pressed={transportOnly}
+              onclick={() => (transportOnly = !transportOnly)}
+            >
+              <Icon name="bus" size={16} /> Transport
             </button>
-            <button type="button" class="crumb" onclick={() => goTo(null)}>{plan.title}</button>
-            {#each focusTrail as a (a.id)}
-              <span aria-hidden="true">›</span>
-              <button type="button" class="crumb" onclick={() => goTo(a.id)}>{a.title}</button>
-            {/each}
-          </nav>
-          {@const fp = progressOf(focusNode)}
-          <div class="focus-head" data-testid="focus">
-            <div class="tc-head">
-              <h4>{focusNode.task.title}</h4>
-              <button type="button" class="btn small" onclick={() => (activeNodeId = focusNode.task.id)}>
-                Details
-              </button>
-            </div>
-            <div class="bar-out" aria-hidden="true"><div class="bar-in" style="width: {fp.pct}%"></div></div>
-            <p class="muted">
-              {fp.pct}% done · {fp.done} of {fp.total}{itemLine(focusNode) ? ` · ${itemLine(focusNode)}` : ''}
-            </p>
           </div>
-        {/if}
-        <div class="cards">
-          {#each levelCards as g, gi (g.kind === 'card' ? g.node.task.id : `list-${gi}`)}
-            {#if g.kind === 'card'}{@render taskCard(g.node)}{:else}
-              <article class="tcard" data-testid="task-card">
-                <ul class="tc-items">
-                  {#each g.nodes as c (c.task.id)}{@render itemRow(c)}{/each}
-                </ul>
+          <section class="tray" aria-label="Cards">
+            <div class="tray-head">
+              <span>Cards ({shownTiles.length})</span>
+              {#if canTasks}<button class="new-card" onclick={() => openTask(null)}>+ New card</button>{/if}
+            </div>
+            {#if !shownTiles.length}
+              <p class="tray-empty">
+                {tiles.length ? 'No cards match. Clear the search.' : 'No tasks yet. Tap + New card to start.'}
+              </p>
+            {:else}
+              <div class="tiles">
+                {#each shownTiles as tile, i (tile.key)}
+                  {@const ts = itemsSummary(tile.leaves)}
+                  <button type="button" class="tile a{i % 6}" data-testid="tile" onclick={() => openTile(tile.key)}>
+                    <span class="tile-top">
+                      <span class="tile-ic"><Icon name={tileIcon(tile.title)} size={18} /></span>
+                      <span class="tile-count">{ts.done}/{ts.total}</span>
+                    </span>
+                    <span class="tile-title">{tile.title}</span>
+                    <span class="tile-sub">
+                      {[
+                        tile.node ? who(tile.node.task) : '',
+                        tile.parts.length
+                          ? `${tile.parts.length} sub-card${tile.parts.length === 1 ? '' : 's'}`
+                          : `${tile.own.length} item${tile.own.length === 1 ? '' : 's'}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' • ')}
+                    </span>
+                    <span class="tile-pills">
+                      <span class="chip money" class:zero={!ts.budget}>
+                        <Icon name="wallet" size={12} />{kwacha(ts.budget)}
+                      </span>
+                      {#if ts.transport.length}<span class="chip trans">
+                          <Icon name="bus" size={12} />{ts.transport.length}
+                        </span>{:else}<span class="tile-none">No transport</span>{/if}
+                    </span>
+                    <span class="tile-bar" aria-hidden="true"><span style="width: {ts.pct}%"></span></span>
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          </section>
+        {:else}
+          {@const tile = focusTile}
+          {@const fs = itemsSummary(tile.leaves)}
+          {@const ownLabel = tile.node ? (tile.parts.length ? 'Core tasks' : `${tile.title} tasks`) : tile.title}
+          <section class="tray" data-testid="focus">
+            <div class="tray-head">
+              <button type="button" class="dark-btn" onclick={back}>
+                ‹ {onePanel ? `Back to ${tile.title}` : 'All cards'}
+              </button>
+              {#if !onePanel}
+                <button
+                  type="button"
+                  class="dark-btn"
+                  onclick={() => (openPanels = openPanels.length ? [] : panelKeys(tile))}
+                >
+                  {openPanels.length ? 'Collapse all' : 'Expand all'}
+                </button>
+              {/if}
+            </div>
+            <div class="focus-card">
+              <div class="fc-top">
+                <span class="tile-ic big"><Icon name={tileIcon(tile.title)} size={20} /></span>
+                <div>
+                  <h4>{tile.title}</h4>
+                  <p class="muted">{fs.done}/{fs.total} done • {fs.pct}% complete</p>
+                </div>
+              </div>
+              <div class="fc-chips">
+                <span class="chip money big"><Icon name="wallet" size={14} />{kwacha(fs.budget)}</span>
+                {#if fs.transport.length}<span class="chip trans big">
+                    <Icon name="bus" size={14} />{fs.transport.length} need transport
+                  </span>{:else}<span class="chip big"><Icon name="bus" size={14} />No transport needed</span>{/if}
+              </div>
+            </div>
+          </section>
+          <div class="panels">
+            {#if tile.node && showPanel('summary')}
+              {@const lead = tile.node.task}
+              <article class="panel" data-testid="panel">
+                {@render panelHead(
+                  'summary',
+                  'checklist',
+                  'Summary',
+                  tile.leaves,
+                  [who(lead), whenOf(lead)].filter(Boolean).join(' • '),
+                )}
+                {#if openPanels.includes('summary')}
+                  <div class="pb">
+                    <div class="sum-box money">
+                      <div class="sb-head">
+                        <span><Icon name="wallet" size={14} /> Total budget</span><b>{kwacha(fs.budget)}</b>
+                      </div>
+                      {#if tile.own.length}
+                        <div class="sb-row">
+                          <span>{ownLabel}</span><span>{kwacha(itemsSummary(tile.own.map((x) => x.task)).budget)}</span>
+                        </div>
+                      {/if}
+                      {#each tile.parts as part (part.task.id)}
+                        <div class="sb-row">
+                          <span>{part.task.title}</span><span>{kwacha(itemsSummary(leavesOf(part)).budget)}</span>
+                        </div>
+                      {/each}
+                    </div>
+                    <div class="sum-box" class:trans={fs.transport.length > 0}>
+                      <div class="sb-head">
+                        <span><Icon name="bus" size={14} /> Transport needed</span>
+                        <b>{fs.transport.length ? `Yes (${fs.transport.length})` : 'No'}</b>
+                      </div>
+                      {#if fs.transport.length}
+                        <div class="chips">
+                          {#each fs.transport as x (x.id)}<span class="chip trans">{x.title}</span>{/each}
+                        </div>
+                      {/if}
+                    </div>
+                    <div class="facts">
+                      <div><span class="muted">Lead</span><b>{who(lead) || 'Not given yet'}</b></div>
+                      <div><span class="muted">When</span><b>{whenOf(lead) || 'Not set'}</b></div>
+                    </div>
+                    {#if lead.notes}<p class="note-box"><b>Note:</b> {lead.notes}</p>{/if}
+                    <button type="button" class="btn small" onclick={() => (activeNodeId = lead.id)}>
+                      <Icon name="edit" size={16} /> Details
+                    </button>
+                  </div>
+                {/if}
               </article>
             {/if}
-          {/each}
-        </div>
-        {#if !level.length}<p class="muted">No items yet.</p>{/if}
-        {#if focusNode ? canAdd(focusNode) : canTasks}
-          <button class="btn small" onclick={() => openTask(null, focusNode?.task ?? null)}>
-            {focusNode ? '+ Item' : '+ Task'}
-          </button>
+            {#if showPanel('own') && (tile.own.length || !tile.parts.length)}
+              <article class="panel" data-testid="panel">
+                {@render panelHead(
+                  'own',
+                  'checklist',
+                  ownLabel,
+                  tile.own.map((x) => x.task),
+                  tile.own
+                    .slice(0, 3)
+                    .map((x) => x.task.title)
+                    .join(', ') + (tile.own.length > 3 ? ` +${tile.own.length - 3} more` : ''),
+                )}
+                {#if openPanels.includes('own')}
+                  <div class="pb">
+                    {#if tile.node ? canAdd(tile.node) : canTasks}
+                      <button
+                        type="button"
+                        class="add-row"
+                        aria-label={tile.node ? `Add an item under ${tile.title}` : 'Add a task'}
+                        onclick={() => openTask(null, tile.node?.task ?? null)}
+                      >
+                        <Icon name="plus" size={16} /> Add to {ownLabel}
+                      </button>
+                    {/if}
+                    {#each tile.own as n (n.task.id)}{@render itemRow(n)}{/each}
+                    {#if !tile.own.length}<p class="muted">Nothing here yet.</p>{/if}
+                  </div>
+                {/if}
+              </article>
+            {/if}
+            {#each tile.parts as part (part.task.id)}
+              {#if showPanel(part.task.id)}
+                <article class="panel" data-testid="panel">
+                  {@render panelHead(
+                    part.task.id,
+                    tileIcon(part.task.title),
+                    part.task.title,
+                    leavesOf(part),
+                    [who(part.task), whenOf(part.task)].filter(Boolean).join(' • ') || `${part.children.length} items`,
+                  )}
+                  {#if openPanels.includes(part.task.id)}
+                    <div class="pb">
+                      {#if canAdd(part)}
+                        <button
+                          type="button"
+                          class="add-row"
+                          aria-label="Add an item under {part.task.title}"
+                          onclick={() => openTask(null, part.task)}
+                        >
+                          <Icon name="plus" size={16} /> Add to {part.task.title}
+                        </button>
+                      {/if}
+                      {#each part.children as n (n.task.id)}{@render itemRow(n)}{/each}
+                      <button type="button" class="link-more" onclick={() => (activeNodeId = part.task.id)}>
+                        Details of {part.task.title} ›
+                      </button>
+                    </div>
+                  {/if}
+                </article>
+              {/if}
+            {/each}
+          </div>
         {/if}
       </section>
     {/if}
@@ -1446,7 +1647,7 @@
     onremove={async (t) => {
       if (await removeBranch(t)) {
         activeNodeId = null;
-        if (focusId === t.id) focusId = t.parentId ?? null;
+        if (focusId === t.id) focusId = null;
       }
     }}
     ontoggle={toggle}
@@ -1518,6 +1719,9 @@
       {/if}
       <label class="check">
         <input type="checkbox" bind:checked={editTask.confirmed} /> Confirmed (the resources are arranged)
+      </label>
+      <label class="check">
+        <input type="checkbox" bind:checked={editTask.transport} /> Transport needed (a lift, pick-up or drop-off)
       </label>
       <div class="actions">
         <button type="button" class="btn" onclick={() => (editTask = null)}>Cancel</button>
@@ -1915,7 +2119,6 @@
     font-size: var(--text-lg);
   }
   .prog,
-  .tasks,
   .lines,
   .remind {
     list-style: none;
@@ -1923,7 +2126,6 @@
     padding: 0;
   }
   .prog li,
-  .tasks li,
   .remind li {
     display: flex;
     gap: 0.6rem;
@@ -2102,158 +2304,507 @@
   .ok {
     color: var(--c-ok);
   }
-  /* The cards: each task a card, its items listed in it; a card with items opens to them. */
-  .cards {
+  /* The cards (after the "rollup cards" mock-up): a dark tray of tiles; a tile opens to its
+     panels; items are rows with chips. Colours are the app's own, so dark mode follows. */
+  .plan-sum {
     display: grid;
-    gap: 0.75rem;
-    margin: 0.5rem 0 0.75rem;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
   }
-  @media (min-width: 720px) {
-    .cards {
-      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-      align-items: start;
-    }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
   }
-  .tcard {
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 0.4rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    background: var(--c-bg);
+    color: var(--c-muted);
     border: 1px solid var(--c-border);
-    border-radius: var(--radius);
+    white-space: nowrap;
+  }
+  .chip.big {
+    font-size: 0.8rem;
+    padding: 0.2rem 0.6rem;
+  }
+  .chip.money {
+    color: #047857;
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+  }
+  .chip.trans {
+    color: #92400e;
+    background: #fffbeb;
+    border-color: #fde68a;
+  }
+  .chip.ok {
+    color: var(--c-ok);
+    background: var(--c-ok-bg);
+    border-color: transparent;
+  }
+  .chip.bad {
+    color: var(--c-bad);
+    border-color: color-mix(in srgb, var(--c-bad) 40%, transparent);
+  }
+  .chip.zero {
+    color: var(--c-muted);
+    background: var(--c-bg);
+    border-color: var(--c-border);
+  }
+  .filter-bar {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 0.6rem;
+  }
+  .search {
+    flex: 1;
+    position: relative;
+    display: flex;
+    align-items: center;
+    color: var(--c-muted);
+  }
+  .search :global(svg) {
+    position: absolute;
+    left: 0.7rem;
+    pointer-events: none;
+  }
+  .search input {
+    width: 100%;
+    min-height: 44px;
+    padding-left: 2.1rem;
+    border-radius: 0.75rem;
+  }
+  .filter {
+    min-height: 44px;
+    padding: 0 0.8rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--c-border);
     background: var(--c-surface);
-    padding: 0.7rem 0.8rem;
-    display: grid;
-    gap: 0.4rem;
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--c-text) 6%, transparent);
+    color: inherit;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
   }
-  .tcard.prog {
-    border-left: 4px solid var(--c-brand);
+  .filter.on {
+    background: #fef3c7;
+    border-color: #fcd34d;
+    color: #78350f;
   }
-  .tc-head {
+  .tray {
+    background: #232528;
+    border: 1px solid #3a3d42;
+    border-radius: 1rem;
+    padding: 0.8rem;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      0 8px 24px rgba(15, 23, 42, 0.14);
+    margin-bottom: 0.75rem;
+  }
+  .tray-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
+    margin: 0 0.15rem 0.7rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #9ca3af;
   }
-  .tc-head h4 {
+  .new-card {
+    min-height: 36px;
+    padding: 0 0.75rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: var(--c-brand);
+    color: var(--c-brand-ink);
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: none;
+    letter-spacing: 0;
+    cursor: pointer;
+  }
+  .tray-empty {
     margin: 0;
-    font-size: var(--text-lg);
+    padding: 1.2rem;
+    text-align: center;
+    color: #d1d5db;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 0.75rem;
   }
-  .tc-title {
-    flex: 1;
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.7rem;
+  }
+  @media (min-width: 720px) {
+    .tiles {
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    }
+  }
+  .tile {
+    --accent: #1d4ed8;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-height: 164px;
+    padding: 0.8rem;
+    border-radius: 0.75rem;
+    border: 2px solid transparent;
+    background: #fff;
+    color: #111827;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+    transition:
+      transform 160ms cubic-bezier(0.2, 0, 0, 1),
+      box-shadow 160ms ease,
+      border-color 160ms ease;
+  }
+  .tile:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28);
+    border-color: #93c5fd;
+  }
+  .tile:active {
+    transform: scale(0.975);
+  }
+  .tile.a1 {
+    --accent: #047857;
+  }
+  .tile.a2 {
+    --accent: #b45309;
+  }
+  .tile.a3 {
+    --accent: #be123c;
+  }
+  .tile.a4 {
+    --accent: #6d28d9;
+  }
+  .tile.a5 {
+    --accent: #0f766e;
+  }
+  .tile-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+  .tile-ic {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.75rem;
+    background: #f1f5f9;
+    color: var(--accent, var(--c-brand));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+  .tile-ic.big {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  .tile-count {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.05rem 0.45rem;
+    border-radius: 0.35rem;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, #fff);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, #fff);
+  }
+  .tile-title {
+    margin-top: 0.3rem;
+    font-weight: 700;
+    font-size: 0.95rem;
+    line-height: 1.25;
+    color: var(--accent);
+  }
+  .tile-sub {
+    font-size: 0.7rem;
+    color: #64748b;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tile-pills {
+    margin-top: auto;
+    padding-top: 0.45rem;
+    border-top: 1px solid #f1f5f9;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    gap: 0.3rem;
+  }
+  .tile-none {
+    font-size: 0.65rem;
+    color: #94a3b8;
+  }
+  .tile-bar,
+  .bar-thin {
+    display: block;
+    height: 6px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    overflow: hidden;
+  }
+  .tile-bar > span {
+    display: block;
+    height: 100%;
+    background: #2563eb;
+    border-radius: 999px;
+  }
+  .dark-btn {
+    min-height: 40px;
+    padding: 0 0.8rem;
+    border: 0;
+    border-radius: 0.75rem;
+    background: rgba(255, 255, 255, 0.1);
+    color: #f1f5f9;
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+    cursor: pointer;
+  }
+  .dark-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+  }
+  .focus-card {
+    background: #fff;
+    color: #111827;
+    border-radius: 0.75rem;
+    padding: 0.8rem 0.9rem;
+    display: grid;
+    gap: 0.6rem;
+  }
+  .fc-top {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+  }
+  .fc-top h4 {
+    margin: 0;
+    font-size: 1.05rem;
+    color: #1d4ed8;
+  }
+  .fc-top p {
+    margin: 0.1rem 0 0;
+    font-size: 0.78rem;
+  }
+  .fc-chips {
+    display: flex;
+    flex-wrap: wrap;
     gap: 0.4rem;
-    min-height: 44px;
+    padding-top: 0.55rem;
+    border-top: 1px solid #f1f5f9;
+  }
+  .panels {
+    display: grid;
+    gap: 0.6rem;
+  }
+  .panel {
+    border: 1px solid var(--c-border);
+    border-radius: 1rem;
+    background: var(--c-surface);
+    overflow: hidden;
+  }
+  .ph {
+    width: 100%;
+    min-height: 60px;
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.7rem 0.9rem;
     border: 0;
     background: none;
-    padding: 0;
-    font: inherit;
-    font-weight: 700;
-    font-size: var(--text-lg);
     color: inherit;
+    font: inherit;
     text-align: left;
     cursor: pointer;
   }
-  .tc-title:hover .ttitle {
+  .ph.open {
+    box-shadow: inset 0 -1px 0 var(--c-border);
+  }
+  .ph-ic {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.75rem;
+    background: var(--c-bg);
     color: var(--c-brand);
-  }
-  .icon {
-    min-width: 44px;
-    min-height: 44px;
-    border: 0;
-    background: none;
-    color: var(--c-muted);
-    cursor: pointer;
-  }
-  .tc-items {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .tc-items li {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 0.55rem;
-    min-height: 44px;
-    border-top: 1px solid var(--c-border);
-  }
-  .tcard > .tc-items:first-child li {
-    border-top: 0;
-  }
-  .tc-items input[type='checkbox'] {
-    width: 22px;
-    height: 22px;
+    justify-content: center;
     flex: none;
   }
-  .sub-ic {
-    width: 22px;
-    text-align: center;
-    color: var(--c-brand);
-    flex: none;
-  }
-  .tc-row {
+  .ph-text {
     flex: 1;
     min-width: 0;
     display: grid;
-    gap: 0.05rem;
-    padding: 0.35rem 0;
-    border: 0;
-    background: none;
-    font: inherit;
-    color: inherit;
-    text-align: left;
-    cursor: pointer;
+    gap: 0.1rem;
   }
-  .tc-row .ttitle {
-    font-weight: 600;
-  }
-  .tc-row:hover .ttitle {
-    color: var(--c-brand);
-  }
-  .link-more {
-    justify-self: start;
-    min-height: 40px;
-    border: 0;
-    background: none;
-    padding: 0;
-    color: var(--c-brand);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .tcard .add {
-    justify-self: start;
-  }
-  .crumbs {
+  .ph-title {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.35rem;
-    margin: 0.25rem 0 0.5rem;
-    font-size: var(--text-sm);
   }
-  .crumb {
-    border: 0;
-    background: none;
-    padding: 0.2rem 0;
+  .ph-sub {
+    font-size: 0.75rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ph-chev {
+    color: var(--c-muted);
+    transition: transform 220ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  .ph.open .ph-chev {
+    transform: rotate(180deg);
+  }
+  .pb {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.7rem;
+    background: color-mix(in srgb, var(--c-bg) 60%, var(--c-surface));
+  }
+  .add-row {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    border: 1px dashed color-mix(in srgb, var(--c-brand) 45%, var(--c-border));
+    border-radius: 0.75rem;
+    background: var(--c-surface);
     color: var(--c-brand);
     font: inherit;
-    text-decoration: underline;
+    font-size: 0.8rem;
+    font-weight: 600;
     cursor: pointer;
   }
-  .focus-head {
+  .trow {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--c-border);
+    border-radius: 0.75rem;
+    background: var(--c-surface);
+  }
+  .trow input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
+    margin-top: 0.15rem;
+    flex: none;
+  }
+  .tr-main {
+    flex: 1;
+    min-width: 0;
     display: grid;
     gap: 0.35rem;
-    padding: 0.6rem 0.8rem;
-    border-radius: var(--radius);
-    background: var(--c-accent);
+    border: 0;
+    background: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
   }
-  .focus-head p {
-    margin: 0;
+  .tr-main .ttitle {
+    font-weight: 600;
+    font-size: 0.9rem;
   }
-  .tc-items li.done .ttitle,
-  .tc-items li.done .tmeta {
+  .trow.done .ttitle {
     text-decoration: line-through;
     color: var(--c-muted);
+  }
+  .tr-notes {
+    font-size: 0.75rem;
+    color: var(--c-muted);
+  }
+  .tr-edit {
+    color: var(--c-muted);
+    padding-top: 0.15rem;
+  }
+  .sum-box {
+    border: 1px solid var(--c-border);
+    border-radius: 0.6rem;
+    padding: 0.5rem 0.7rem;
+    background: var(--c-surface);
+    display: grid;
+    gap: 0.3rem;
+  }
+  .sum-box.money {
+    background: color-mix(in srgb, #ecfdf5 70%, var(--c-surface));
+    border-color: #a7f3d0;
+  }
+  .sum-box.trans {
+    background: color-mix(in srgb, #fffbeb 70%, var(--c-surface));
+    border-color: #fde68a;
+  }
+  .sb-head,
+  .sb-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.8rem;
+  }
+  .sb-head span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-weight: 600;
+  }
+  .sb-row {
+    color: var(--c-muted);
+    border-top: 1px solid color-mix(in srgb, var(--c-border) 60%, transparent);
+    padding-top: 0.25rem;
+  }
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+  }
+  .facts div {
+    display: grid;
+    gap: 0.1rem;
+    padding: 0.45rem 0.6rem;
+    border: 1px solid var(--c-border);
+    border-radius: 0.6rem;
+    background: var(--c-surface);
+    font-size: 0.8rem;
+  }
+  .facts .muted {
+    font-size: 0.7rem;
+  }
+  .note-box {
+    margin: 0;
+    padding: 0.5rem 0.7rem;
+    border: 1px solid var(--c-border);
+    border-radius: 0.6rem;
+    background: var(--c-surface);
+    font-size: 0.8rem;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tile,
+    .ph-chev {
+      transition: none;
+    }
   }
 
   .small {

@@ -515,3 +515,26 @@ describe('the programme and the budget come from the task tree', () => {
     ]);
   });
 });
+
+describe('the planner cards', () => {
+  it('picks a card’s icon from its title, and adds up its items (with what needs transport)', async () => {
+    const { tileIcon, itemsSummary } = await import('../../shared/planner');
+    expect(
+      ['Program', 'Advertise', 'Sound and Equipment', 'Lighting', 'Hire', 'Ushers Rosta', 'Anything'].map(tileIcon),
+    ).toEqual(['programme', 'publish', 'mic', 'tip', 'bus', 'team', 'folder']);
+    const t = (id: string, extra: Record<string, unknown> = {}) =>
+      ({ id, title: id, due: null, done: false, whoIds: [], whoOthers: [], ...extra }) as never;
+    const s = itemsSummary([
+      t('a', { done: true, budget: 300, transport: true }),
+      t('b', { budget: 150, status: 'rejected' }),
+      t('c', { budget: 99.5, transport: true }),
+    ]);
+    expect([s.done, s.total, s.pct, s.budget, s.transport.map((x: { id: string }) => x.id)]).toEqual([
+      1,
+      3,
+      33,
+      399.5,
+      ['a', 'c'],
+    ]);
+  });
+});

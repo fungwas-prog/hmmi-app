@@ -2,6 +2,16 @@
   import type { IconName, LucideName } from '../../shared/icons';
   import {
     AlarmClock,
+    Bus,
+    ChevronDown,
+    ClipboardList,
+    HeartHandshake,
+    Languages,
+    Plus,
+    Search,
+    ShieldCheck,
+    Utensils,
+    Wallet,
     Banknote,
     Briefcase,
     Cake,
@@ -120,6 +130,16 @@
     pause: Pause,
     prev: SkipBack,
     next: SkipForward,
+    bus: Bus,
+    wallet: Wallet,
+    shield: ShieldCheck,
+    search: Search,
+    chevron: ChevronDown,
+    plus: Plus,
+    heart: HeartHandshake,
+    food: Utensils,
+    language: Languages,
+    checklist: ClipboardList,
   } satisfies Record<LucideName, IconNode>;
 
   export type { IconName };

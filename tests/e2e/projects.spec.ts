@@ -88,7 +88,7 @@ test('a gift for a new project; a second Treasurer confirms it; the lead asks wi
 
   // Lee adds the item to buy, with its price (the price is the quote); the Elders approve it.
   await lee.getByRole('tab', { name: 'Tasks' }).click();
-  await lee.getByRole('button', { name: '+ Task' }).click();
+  await lee.getByRole('button', { name: '+ New card' }).click();
   const line = lee.getByRole('dialog');
   await line.getByLabel('Task', { exact: true }).fill('Iron sheets');
   await line.getByLabel('Budget (K)').fill('600');
