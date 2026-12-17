@@ -1334,8 +1334,8 @@ describe('planner', () => {
         done: true,
         doneBy: 'Sam',
         doneAt: '2026-12-20',
-        budget: 1800,
-        quote: null,
+        budget: 0,
+        quote: 'Kansanshi Hire',
         status: 'approved',
         decidedBy: 'Elder',
       }),
@@ -1368,6 +1368,40 @@ describe('planner', () => {
       }),
     );
 
+    // Marking an approved item bought, as the app sends it (only the fields that change).
+    await seed('plans/p1/tasks/zz', {
+      title: 'Fuel',
+      whoIds: ['p-sparky'],
+      whoOthers: [],
+      who: 'Sam',
+      due: null,
+      done: false,
+      parentId: 'x',
+      order: 10,
+      budget: 600,
+      time: null,
+      confirmed: false,
+      role: null,
+      notes: null,
+      quote: null,
+      status: 'approved',
+      decidedBy: 'Pat',
+      spent: null,
+      requestId: null,
+      hired: false,
+      ...meta(),
+    });
+    await assertSucceeds(
+      updateDoc(doc(sparky(), 'plans/p1/tasks/zz'), {
+        status: 'bought',
+        spent: 580,
+        done: true,
+        doneBy: 'Sam Sparky',
+        doneAt: '2026-12-20',
+        doneTime: '05:10',
+        ...meta(),
+      }),
+    );
     // The lead (who keeps the tasks) may correct an approved item's details, but not its price or quote.
     const approvedItem = {
       ...task,
@@ -1411,15 +1445,15 @@ describe('planner', () => {
     await assertSucceeds(setDoc(doc(usher(), 'plans/p1/budget/b1'), line()));
     await assertFails(setDoc(doc(usher(), 'plans/p1/budget/b2'), line({ amount: -5 })));
     await assertFails(setDoc(doc(mod(), 'plans/p1/budget/b3'), line()));
-    // Only Elders approve, and only once there is a quote for the price; the buyer then records what it cost.
+    // Only Elders approve, and only a line with a price (the price given is the quote; a note is optional).
     await assertFails(setDoc(doc(usher(), 'plans/p1/budget/b1'), line({ status: 'approved' })));
-    await assertFails(setDoc(doc(elder(), 'plans/p1/budget/b1'), line({ status: 'approved', decidedBy: 'Eli' })));
     await assertFails(
       setDoc(
         doc(elder(), 'plans/p1/budget/b1'),
         line({ status: 'approved', decidedBy: 'Eli', amount: 0, quote: 'Shop' }),
       ),
     );
+    await assertSucceeds(setDoc(doc(elder(), 'plans/p1/budget/b1'), line({ status: 'approved', decidedBy: 'Eli' })));
     await assertSucceeds(
       setDoc(doc(elder(), 'plans/p1/budget/b1'), line({ status: 'approved', decidedBy: 'Eli', quote: 'Puma, 16 Dec' })),
     );
@@ -1723,6 +1757,71 @@ describe('Treasury-funded projects', () => {
     await seed('expenseRequests/REQ-2026-PRJ01/files/f1', { name: 'quote.pdf' });
     await assertSucceeds(getDoc(doc(lead(), 'expenseRequests/REQ-2026-PRJ01/files/f1')));
   });
+
+  it('lets an approved item in the task tree be asked for, by the budget’s keeper or the person it is given to', async () => {
+    await seed('plans/roof', { ...project('u-elder'), createdAt: Timestamp.now() });
+    const item = (extra: Record<string, unknown>) => ({
+      title: 'Iron sheets',
+      whoIds: ['p-help'],
+      done: false,
+      ...extra,
+    });
+    await seed('plans/roof/tasks/sheets', item({ budget: 1000, status: 'approved' }));
+    await seed('plans/roof/tasks/nails', item({ budget: 200, status: 'proposed' }));
+    await seed('plans/roof/tasks/paint', item({ budget: 300, status: 'approved', whoIds: ['p-lead'] }));
+    const ask = (uid: string, line: string, amount: number, lineAmount: number, fromTask = true) => ({
+      purpose: 'Church roof: Iron sheets',
+      amount,
+      neededBy: null,
+      department: 'Planner',
+      fund: null,
+      requesterName: 'Hal',
+      date: '2026-12-16',
+      planId: 'roof',
+      budgetLineId: line,
+      lineAmount,
+      ...(fromTask ? { fromTask: true } : {}),
+      status: 'submitted',
+      requestedBy: uid,
+      createdAt: serverTimestamp(),
+      ...meta(),
+    });
+    // The helper the item is given to asks, within its approved price; not for someone else's item.
+    await assertSucceeds(setDoc(doc(helper(), 'expenseRequests/REQ-2026-TSK01'), ask('u-help', 'sheets', 900, 1000)));
+    await assertFails(setDoc(doc(helper(), 'expenseRequests/REQ-2026-TSK02'), ask('u-help', 'sheets', 1100, 1000)));
+    await assertFails(setDoc(doc(helper(), 'expenseRequests/REQ-2026-TSK03'), ask('u-help', 'nails', 100, 200)));
+    await assertFails(setDoc(doc(helper(), 'expenseRequests/REQ-2026-TSK04'), ask('u-help', 'paint', 100, 300)));
+    // Without fromTask it is looked for among the old budget lines, where there is none.
+    await assertFails(
+      setDoc(doc(helper(), 'expenseRequests/REQ-2026-TSK05'), ask('u-help', 'sheets', 900, 1000, false)),
+    );
+    // The lead keeps the budget: any approved item.
+    await assertSucceeds(setDoc(doc(lead(), 'expenseRequests/REQ-2026-TSK06'), ask('u-lead', 'paint', 300, 300)));
+    // The helper notes the request on the item, and adds the quote's photo to it.
+    await assertSucceeds(
+      setDoc(doc(helper(), 'plans/roof/tasks/sheets'), { requestId: 'REQ-2026-TSK01', ...meta() }, { merge: true }),
+    );
+    const file = (uid: string, path: string) => ({
+      path,
+      name: 'quote.jpg',
+      contentType: 'image/jpeg',
+      size: 50_000,
+      label: 'Quotation',
+      by: uid,
+      at: serverTimestamp(),
+      ...meta(),
+    });
+    await assertSucceeds(
+      setDoc(doc(helper(), 'plans/roof/tasks/sheets/files/f1'), file('u-help', 'plans/roof/sheets/f1-quote.jpg')),
+    );
+    await assertFails(
+      setDoc(doc(helper(), 'plans/roof/tasks/paint/files/f2'), file('u-help', 'plans/roof/paint/f2-quote.jpg')),
+    );
+    await assertFails(
+      setDoc(doc(helper(), 'plans/roof/tasks/sheets/files/f3'), file('u-help', 'plans/roof/other/f3-quote.jpg')),
+    );
+    await assertSucceeds(getDoc(doc(helper(), 'plans/roof/tasks/sheets/files/f1')));
+  });
 });
 
 describe('budget lines of one’s own', () => {
@@ -1764,6 +1863,24 @@ describe('budget lines of one’s own', () => {
     await assertSucceeds(setDoc(doc(deacon(), `${L}water`), line(['p-dea'], { item: 'Water' })));
     await assertFails(setDoc(doc(jones(), `${L}water`), line(['p-jones'], { item: 'Water', amount: 1 })));
     await assertFails(deleteDoc(doc(jones(), `${L}water`)));
+    // In the task tree: an item of their own (priced, waiting for the Elders); not one for someone else.
+    const T = 'plans/night/tasks/';
+    const item = (who: string[], extra: Record<string, unknown> = {}) => ({
+      title: 'Candles',
+      whoIds: who,
+      whoOthers: [],
+      due: null,
+      done: false,
+      parentId: 'deacons',
+      order: 10,
+      budget: 120,
+      status: 'proposed',
+      ...meta(),
+      ...extra,
+    });
+    await assertSucceeds(setDoc(doc(deacon(), `${T}candles`), item(['p-dea'])));
+    await assertFails(setDoc(doc(deacon(), `${T}c2`), item(['p-jones'])));
+    await assertFails(setDoc(doc(deacon(), `${T}c3`), item(['p-dea'], { status: 'approved', decidedBy: 'Dee' })));
     // Approved: changing it sends it back to wait; it cannot approve itself or ask the Treasury.
     await seed(`${L}spk`, { ...line(['p-jones'], { amount: 1500 }), status: 'approved', decidedBy: 'Eli' });
     await assertFails(setDoc(doc(jones(), `${L}spk`), line(['p-jones'], { amount: 1600, status: 'approved' })));

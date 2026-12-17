@@ -228,6 +228,11 @@
       order?: number;
       budget?: number | null;
       time?: string | null;
+      role?: 'programme' | null;
+      whoIds?: string[];
+      whoOthers?: string[];
+      who?: string | null;
+      notes?: string | null;
     }[] = template
       ? f.date
         ? datedTasks(template, f.date, today)
@@ -262,6 +267,7 @@
           order: Number(x.order ?? 0),
           budget: typeof x.budget === 'number' ? x.budget : null,
           time: typeof x.time === 'string' ? x.time : null,
+          role: x.role === 'programme' ? ('programme' as const) : null,
         };
         if (!f.date || !source.date || typeof x.due !== 'string' || !x.due)
           return { title: String(x.title ?? ''), due: null, ...tree };
@@ -270,21 +276,45 @@
       });
       lines = (await read('budget')).map((x) => ({ item: String(x.item ?? ''), amount: Number(x.amount ?? 0) }));
     }
-    for (const [i, p] of programme.entries())
-      await sync.submit({
-        path: `plans/${id}/programme/${crypto.randomUUID().slice(0, 12)}`,
-        data: { whoIds: [], whoOthers: [], ...p, order: (i + 1) * 10 },
-        label: `Programme: ${p.item}`,
-      });
+    // Everything goes into the one task tree: the programme is a task marked as the Order of
+    // Service with its items under it, and what is to be bought or hired, items with their price.
+    if (programme.length) {
+      todo.push({ title: 'Programme', due: null, oldId: '#prog', parentId: null, order: 5, role: 'programme' });
+      for (const [i, p] of programme.entries())
+        todo.push({
+          title: p.item,
+          due: null,
+          oldId: `#prog${i}`,
+          parentId: '#prog',
+          order: (i + 1) * 10,
+          time: p.time ?? null,
+          whoIds: p.whoIds ?? [],
+          whoOthers: p.whoOthers ?? [],
+          who: p.who ?? null,
+          notes: p.notes ?? null,
+        });
+    }
+    if (lines.length) {
+      todo.push({ title: 'Things to buy or hire', due: null, oldId: '#buy', parentId: null, order: 990 });
+      for (const [i, b] of lines.entries())
+        todo.push({
+          title: b.item,
+          due: null,
+          oldId: `#buy${i}`,
+          parentId: '#buy',
+          order: (i + 1) * 10,
+          budget: b.amount && b.amount > 0 ? b.amount : null,
+        });
+    }
     const newIds = new Map(todo.map((x, i) => [x.oldId ?? `#${i}`, crypto.randomUUID().slice(0, 12)]));
     for (const [i, x] of todo.entries())
       await sync.submit({
         path: `plans/${id}/tasks/${newIds.get(x.oldId ?? `#${i}`)}`,
         data: {
           title: x.title,
-          whoIds: [],
-          whoOthers: [],
-          who: null,
+          whoIds: x.whoIds ?? [],
+          whoOthers: x.whoOthers ?? [],
+          who: x.who ?? null,
           due: x.due,
           done: false,
           parentId: (x.parentId && newIds.get(x.parentId)) || null,
@@ -292,15 +322,10 @@
           budget: x.budget ?? null,
           time: x.time ?? null,
           confirmed: false,
+          role: x.role ?? null,
+          notes: x.notes ?? null,
         },
         label: `Task: ${x.title}`,
-      });
-    // Lines are listed by id, so the id keeps the template's order.
-    for (const [i, b] of lines.entries())
-      await sync.submit({
-        path: `plans/${id}/budget/${String(i).padStart(2, '0')}${crypto.randomUUID().slice(0, 10)}`,
-        data: { item: b.item, amount: b.amount ?? 0, status: 'proposed', whoIds: [], whoOthers: [], requestId: null },
-        label: `Budget: ${b.item}`,
       });
     starting = false;
     show(id);

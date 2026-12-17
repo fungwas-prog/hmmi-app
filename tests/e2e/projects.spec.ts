@@ -86,23 +86,36 @@ test('a gift for a new project; a second Treasurer confirms it; the lead asks wi
   await expect(lee.getByTestId('confirmed')).toHaveText('K 800.00', { timeout: 30_000 });
   await expect(lee.getByTestId('gift')).toContainText('Confirmed');
 
-  // Lee plans a line; the Elders approve it.
-  await lee.getByRole('button', { name: '+ Budget line' }).click();
+  // Lee adds the item to buy, with its price (the price is the quote); the Elders approve it.
+  await lee.getByRole('tab', { name: 'Tasks' }).click();
+  await lee.getByRole('button', { name: '+ Task' }).click();
   const line = lee.getByRole('dialog');
-  await line.getByLabel('For', { exact: true }).fill('Iron sheets');
-  await line.getByLabel(/Estimate/).fill('600');
-  await line.getByLabel(/Quote/).fill('Solwezi Hardware, 16 Dec');
+  await line.getByLabel('Task', { exact: true }).fill('Iron sheets');
+  await line.getByLabel('Budget (K)').fill('600');
   await press(line.getByRole('button', { name: 'Save' }));
   await openProject(pam, 'Church roof');
   await pam
-    .getByTestId('budget-line')
+    .getByTestId('budget-group')
     .filter({ hasText: 'Iron sheets' })
-    .getByRole('button', { name: '✓ Approve' })
+    .getByRole('button', { name: /Iron sheets/ })
+    .last()
     .click();
+  await press(pam.getByTestId('node-card').getByRole('button', { name: '✓ Approve K 600.00' }));
+  await expect(pam.getByTestId('node-card').getByRole('status')).toHaveText('Approved.');
 
-  // Lee asks the Treasury: no more than the line; what was asked shows next time.
-  const sheets = lee.getByTestId('budget-line').filter({ hasText: 'Iron sheets' });
-  await sheets.getByRole('button', { name: 'Ask Treasury' }).click();
+  // Lee asks the Treasury from the item: no more than its price; what was asked shows next time.
+  await lee.getByRole('tab', { name: 'Budget' }).click();
+  const openSheets = async () => {
+    await lee
+      .getByTestId('budget-group')
+      .getByRole('button', { name: /Iron sheets/ })
+      .last()
+      .click();
+    return lee.getByTestId('node-card');
+  };
+  let item = await openSheets();
+  await expect(item).toContainText('Approved', { timeout: 30_000 });
+  await press(item.getByRole('button', { name: 'Ask the Treasury' }));
   let ask = lee.getByRole('dialog', { name: 'Ask the Treasury: Iron sheets' });
   await expect(ask.getByTestId('already')).toContainText('K 0.00');
   await expect(ask.getByLabel('Amount (K)')).toHaveValue('600');
@@ -111,9 +124,10 @@ test('a gift for a new project; a second Treasurer confirms it; the lead asks wi
   await expect(ask.getByRole('button', { name: 'Send to the Treasury' })).toBeDisabled();
   await ask.getByLabel('Amount (K)').fill('400');
   await press(ask.getByRole('button', { name: 'Send to the Treasury' }));
-  await expect(sheets).toContainText('asked of the Treasury K 400.00', { timeout: 30_000 });
+  item = await openSheets();
+  await expect(item.getByTestId('item-request')).toContainText('Asked of the Treasury K 400.00', { timeout: 30_000 });
 
-  await sheets.getByRole('button', { name: 'Ask Treasury' }).click();
+  await press(item.getByRole('button', { name: 'Ask the Treasury' }));
   ask = lee.getByRole('dialog', { name: 'Ask the Treasury: Iron sheets' });
   await expect(ask.getByTestId('already')).toContainText('K 400.00');
   await expect(ask.getByLabel('Amount (K)')).toHaveValue('200');

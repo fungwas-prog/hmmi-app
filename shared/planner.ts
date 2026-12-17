@@ -221,7 +221,8 @@ export function branchBudget(node: TaskNode): number {
 }
 
 /** A priced leaf task the Elders can approve: positive budget with a quote source. */
-export const taskQuoted = (t: Pick<PlanTask, 'budget' | 'quote'>) => (t.budget ?? 0) > 0 && !!t.quote?.trim();
+/** The price given is the quote: an item with a price may be approved (a note or photo of the quote is optional). */
+export const taskQuoted = (t: Pick<PlanTask, 'budget'>) => (t.budget ?? 0) > 0;
 
 export type NodeHealth = 'on-track' | 'attention' | 'blocked';
 export type BlockerKind =
@@ -346,7 +347,7 @@ function rollupLeaves(
       kind: 'waiting-approval',
       count: waitingApprovalIds.length,
       amount: waitingApprovalAmount,
-      label: `${waitingApprovalIds.length} quoted ${waitingApprovalIds.length === 1 ? 'item' : 'items'} waiting for Elders`,
+      label: `${waitingApprovalIds.length} priced ${waitingApprovalIds.length === 1 ? 'item' : 'items'} waiting for Elders`,
       audience: 'elder',
       taskIds: waitingApprovalIds,
     });
@@ -454,6 +455,42 @@ export function programmeItemsFromTree(tasks: readonly PlanTask[]): PlanTask[] {
   return out;
 }
 
+/** A line of the programme: an item under the Programme task, and for a rota (an item with
+ * names under it, like Translators or Ushers) the names in it. */
+export interface ProgrammeLine {
+  task: PlanTask;
+  names: string[];
+}
+
+/**
+ * The programme from the task tree: the first top-level task marked as the Order of Service,
+ * and the items directly under it in order (a rota's names gathered onto its one line).
+ */
+export function programmeFromTree(tasks: readonly PlanTask[]): { branch: PlanTask | null; lines: ProgrammeLine[] } {
+  const root = taskTree(tasks).find((n) => n.task.role === 'programme');
+  if (!root) return { branch: null, lines: [] };
+  const names = (n: TaskNode): string[] => (n.children.length ? n.children.flatMap(names) : [n.task.title]);
+  return {
+    branch: root.task,
+    lines: root.children.map((c) => ({ task: c.task, names: c.children.length ? c.children.flatMap(names) : [] })),
+  };
+}
+
+/** Priced items (or bought / hired ones) gathered under the top-level task they belong to: the Budget tab. */
+export function pricedByBranch(
+  tasks: readonly PlanTask[],
+): { top: PlanTask; items: PlanTask[]; est: number; approved: number; spent: number }[] {
+  const out: { top: PlanTask; items: PlanTask[]; est: number; approved: number; spent: number }[] = [];
+  const priced = (t: PlanTask) => (t.budget ?? 0) > 0 || t.status === 'bought';
+  for (const root of taskTree(tasks)) {
+    const items = collectLeaves(root).filter(priced);
+    if (!items.length) continue;
+    const r = rollupLeaves(items, true, { today: '0000-00-00' });
+    out.push({ top: root.task, items, est: r.est, approved: r.approved, spent: r.spent });
+  }
+  return out;
+}
+
 /** Tasks assigned to a person: their own tasks plus everything under a subproject they lead/own. */
 export function assignedTasksFor(tasks: readonly PlanTask[], personId: string): PlanTask[] {
   const out: PlanTask[] = [];
@@ -556,7 +593,8 @@ export interface BudgetLine extends Who {
 }
 
 /** A line the Elders can approve: priced, with a quote for that price. */
-export const quoted = (l: Pick<BudgetLine, 'amount' | 'quote'>) => l.amount > 0 && !!l.quote?.trim();
+/** The price given is the quote (a note or photo of it is optional). */
+export const quoted = (l: Pick<BudgetLine, 'amount'>) => l.amount > 0;
 
 /** "Joe Mwale, Ruth Banda, Youth choir". */
 export function whoLine(w: Who, nameOf: (id: string) => string | undefined): string {
@@ -570,6 +608,23 @@ export interface Reminder {
   buying: BudgetLine[];
 }
 
+/** An item in the tree approved to be bought or hired, as a line to buy (for reminders). */
+function toBuy(t: PlanTask): BudgetLine | null {
+  if (t.status !== 'approved' || !((t.budget ?? 0) > 0)) return null;
+  return {
+    id: t.id,
+    item: t.title,
+    amount: t.budget ?? 0,
+    whoIds: t.whoIds,
+    whoOthers: t.whoOthers,
+    status: 'approved',
+    decidedBy: t.decidedBy ?? null,
+    spent: null,
+    requestId: t.requestId ?? null,
+    quote: t.quote ?? null,
+  };
+}
+
 /**
  * What each person on the roll has to do for a plan: tasks not done, their parts in
  * the programme, and approved items to buy.
@@ -581,7 +636,14 @@ export function remindersFor(
 ): Reminder[] {
   const out = new Map<string, Reminder>();
   const get = (id: string) => out.get(id) ?? out.set(id, { personId: id, tasks: [], parts: [], buying: [] }).get(id)!;
-  for (const t of tasks) if (!t.done) for (const id of t.whoIds) get(id).tasks.push(t);
+  for (const t of tasks)
+    if (!t.done) {
+      const line = toBuy(t);
+      for (const id of t.whoIds) {
+        if (line) get(id).buying.push(line);
+        else get(id).tasks.push(t);
+      }
+    }
   for (const p of [...programme].sort((a, b) => a.order - b.order)) for (const id of p.whoIds) get(id).parts.push(p);
   for (const b of budget) if (b.status === 'approved') for (const id of b.whoIds) get(id).buying.push(b);
   return [...out.values()];
@@ -602,7 +664,15 @@ export function guestReminders(
     const key = name.toLowerCase();
     return out.get(key) ?? out.set(key, { name, tasks: [], parts: [], buying: [] }).get(key)!;
   };
-  for (const t of tasks) if (!t.done) for (const n of t.whoOthers) if (n.trim()) of(n).tasks.push(t);
+  for (const t of tasks)
+    if (!t.done) {
+      const line = toBuy(t);
+      for (const n of t.whoOthers) {
+        if (!n.trim()) continue;
+        if (line) of(n).buying.push(line);
+        else of(n).tasks.push(t);
+      }
+    }
   for (const p of [...programme].sort((a, b) => a.order - b.order))
     for (const n of p.whoOthers) if (n.trim()) of(n).parts.push(p);
   for (const b of budget) if (b.status === 'approved') for (const n of b.whoOthers) if (n.trim()) of(n).buying.push(b);

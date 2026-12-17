@@ -150,7 +150,7 @@ export interface PlanApprovalRow {
   summary?: PlanSummary | null;
 }
 
-/** Quoted WBS plan items waiting for the Elders' approval (from background plan summaries). */
+/** Priced plan items waiting for the Elders' approval (from background plan summaries). */
 export function planLines(plans: readonly PlanApprovalRow[], roles: readonly Role[]): WaitingLine[] {
   if (!isElder(roles)) return [];
   const out: WaitingLine[] = [];
@@ -163,7 +163,7 @@ export function planLines(plans: readonly PlanApprovalRow[], roles: readonly Rol
       key: `plan-approve-${p.id}`,
       tab: 'planner',
       icon: 'programme',
-      text: `${plural(n, 'quoted item', 'quoted items')}${amt ? ` (${kwacha(amt)})` : ''} in ${p.title} to approve`,
+      text: `${plural(n, 'priced item', 'priced items')}${amt ? ` (${kwacha(amt)})` : ''} in ${p.title} to approve`,
     });
   }
   return out;

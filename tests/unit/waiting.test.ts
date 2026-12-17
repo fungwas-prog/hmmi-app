@@ -112,7 +112,7 @@ describe('visit reminders', () => {
 });
 
 describe('planner approval lines on Home', () => {
-  it('shows quoted WBS items waiting for Elders and hides them from non-Elders', async () => {
+  it('shows priced plan items waiting for Elders and hides them from non-Elders', async () => {
     const { planLines } = await import('../../shared/waiting');
     const plans = [
       {
@@ -153,7 +153,7 @@ describe('planner approval lines on Home', () => {
       },
     ];
     expect(planLines(plans, ['elder']).map((l) => [l.tab, l.text])).toEqual([
-      ['planner', '3 quoted items (K 4,200.00) in Overnight Prayer to approve'],
+      ['planner', '3 priced items (K 4,200.00) in Overnight Prayer to approve'],
     ]);
     expect(planLines(plans, ['member'])).toEqual([]);
   });

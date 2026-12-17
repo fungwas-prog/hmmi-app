@@ -388,14 +388,16 @@ describe('WBS rollup, blockers, programme branch and scoped assignments', () => 
     expect(elecRoll.endDate).toBe('2026-12-20');
     expect(elecRoll.overdueCount).toBe(1); // gen (12-14 < 12-16)
     expect(elecRoll.lateAfterEventCount).toBe(1); // mixer (12-20 > 12-18)
-    expect(elecRoll.needQuoteCount).toBe(1); // mixer (no quote)
+    // The price given is the quote: the mixer, priced, waits for the Elders like the rest.
+    expect(elecRoll.needQuoteCount).toBe(0);
+    expect(elecRoll.waitingApprovalCount).toBe(1); // mixer
     expect(elecRoll.unassignedCount).toBe(2); // mixer + dropped
     expect(elecRoll.health).toBe('blocked');
 
     const whole = rollupPlan(tasks, { today: '2026-12-16', eventDate: '2026-12-18' });
     expect(whole.est).toBe(4400); // 3600 + 800
-    expect(whole.waitingApprovalCount).toBe(1); // word (quoted, proposed)
-    expect(whole.waitingApprovalAmount).toBe(800);
+    expect(whole.waitingApprovalCount).toBe(2); // mixer and word (priced, proposed)
+    expect(whole.waitingApprovalAmount).toBe(2000);
     expect(whole.blockers.some((b) => b.kind === 'waiting-approval' && b.audience === 'elder')).toBe(true);
 
     // ProgrammeSheet pulls ordered leaves from the programme branch
@@ -470,5 +472,46 @@ describe('background plan summary', () => {
       waitingApprovalAmount: 1200,
       health: 'attention',
     });
+  });
+});
+
+describe('the programme and the budget come from the task tree', () => {
+  const t = (id: string, extra: Record<string, unknown> = {}) =>
+    ({ id, title: id, due: null, done: false, whoIds: [], whoOthers: [], ...extra }) as never;
+  it('puts each programme item on one line, a rota with its names', async () => {
+    const { programmeFromTree } = await import('../../shared/planner');
+    const tasks = [
+      t('prog', { title: 'Program', role: 'programme', order: 10 }),
+      t('open', { title: 'Opening Prayer', parentId: 'prog', order: 10, time: '19:00' }),
+      t('tr', { title: 'Translators Rosta', parentId: 'prog', order: 20 }),
+      t('s1', { title: 'Br. Shadreck', parentId: 'tr', order: 10 }),
+      t('s2', { title: 'Sr. Nyirongo', parentId: 'tr', order: 20 }),
+      t('ads', { title: 'Advertise', order: 20 }),
+    ];
+    const p = programmeFromTree(tasks);
+    expect(p.branch?.title).toBe('Program');
+    expect(p.lines.map((l) => [l.task.title, l.names])).toEqual([
+      ['Opening Prayer', []],
+      ['Translators Rosta', ['Br. Shadreck', 'Sr. Nyirongo']],
+    ]);
+    expect(programmeFromTree([t('ads')]).branch).toBeNull();
+  });
+  it('gathers priced items under their top-level task', async () => {
+    const { pricedByBranch } = await import('../../shared/planner');
+    const tasks = [
+      t('light', { title: 'Lighting', order: 10 }),
+      t('bulbs', { parentId: 'light', order: 10, budget: 300 }),
+      t('fans', { parentId: 'light', order: 20, budget: 900, status: 'approved' }),
+      t('cables', { parentId: 'light', order: 30 }),
+      t('hire', { title: 'Hire', order: 20 }),
+      t('gen', { parentId: 'hire', order: 10, budget: 1800, status: 'bought', spent: 1700, hired: true }),
+      t('ads', { title: 'Advertise', order: 30 }),
+    ];
+    expect(
+      pricedByBranch(tasks).map((g) => [g.top.title, g.items.map((x) => x.id), g.est, g.approved, g.spent]),
+    ).toEqual([
+      ['Lighting', ['bulbs', 'fans'], 1200, 900, 0],
+      ['Hire', ['gen'], 1800, 1800, 1700],
+    ]);
   });
 });

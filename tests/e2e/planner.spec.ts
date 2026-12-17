@@ -34,6 +34,12 @@ async function pick(scope: ReturnType<Page['getByRole']>, group: string, name: s
   await scope.getByRole('button', { name: `+ ${name}` }).click();
 }
 
+const row = (page: Page, title: string) => page.getByTestId('task').filter({ hasText: title }).first();
+const openCard = async (page: Page, title: string) => {
+  await row(page, title).getByRole('button', { name: title, exact: true }).click();
+  return page.getByTestId('node-card');
+};
+
 test('a plan’s team works on it by role; the church sees what is open to it', async ({ browser }, info) => {
   test.setTimeout(180_000);
   const base = info.project.use.baseURL;
@@ -48,53 +54,53 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   await pick(dlg, 'Project lead (can add the rest of the team)', 'Una Usher');
   await dlg.getByRole('button', { name: 'Start planning' }).click();
   await expect(pat.getByRole('heading', { name: 'Crossover Night Service' })).toBeVisible();
-  await expect(pat.getByTestId('programme-item')).toHaveCount(9);
-  await expect(pat.getByTestId('task')).toHaveCount(8);
+  // One tree under the plan: its 8 tasks, the Programme with its 9 items, and the 4 things to buy or hire.
+  await expect(pat.getByTestId('tree-root')).toContainText('Crossover Night Service');
+  await expect(pat.getByTestId('task')).toHaveCount(23);
+  await expect(pat.getByRole('tab')).toHaveText(['Tasks', 'Budget']);
+  await expect(pat.getByTestId('run-sheet')).toHaveText('0 of 9 confirmed ready · 0 done');
 
-  // The programme: reorder, and an item led by Una and the Elders.
-  await pat.getByRole('button', { name: 'Move Countdown up' }).click();
-  await expect(pat.getByTestId('programme-item').nth(5)).toContainText('Countdown');
-  await pat.getByRole('button', { name: '+ Programme item' }).click();
-  const item = pat.getByRole('dialog', { name: 'New programme item' });
-  await item.getByLabel('Item').fill('Holy Communion');
-  await pick(item, 'Who leads it', 'Una Usher');
-  await item.getByRole('group', { name: 'Who leads it' }).getByRole('searchbox').fill('The Elders');
+  // The programme is a task like any other: an item added under it, led by Una and the Elders.
+  await pat.getByRole('button', { name: 'Add an item under Programme', exact: true }).click();
+  const item = pat.getByRole('dialog');
+  await item.getByLabel('Item', { exact: true }).fill('Holy Communion');
+  await pick(item, 'Resources (who)', 'Una Usher');
+  await item.getByRole('group', { name: 'Resources (who)' }).getByRole('searchbox').fill('The Elders');
   await item.getByRole('button', { name: '+ “The Elders” (not in the app)' }).click();
   await item.getByRole('button', { name: 'Save' }).click();
-  await expect(pat.getByTestId('programme-item').last()).toContainText('Holy Communion · Una Usher, The Elders');
+  await expect(row(pat, 'Holy Communion')).toContainText('Una Usher, The Elders');
+  await expect(pat.getByTestId('run-sheet')).toHaveText('0 of 10 confirmed ready · 0 done');
 
-  // Sam gets the generator, and the fuel to buy; the Elder approves the fuel.
-  // On a phone the plan shows one part at a time: Programme, Tasks or Budget.
-  await pat.getByRole('tab', { name: 'Tasks' }).click();
-  const gen = pat.getByTestId('task').filter({ hasText: 'Generator' });
-  await gen.getByRole('button', { name: /^Edit Generator/ }).click();
-  const tdlg = pat.getByRole('dialog', { name: 'Task' });
-  await pick(tdlg, 'Resources (who)', 'Sam Sparky');
-  await tdlg.getByRole('button', { name: 'Save' }).click();
-  await expect(gen).toContainText('Sam Sparky');
+  // Sam gets the generator, and the fuel to buy; its price is the quote, and the Elder approves it.
+  await row(pat, 'Generator')
+    .getByRole('button', { name: /^Edit Generator/ })
+    .click();
+  await pick(pat.getByRole('dialog'), 'Resources (who)', 'Sam Sparky');
+  await pat.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(row(pat, 'Generator')).toContainText('Sam Sparky');
+  await row(pat, 'Fuel for the generator').getByRole('button', { name: 'Edit Fuel for the generator' }).click();
+  await pick(pat.getByRole('dialog'), 'Resources (who)', 'Sam Sparky');
+  await pat.getByRole('dialog').getByLabel('Budget (K)').fill('600');
+  await pat.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(row(pat, 'Fuel for the generator')).toContainText('Budget K 600.00');
+  let card = await openCard(pat, 'Fuel for the generator');
+  await card.getByRole('button', { name: '✓ Approve K 600.00' }).click();
+  await expect(card.getByRole('status')).toHaveText('Approved.');
+  await card.getByRole('button', { name: 'Close' }).click();
+  // The budget gathers the priced items from the tasks; there is no separate list to keep.
   await pat.getByRole('tab', { name: 'Budget' }).click();
-  const fuel = pat.getByTestId('budget-line').filter({ hasText: 'Fuel for the generator' });
-  await fuel.getByRole('button', { name: 'Edit Fuel for the generator' }).click();
-  const ldlg = pat.getByRole('dialog', { name: 'Budget line' });
-  await ldlg.getByLabel('Estimate (K)').fill('600');
-  await pick(ldlg, 'Who buys it', 'Sam Sparky');
-  await ldlg.getByRole('button', { name: 'Save' }).click();
-  await expect(fuel).toContainText('Waiting for approval');
-  // No approval before a quote for the price.
-  await expect(fuel.getByRole('button', { name: '✓ Approve' })).toHaveCount(0);
-  await expect(fuel).toContainText('Needs a price and a quote before approval');
-  await fuel.getByRole('button', { name: 'Edit Fuel for the generator' }).click();
-  await ldlg.getByLabel(/Quote/).fill('Puma Solwezi, 16 Dec');
-  await ldlg.getByRole('button', { name: 'Save' }).click();
-  await expect(fuel.getByTestId('quote')).toHaveText('Quote: Puma Solwezi, 16 Dec');
-  await fuel.getByRole('button', { name: '✓ Approve' }).click();
-  await expect(fuel).toContainText('Approved · Pat Admin');
+  await expect(pat.getByRole('button', { name: '+ Budget line' })).toHaveCount(0);
+  const buy = pat.getByTestId('budget-group').filter({ hasText: 'Things to buy or hire' });
+  await expect(buy).toContainText('Fuel for the generator');
+  await expect(buy).toContainText('K 600.00');
+  await expect(buy).toContainText('Approved');
 
   // Publish the programme sheet (logo, church name) to Home's calendar.
   await pat.getByRole('button', { name: 'Programme sheet' }).click();
   const sheet = pat.getByTestId('programme-sheet');
   await expect(sheet.getByRole('img', { name: 'HMMI logo' })).toBeVisible();
   await expect(sheet).toContainText("Heavenly Messengers Ministries Int'l");
+  await expect(sheet).toContainText('Holy Communion');
   await pat.getByLabel('Theme line (optional)').fill('Crossing over with God');
   await pat.getByRole('button', { name: 'Publish to everyone' }).click();
   await expect(pat.getByRole('status').filter({ hasText: 'Published' })).toBeVisible();
@@ -129,21 +135,16 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   await sam.getByTestId('plan').filter({ hasText: 'Crossover Night Service' }).click();
   await expect(sam.getByText('You are on the team: Electrician')).toBeVisible();
   await expect(sam.getByRole('button', { name: '+ Task' })).toHaveCount(0);
-  await expect(sam.getByRole('button', { name: '+ Programme item' })).toHaveCount(0);
-  await sam.getByRole('tab', { name: 'Tasks' }).click();
-  await expect(sam.getByTestId('task').filter({ hasText: 'Decorations' }).getByRole('checkbox')).toBeDisabled();
-  await sam.getByTestId('task').filter({ hasText: 'Generator' }).getByRole('checkbox').check();
-  await expect(sam.getByRole('heading', { name: 'Tasks (1/8)' })).toBeVisible();
-  await sam.getByRole('tab', { name: 'Budget' }).click();
-  const sfuel = sam.getByTestId('budget-line').filter({ hasText: 'Fuel for the generator' });
-  await sfuel.getByRole('button', { name: 'Bought' }).click();
-  await sam
-    .getByRole('dialog', { name: /Bought/ })
-    .getByLabel('What it cost (K)')
-    .fill('580');
-  const bought = sam.getByRole('dialog', { name: /Bought/ });
-  await bought.getByRole('combobox', { name: 'What it is' }).selectOption('Photo of what was bought');
-  await bought.getByLabel('Photo or PDF').setInputFiles({
+  await expect(row(sam, 'Decorations and lighting').getByRole('checkbox')).toBeDisabled();
+  await row(sam, 'Generator').getByRole('checkbox').check();
+  await expect(sam.getByRole('heading', { name: 'Tasks (1/22)' })).toBeVisible();
+  card = await openCard(sam, 'Fuel for the generator');
+  await card.getByLabel('Actual cost spent (K)').fill('580');
+  await card.getByRole('button', { name: /Mark bought/ }).click();
+  await expect(card).toContainText('Bought · Spent K 580.00');
+  await card.getByRole('button', { name: 'Quote and receipts' }).click();
+  await card.getByRole('combobox', { name: 'What it is' }).selectOption('Photo of what was bought');
+  await card.getByLabel('Photo or PDF').setInputFiles({
     name: 'fuel.png',
     mimeType: 'image/png',
     buffer: Buffer.from(
@@ -151,26 +152,22 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
       'base64',
     ),
   });
-  await expect(bought.getByTestId('attachment')).toContainText('Photo of what was bought');
-  await sam
-    .getByRole('dialog', { name: /Bought/ })
-    .getByRole('button', { name: 'Save' })
-    .click();
-  await expect(sfuel).toContainText('spent K 580.00');
+  await expect(card.getByTestId('attachment')).toContainText('Photo of what was bought');
+  await card.getByRole('button', { name: 'Close' }).click();
+  await sam.getByRole('tab', { name: 'Budget' }).click();
+  await expect(sam.getByTestId('budget-group').filter({ hasText: 'Things to buy or hire' })).toContainText('Bought');
   await expect.poll(async () => (await readAll('plans')).length).toBe(1);
 
-  // Zed, in the church but not on the team: the programme, not the budget or the tasks.
+  // Zed, in the church but not on the team: the published programme, not the budget or the tasks.
   const zed = await as(browser, base, 'zed@example.com');
   await openPlanner(zed);
   await zed.getByTestId('plan').filter({ hasText: 'Crossover Night Service' }).click();
-  await expect(zed.getByTestId('programme-item')).toHaveCount(10);
   await expect(zed.getByTestId('run-sheet')).toHaveCount(0);
-  await expect(zed.getByTestId('programme-item').last()).toContainText('Holy Communion · Una Usher, The Elders');
   await expect(zed.getByText('For the team.')).toHaveCount(2);
-  await expect(zed.getByRole('button', { name: '+ Programme item' })).toHaveCount(0);
   await zed.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Home' }).click();
   await zed.getByRole('button', { name: 'Programme' }).click();
   await expect(zed.getByTestId('programme-sheet')).toContainText('Crossing over with God');
+  await expect(zed.getByTestId('programme-sheet')).toContainText('Holy Communion');
 });
 
 test('a funded project from its template; filters; a copy of a plan; removing works with no signal', async ({
@@ -188,27 +185,29 @@ test('a funded project from its template; filters; a copy of a plan; removing wo
   await dlg.getByRole('button', { name: 'Start planning' }).click();
   await expect(pat.getByRole('heading', { name: 'Church roof' })).toBeVisible();
   await expect(pat.getByText('Project · Building Fund')).toBeVisible();
-  await expect(pat.getByTestId('task')).toHaveCount(4);
-  await expect(pat.getByTestId('budget-line')).toHaveCount(3);
+  // A project opens on its budget: nothing priced yet.
+  await expect(pat.getByTestId('wbs-budget-lens')).toContainText('No prices yet');
+  await pat.getByRole('tab', { name: 'Tasks' }).click();
+  // Its 4 tasks, and the 3 things to buy under one task.
+  await expect(pat.getByTestId('task')).toHaveCount(8);
 
-  // Removing a budget line with no signal: gone once the signal returns.
-  await pat.getByRole('tab', { name: 'Budget' }).click();
+  // Removing an item with no signal: gone once the signal returns.
   await pat.context().setOffline(true);
-  const transport = pat.getByTestId('budget-line').filter({ hasText: 'Transport and delivery' });
-  await transport.getByRole('button', { name: /Remove/ }).click();
-  await transport.getByRole('button', { name: /Remove/ }).click();
-  await expect(pat.getByTestId('budget-line')).toHaveCount(2);
+  const transport = row(pat, 'Transport and delivery');
+  await transport.getByRole('button', { name: 'Remove Transport and delivery' }).click();
+  await transport.getByRole('button', { name: 'Remove Transport and delivery' }).click();
+  await expect(pat.getByTestId('task')).toHaveCount(7);
   await pat.context().setOffline(false);
   await expect
     .poll(
       async () => {
         // The plan may still be on its way from this phone's outbox.
         const plan = (await readAll('plans')).find((p) => p.data.title === 'Church roof');
-        return plan ? (await readAll(`plans/${plan.id}/budget`)).length : -1;
+        return plan ? (await readAll(`plans/${plan.id}/tasks`)).length : -1;
       },
       { timeout: 30_000 },
     )
-    .toBe(2);
+    .toBe(7);
 
   // The list: projects and events apart.
   await pat.getByRole('button', { name: '‹ All plans' }).click();
@@ -218,7 +217,7 @@ test('a funded project from its template; filters; a copy of a plan; removing wo
   await expect(pat.getByTestId('plan').filter({ hasText: 'Church roof' })).toHaveCount(0);
   await pat.getByRole('button', { name: 'All', exact: true }).click();
 
-  // A copy of the project: its tasks and budget come along.
+  // A copy of the project: its tasks come along, in their tree.
   await pat.getByRole('button', { name: '+ New plan' }).click();
   dlg = pat.getByRole('dialog', { name: 'New plan' });
   await dlg.getByLabel('Start from').selectOption({ label: 'Church roof (2027)' });
@@ -227,8 +226,8 @@ test('a funded project from its template; filters; a copy of a plan; removing wo
   await dlg.getByLabel('Target date').fill('2027-12-31');
   await dlg.getByRole('button', { name: 'Start planning' }).click();
   await expect(pat.getByRole('heading', { name: 'Church roof, phase 2' })).toBeVisible();
-  await expect(pat.getByTestId('task')).toHaveCount(4);
-  await expect(pat.getByTestId('budget-line')).toHaveCount(2);
+  await pat.getByRole('tab', { name: 'Tasks' }).click();
+  await expect(pat.getByTestId('task')).toHaveCount(7);
 });
 
 test('the overnight programme: moderators confirm who is ready, then tick it off as it runs', async ({
@@ -249,8 +248,7 @@ test('the overnight programme: moderators confirm who is ready, then tick it off
   await pick(dlg, 'Project lead (can add the rest of the team)', 'Una Usher');
   await dlg.getByRole('button', { name: 'Start planning' }).click();
   await expect(pat.getByRole('heading', { name: 'Overnight Prayer Programme' })).toBeVisible();
-  await expect(pat.getByTestId('programme-item')).toHaveCount(8);
-  await expect(pat.getByTestId('budget-line')).toHaveCount(10);
+  await expect(pat.getByTestId('run-sheet')).toHaveText('0 of 8 confirmed ready · 0 done');
   // Offered in Check-In on its night.
   await expect
     .poll(async () =>
@@ -260,7 +258,7 @@ test('the overnight programme: moderators confirm who is ready, then tick it off
     )
     .toContainEqual(['Overnight Prayer Programme', today, '19:00', '05:00']);
 
-  // Una makes Sam a moderator.
+  // Una makes Sam a moderator, and Zed a budget contributor for the things to buy.
   const una = await as(browser, base, 'una@example.com');
   await openPlanner(una);
   await una.getByTestId('plan').filter({ hasText: 'Overnight Prayer Programme' }).click();
@@ -274,23 +272,28 @@ test('the overnight programme: moderators confirm who is ready, then tick it off
   await team.getByRole('button', { name: '+ Add 1' }).click();
   await team.getByRole('button', { name: 'Save team' }).click();
   await expect(team.getByRole('status')).toHaveText('Saved.');
+  await una.keyboard.press('Escape');
+  await row(una, 'Things to buy or hire').getByRole('button', { name: 'Edit Things to buy or hire' }).click();
+  await pick(una.getByRole('dialog'), 'Resources (who)', 'Zed Member');
+  await una.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(row(una, 'Things to buy or hire')).toContainText('Zed Member');
 
-  // Zed keeps only his own lines: adds and prices one; the others are not his to change.
+  // Zed adds and prices an item of his own under it; the others are not his to change.
   const zed = await as(browser, base, 'zed@example.com');
   await openPlanner(zed);
   await zed.getByTestId('plan').filter({ hasText: 'Overnight Prayer Programme' }).click();
-  await zed.getByRole('tab', { name: 'Budget' }).click();
   await expect(zed.getByRole('button', { name: 'Edit Speakers ×2' })).toHaveCount(0);
-  await expect(zed.getByRole('button', { name: /Ask Treasury|Approve/ })).toHaveCount(0);
-  await zed.getByRole('button', { name: '+ Budget line' }).click();
-  const zl = zed.getByRole('dialog', { name: 'New budget line' });
-  await zl.getByLabel('For', { exact: true }).fill('Rope and bucket');
-  await zl.getByLabel('Estimate (K)').fill('150');
+  await zed.getByRole('button', { name: 'Add an item under Things to buy or hire' }).click();
+  const zl = zed.getByRole('dialog');
+  await zl.getByLabel('Item', { exact: true }).fill('Rope and bucket');
+  await zl.getByLabel('Budget (K)').fill('150');
   await zl.getByRole('button', { name: 'Save' }).click();
-  const rope = zed.getByTestId('budget-line').filter({ hasText: 'Rope and bucket' });
-  await expect(rope).toContainText('Waiting for approval');
-  await expect(rope).toContainText('Zed Member');
-  await expect(rope.getByRole('button', { name: 'Edit Rope and bucket' })).toBeVisible();
+  await expect(row(zed, 'Rope and bucket')).toContainText('Zed Member');
+  await expect(row(zed, 'Rope and bucket')).toContainText('Budget K 150.00');
+  const zcard = await openCard(zed, 'Rope and bucket');
+  await expect(zcard).toContainText('Waiting for approval');
+  await expect(zcard.getByRole('button', { name: /Approve/ })).toHaveCount(0);
+  await zcard.getByRole('button', { name: 'Close' }).click();
   await expect(zed.getByRole('button', { name: 'Changes on this phone' }).getByRole('img')).toHaveAccessibleName(
     'Up to date',
     { timeout: 15_000 },
@@ -303,45 +306,36 @@ test('the overnight programme: moderators confirm who is ready, then tick it off
   await expect(sam.getByText('You are on the team: Moderator')).toBeVisible();
   const sheet = sam.getByTestId('run-sheet');
   await expect(sheet).toHaveText('0 of 8 confirmed ready · 0 done');
-  const inter = sam.getByTestId('programme-item').filter({ hasText: 'Intercession' });
-  await inter.getByRole('button', { name: 'Not confirmed' }).click();
-  await expect(inter.getByRole('button', { name: '✓ Ready' })).toBeVisible();
+  await row(sam, 'Intercession').getByRole('button', { name: 'Confirm' }).click();
+  await expect(row(sam, 'Intercession').getByRole('button', { name: '✓ Confirmed' })).toBeVisible();
   await expect(sheet).toHaveText('1 of 8 confirmed ready · 0 done');
+  // Not his to tick outside the programme.
+  await expect(row(sam, 'Speakers ×2').getByRole('checkbox')).toBeDisabled();
 
-  // On the night: ticked off as it happens, a note, and an item added as it happens.
-  const start = sam.getByTestId('programme-item').filter({ hasText: 'Start: opening prayer' });
-  await start.getByRole('checkbox', { name: /done/ }).check();
-  await expect(start).toContainText(/Done \d\d:\d\d/);
+  // On the night: ticked off as it happens (Up next), and a note on an item.
+  const next = sam.getByTestId('up-next');
+  await expect(next).toContainText('Start: opening prayer');
+  await next.getByRole('button', { name: '✓ Done' }).click();
+  await expect(next).toContainText('Intercession');
   await expect(sheet).toHaveText('2 of 8 confirmed ready · 1 done');
-  await inter.getByRole('button', { name: 'Edit Intercession' }).click();
-  const ed = sam.getByRole('dialog', { name: 'Programme item' });
-  await ed.getByLabel('Notes').fill('Martin stood in for Mike');
-  await ed.getByRole('button', { name: 'Save' }).click();
-  await expect(inter).toContainText('Martin stood in for Mike');
-  await expect(inter.getByRole('button', { name: '✓ Ready' })).toBeVisible();
-  await sam.getByRole('button', { name: '+ Programme item' }).click();
-  const add = sam.getByRole('dialog', { name: 'New programme item' });
-  await expect(add.getByLabel('Time')).toHaveValue(/\d\d:\d\d/);
-  await add.getByLabel('Item').fill('Special song by the youth');
-  await add.getByRole('button', { name: 'Save' }).click();
-  await expect(sam.getByTestId('programme-item')).toHaveCount(9);
-  await expect(sheet).toHaveText('2 of 9 confirmed ready · 1 done');
+  await expect(sam.getByTestId('run-pacing')).toBeVisible();
+  const scard = await openCard(sam, 'Intercession');
+  await scard.getByLabel('Team notes').fill('Martin stood in for Mike');
+  await scard.getByRole('button', { name: 'Save notes' }).click();
+  await expect(scard.getByRole('status')).toHaveText('Notes saved.');
+  await scard.getByRole('button', { name: 'Close' }).click();
 
   // Una and Zed (both on the team) see the run sheet and the moderators' notes as it happens; it is saved.
-  await expect(
-    una.getByTestId('programme-item').filter({ hasText: 'Start: opening prayer' }).getByRole('checkbox'),
-  ).toBeChecked();
-  await zed.getByRole('tab', { name: 'Programme' }).click();
-  await expect(zed.getByTestId('run-sheet')).toHaveText('2 of 9 confirmed ready · 1 done');
-  const zInter = zed.getByTestId('programme-item').filter({ hasText: 'Intercession' });
-  await expect(zInter).toContainText('Ready');
-  await expect(zInter).toContainText('Martin stood in for Mike');
+  await expect(row(una, 'Start: opening prayer').getByRole('checkbox')).toBeChecked();
+  await expect(zed.getByTestId('run-sheet')).toHaveText('2 of 8 confirmed ready · 1 done');
+  const zcard2 = await openCard(zed, 'Intercession');
+  await expect(zcard2).toContainText('Martin stood in for Mike');
   await expect
     .poll(async () => {
       const plan = (await readAll('plans')).find((p) => p.data.title === 'Overnight Prayer Programme');
       if (!plan) return null;
-      const items = await readAll(`plans/${plan.id}/programme`);
-      return items.filter((x) => x.data.done === true).map((x) => /^\d\d:\d\d$/.test(String(x.data.doneAt)));
+      const items = await readAll(`plans/${plan.id}/tasks`);
+      return items.filter((x) => x.data.done === true).map((x) => /^\d\d:\d\d$/.test(String(x.data.doneTime)));
     })
     .toEqual([true]);
 });
@@ -357,13 +351,14 @@ test('a project can wait for its target date until its resources are known', asy
   await expect(pat.getByRole('heading', { name: 'Church building painting' })).toBeVisible();
   await expect(pat.getByText('Target date: not set yet (when the resources are ready)')).toBeVisible();
   await expect(pat.getByText('no target date yet')).toBeVisible();
-  await expect(pat.getByTestId('task')).toHaveCount(4);
+  // Its 4 tasks, and the 3 things to buy under one more.
+  await expect(pat.getByTestId('task')).toHaveCount(8);
   await expect
     .poll(async () => {
       const plan = (await readAll('plans')).find((p) => p.data.title === 'Church building painting');
       return plan ? [plan.data.date, (await readAll(`plans/${plan.id}/tasks`)).map((t) => t.data.due)] : null;
     })
-    .toEqual([null, [null, null, null, null]]);
+    .toEqual([null, Array(8).fill(null)]);
 });
 
 test('tasks as a tree: items under a task, what each needs, and % done from completed tasks', async ({
@@ -434,9 +429,10 @@ test('tasks as a tree: items under a task, what each needs, and % done from comp
   const card = pat.getByTestId('node-card');
   await expect(card.getByRole('navigation', { name: 'Path' })).toContainText('Youth rally');
   await expect(card.getByRole('navigation', { name: 'Path' })).toContainText('Advertise');
-  await card.getByLabel(/Quote/).fill('Sol Radio rate card, 16 Dec');
-  await card.getByRole('button', { name: 'Save price & quote' }).click();
-  await expect(card.getByRole('status')).toContainText('ready for Elders');
+  // The price is the quote (where it came from is optional); the Elders may approve it as it is.
+  await card.getByLabel('Where from (optional)').fill('Sol Radio rate card, 16 Dec');
+  await card.getByRole('button', { name: 'Save price' }).click();
+  await expect(card.getByRole('status')).toContainText('waiting for the Elders');
   await card.getByRole('button', { name: /Approve K 300.00/ }).click();
   await expect(card.getByRole('status')).toHaveText('Approved.');
   await card.getByLabel('Actual cost spent (K)').fill('280');
@@ -453,16 +449,15 @@ test('tasks as a tree: items under a task, what each needs, and % done from comp
   await expect(lens).toContainText('Radio');
   await expect(lens).toContainText('Flyers');
   await expect(lens).toContainText('Spent K 280.00');
+  await expect(pat.getByTestId('budget-group').filter({ hasText: 'Advertise' })).toContainText('Radio');
 
   // "Make programme" becomes the Order of Service: the Programme tab runs from its items.
   await pat.getByRole('tab', { name: 'Tasks' }).click();
   await row('Make programme').getByRole('button', { name: 'Edit Make programme' }).click();
   await pat.getByRole('dialog').getByLabel('Order of Service (Programme branch)').check();
   await pat.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
-  await pat.getByRole('tab', { name: 'Programme' }).click();
-  const items = pat.getByTestId('programme-item');
-  await expect(items).toHaveCount(2);
-  await expect(items.first()).toContainText('Opening prayer');
+  // Its run sheet sits above the tasks.
+  await expect(pat.getByRole('heading', { name: 'Run sheet · Make programme' })).toBeVisible();
   await expect(pat.getByTestId('run-sheet')).toHaveText('1 of 2 confirmed ready · 0 done');
   const next = pat.getByTestId('up-next');
   await expect(next).toContainText('Opening prayer');
@@ -472,7 +467,6 @@ test('tasks as a tree: items under a task, what each needs, and % done from comp
   // Months before the day there is no pacing to show.
   await expect(pat.getByTestId('run-pacing')).toHaveCount(0);
   await expect(pat.getByTestId('run-sheet')).toHaveText('1 of 2 confirmed ready · 1 done');
-  await pat.getByRole('tab', { name: 'Tasks' }).click();
   await expect(row('Make programme').getByTestId('branch-progress')).toHaveText('50% · 1/2');
 
   // Removing a task removes its items too (an Elder may, even an approved one).

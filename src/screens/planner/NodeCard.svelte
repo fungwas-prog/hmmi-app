@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import Modal from '../../lib/Modal.svelte';
   import Icon from '../../lib/Icon.svelte';
+  import Attachments from '../../lib/Attachments.svelte';
   import { kwacha, parseAmount } from '../../../shared/finance';
   import {
     LINE_STATUS,
@@ -21,7 +22,13 @@
     eventDate,
     elder,
     canTasks,
+    canBudget = false,
     isMine,
+    canTick = false,
+    uid,
+    planId,
+    request = '',
+    asked = 0,
     who,
     short,
     onselect,
@@ -30,6 +37,7 @@
     ontoggle,
     onconfirm,
     onsaveleaf,
+    onask,
     onclose,
   }: {
     node: TaskNode;
@@ -39,7 +47,16 @@
     eventDate: string | null;
     elder: boolean;
     canTasks: boolean;
+    canBudget?: boolean;
     isMine: boolean;
+    /** May tick it done, confirm it and add notes (a moderator, on the programme's items). */
+    canTick?: boolean;
+    uid: string;
+    planId: string;
+    /** Where this item's request to the Treasury has got to, if one was made. */
+    request?: string;
+    /** What has been asked of the Treasury for it so far. */
+    asked?: number;
     who: (t: PlanTask) => string;
     short: (d: string) => string;
     onselect: (id: string) => void;
@@ -48,12 +65,14 @@
     ontoggle: (t: PlanTask) => void;
     onconfirm: (t: PlanTask) => void;
     onsaveleaf: (t: PlanTask, change: Record<string, unknown>, label: string) => Promise<void>;
+    onask?: (t: PlanTask) => void;
     onclose: () => void;
   } = $props();
 
   const t = $derived(node.task);
   const r = $derived(rollupNode(node, { today, eventDate }));
   const canTouch = $derived(canTasks || isMine);
+  const canMark = $derived(canTouch || canTick);
   const st = $derived(t.status ?? 'proposed');
   const words = $derived(t.hired ? { doing: 'Hiring', done: 'Hired', who: 'Who hires it' } : lineWords(t.title));
 
@@ -64,6 +83,7 @@
   let hiredFlag = $state(false);
   let spentText = $state('');
   let saving = $state(false);
+  let showFiles = $state(false);
   let savedMsg = $state('');
 
   // Filled in when a different item is opened (not on every change to this one, which would
@@ -80,6 +100,7 @@
       hiredFlag = t.hired === true;
       spentText = t.spent != null ? String(t.spent) : t.budget ? String(t.budget) : '';
       savedMsg = '';
+      showFiles = false;
     });
   });
 
@@ -115,7 +136,7 @@
       `Cost: ${t.title}`,
     );
     saving = false;
-    savedMsg = amt > 0 && q ? 'Price and quote saved — ready for Elders.' : 'Saved.';
+    savedMsg = amt > 0 ? 'Price saved — waiting for the Elders.' : 'Saved.';
   }
 
   async function decide(next: 'approved' | 'rejected') {
@@ -234,7 +255,7 @@
       </div>
     {:else}
       <!-- Leaf node (lowest level): simplified mobile controls for assigned person -->
-      {#if canTouch}
+      {#if canMark}
         <div class="quick-acts">
           <button type="button" class="btn" class:btn-primary={t.done} onclick={() => ontoggle(t)}>
             {t.done ? '✓ Done' : 'Mark done'}
@@ -245,7 +266,7 @@
         </div>
       {/if}
 
-      {#if canTouch}
+      {#if canMark}
         <form class="sec" onsubmit={saveNotes}>
           <label class="stack">
             Team notes
@@ -263,20 +284,21 @@
         <p class="note-view">{t.notes}</p>
       {/if}
 
-      <!-- Leaf-only Cost, Quote & Approval -->
-      <details class="cost-box" open={Boolean(t.budget && t.budget > 0) || Boolean(t.quote)}>
+      <!-- Leaf only: the price (which is the quote), the Elders' approval, the Treasury, what it cost -->
+      <details class="cost-box" open={Boolean(t.budget && t.budget > 0) || Boolean(t.quote) || st !== 'proposed'}>
         <summary>
-          <span>Cost & quote</span>
+          <span>Price</span>
           <span class="muted">
-            {t.budget ? `${kwacha(t.budget)} · ${st === 'bought' ? words.done : LINE_STATUS[st]}` : 'No cost'}
+            {t.budget ? `${kwacha(t.budget)} · ${st === 'bought' ? words.done : LINE_STATUS[st]}` : 'No price yet'}
           </span>
         </summary>
+        {#if t.quote && !(canTouch && st !== 'bought')}<p class="muted">From: {t.quote}</p>{/if}
 
         {#if canTouch && st !== 'bought'}
           <form class="sec" onsubmit={saveCost}>
             <div class="two">
               <label class="stack">
-                Estimate (K)
+                Price quoted (K)
                 <input bind:value={budgetText} inputmode="decimal" placeholder="0" autocomplete="off" />
               </label>
               <label class="check">
@@ -284,16 +306,16 @@
               </label>
             </div>
             <label class="stack">
-              Quote (shop or who checked)
+              Where from (optional)
               <input
                 bind:value={quoteText}
                 maxlength="300"
-                placeholder="e.g. Kansanshi Hire · checked by Sam"
+                placeholder="e.g. Solwezi Hardware · checked by Br. Jones"
                 autocomplete="off"
               />
             </label>
             <div class="row-end">
-              <button class="btn small" disabled={saving}>Save price & quote</button>
+              <button class="btn small" disabled={saving}>Save price</button>
             </div>
           </form>
         {/if}
@@ -307,8 +329,6 @@
               <button type="button" class="btn small" disabled={saving} onclick={() => decide('rejected')}>
                 Turn down
               </button>
-            {:else}
-              <p class="muted">Add a quote before approving this cost.</p>
             {/if}
           </div>
         {/if}
@@ -325,8 +345,37 @@
           </form>
         {/if}
 
+        {#if st === 'approved' && onask && (canBudget || isMine)}
+          <div class="row-end">
+            <button type="button" class="btn small" onclick={() => onask(t)}>
+              <Icon name="cash" size={16} /> Ask the Treasury
+            </button>
+          </div>
+        {/if}
+        {#if asked > 0 || t.requestId}
+          <p class="muted" data-testid="item-request">
+            {asked > 0 ? `Asked of the Treasury ${kwacha(asked)}` : 'Asked of the Treasury'}{t.requestId
+              ? ` · ${t.requestId}${request ? ` (${request})` : ''}`
+              : ''}
+          </p>
+        {/if}
+
         {#if st === 'bought' && t.spent != null}
           <p class="ok-line">✓ {words.done} · Spent {kwacha(t.spent)}</p>
+        {/if}
+
+        <button type="button" class="btn small" aria-expanded={showFiles} onclick={() => (showFiles = !showFiles)}>
+          <Icon name="attach" size={16} /> Quote and receipts
+        </button>
+        {#if showFiles}
+          <Attachments
+            {uid}
+            collectionPath="plans/{planId}/tasks/{t.id}/files"
+            storagePrefix="plans/{planId}/{t.id}"
+            canAdd={canTasks || isMine}
+            labels={['Quotation', 'Receipt', 'Photo of what was bought', 'Other']}
+            title="Quote and receipts"
+          />
         {/if}
       </details>
     {/if}
@@ -542,6 +591,20 @@
     border-radius: var(--radius);
     padding: 0.55rem 0.7rem;
     background: var(--c-bg);
+  }
+  .cost-box[open] {
+    display: grid;
+    gap: 0.6rem;
+  }
+  /* A label above its box (notes, price, where from). */
+  .stack {
+    display: grid;
+    gap: 0.3rem;
+  }
+  .stack textarea,
+  .stack input {
+    width: 100%;
+    box-sizing: border-box;
   }
   .cost-box summary {
     display: flex;

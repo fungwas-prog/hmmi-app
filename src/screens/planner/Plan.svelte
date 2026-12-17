@@ -40,8 +40,8 @@
     taskTree,
     assignedTasksFor,
     planProgress,
-    pricedLeavesFromTree,
-    programmeItemsFromTree,
+    programmeFromTree,
+    pricedByBranch,
     rollupNode,
     rollupPlan,
     planSummaryFrom,
@@ -106,8 +106,8 @@
   );
   // Phones show one part at a time.
   // A project opens on its budget (and so does a plan whose programme this person cannot see).
-  let tab = $state<'programme' | 'tasks' | 'budget'>(
-    untrack(() => ((plan.kind === 'project' || !see.programme) && see.budget ? 'budget' : 'programme')),
+  let tab = $state<'tasks' | 'budget'>(
+    untrack(() => ((plan.kind === 'project' || !see.tasks) && see.budget ? 'budget' : 'tasks')),
   );
   const mine = (w: { whoIds: string[] }) => w.whoIds.includes(personId);
   let teamOpen = $state(false);
@@ -120,7 +120,8 @@
   let reqStatus = $state<Record<string, RequestStatus>>({});
   let totals = $state<Totals>(totalsFrom(undefined));
   let gifts = $state<(Allocation & { id: string })[]>([]);
-  let asking = $state<(BudgetLine & { text: string }) | null>(null);
+  // A request to the Treasury, for an old budget line or (fromTask) an item in the task tree.
+  let asking = $state<(BudgetLine & { text: string; fromTask?: boolean }) | null>(null);
   let editProg = $state<ProgrammeItem | null>(null);
   let editTask = $state<PlanTask | null>(null);
   let editLine = $state<(BudgetLine & { text: string }) | null>(null);
@@ -149,7 +150,6 @@
   const spentTotal = $derived(budget.reduce((t, l) => t + (l.spent ?? 0), 0));
   // Waiting for the Elders: priced and quoted. Lines still needing a quote are counted apart.
   const waiting = $derived(budget.filter((l) => l.status === 'proposed' && quoted(l)));
-  const needQuote = $derived(budget.filter((l) => l.status === 'proposed' && !quoted(l)));
   const reminders = $derived(remindersFor(tasks, programme, budget));
   const guests = $derived(guestReminders(tasks, programme, budget));
   let copiedGuest = $state('');
@@ -325,11 +325,12 @@
         .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
     });
   });
-  const stillNeeded = $derived(Math.max(0, approvedTotal - totals.confirmed));
   const GIFT_STATUS = { confirmed: 'Confirmed', pending: 'Waiting for a second Treasurer', voided: 'Voided' } as const;
 
   // Where each line's request to the Treasury has got to, kept up to date (for those who may see it).
-  const requestIds = $derived([...new Set(budget.map((b) => b.requestId).filter((x): x is string => !!x))].join(','));
+  const requestIds = $derived(
+    [...new Set([...budget, ...tasks].map((b) => b.requestId).filter((x): x is string => !!x))].sort().join(','),
+  );
   $effect(() => {
     const ids = requestIds ? requestIds.split(',') : [];
     const offs: (() => void)[] = [];
@@ -399,19 +400,6 @@
   };
 
   // ---- Programme ----
-  function newItem() {
-    const last = sorted.at(-1);
-    // On the day, an item added as it happens gets the time now.
-    editProg = {
-      id: '',
-      order: (last?.order ?? 0) + 10,
-      time: plan.date === today || plan.date === addDays(today, -1) ? clock() : '',
-      item: '',
-      whoIds: [],
-      whoOthers: [],
-      notes: '',
-    };
-  }
   // Everything an item keeps, so a change to one part never drops another.
   const itemData = (p: ProgrammeItem, change: Partial<ProgrammeItem> = {}) => {
     const x = { ...p, ...change };
@@ -521,6 +509,8 @@
   // All tasks, or just this person's part (their items and everything under a task they own).
   let taskScope = $state<'all' | 'mine'>('all');
   const planRollup = $derived(rollupPlan(tasks, { today, eventDate: plan.date || null }));
+  // For a project: what the approved items and lines still need beyond the gifts confirmed.
+  const stillNeeded = $derived(Math.max(0, approvedTotal + planRollup.approved - totals.confirmed));
   const myScoped = $derived(assignedTasksFor(tasks, personId));
   const visibleTree = $derived(taskScope === 'mine' && myScoped.length ? taskTree(myScoped) : tree);
   let activeNodeId = $state<string | null>(null);
@@ -563,7 +553,8 @@
     editTask = {
       id: '',
       title: '',
-      whoIds: [],
+      // A budget contributor's own item (the Deacons' candles, say) is given to them.
+      whoIds: canTasks ? [] : [personId],
       whoOthers: [],
       due: '',
       done: false,
@@ -678,9 +669,27 @@
     const amount = parseAmount(asking.text) ?? 0;
     return { amount, ...checkRequest(amount, asking, totals, false) };
   });
-  function openAsk(l: BudgetLine) {
+  function openAsk(l: BudgetLine, fromTask = false) {
     const left = Math.max(0, Math.round((l.amount - (totals.requested[l.id] ?? 0)) * 100) / 100);
-    asking = { ...l, text: left ? String(left) : '' };
+    asking = { ...l, text: left ? String(left) : '', fromTask };
+  }
+  // An approved item in the tree, asked for like a budget line.
+  function openAskTask(t: PlanTask) {
+    openAsk(
+      {
+        id: t.id,
+        item: t.title,
+        amount: t.budget ?? 0,
+        whoIds: t.whoIds,
+        whoOthers: t.whoOthers,
+        status: t.status ?? 'approved',
+        decidedBy: t.decidedBy ?? null,
+        spent: t.spent ?? null,
+        requestId: t.requestId ?? null,
+        quote: t.quote ?? null,
+      },
+      true,
+    );
   }
   async function askTreasury(e: SubmitEvent) {
     e.preventDefault();
@@ -704,6 +713,7 @@
         planId: plan.id,
         budgetLineId: l.id,
         lineAmount: l.amount,
+        ...(l.fromTask ? { fromTask: true } : {}),
         status: 'submitted',
       },
       byFields: ['requestedBy'],
@@ -712,7 +722,10 @@
     });
     notifyOthers('expense', id);
     void refreshProject(plan.id, `expenseRequests/${id}`);
-    await put(`budget/${l.id}`, lineData(l, { requestId: id }), `Budget: ${l.item}`);
+    if (l.fromTask) {
+      const t = tasks.find((x) => x.id === l.id);
+      if (t) await tick(t, { requestId: id }, `Treasury: ${l.item}`);
+    } else await put(`budget/${l.id}`, lineData(l, { requestId: id }), `Budget: ${l.item}`);
     reqStatus = { ...reqStatus, [id]: 'submitted' };
     asking = null;
     say(`Sent to the Treasury as ${id}`);
@@ -775,13 +788,24 @@
     });
     editPlan = null;
   }
-  // Unified WBS Programme branch & Budget lens (falls back cleanly to legacy subcollections).
-  const treeProg = $derived(programmeItemsFromTree(tasks));
-  const useTreeProg = $derived(treeProg.length > 0 && sorted.length === 0);
-  const treePriced = $derived(pricedLeavesFromTree(tasks));
+  // The programme is the task marked as the Order of Service (older plans keep their own list),
+  // and the budget is gathered from the priced items in the tasks.
+  const progTree = $derived(programmeFromTree(tasks));
+  const treeProgTitle = $derived(progTree.branch?.title ?? 'Programme');
+  // The moderators (the programme right) tick and confirm everything in the programme's branch.
+  const progIds = $derived(new Set(progTree.branch ? branchIds(tasks, progTree.branch.id) : []));
+  const canTick = (t: PlanTask) => canTasks || mine(t) || (canProg && progIds.has(t.id));
+  // The run sheet: the programme's own items (a rota's names are ticked in the tasks).
+  const treeProg = $derived(progTree.lines.filter((l) => !l.names.length).map((l) => l.task));
+  const useTreeProg = $derived(progTree.lines.length > 0 && sorted.length === 0);
+  const budgetGroups = $derived(pricedByBranch(tasks));
   const sheetItems = $derived(
     useTreeProg
-      ? treeProg.map((t) => ({ time: t.time ?? null, item: t.title, who: who(t) || null }))
+      ? progTree.lines.map((l) => ({
+          time: l.task.time ?? null,
+          item: l.task.title,
+          who: (l.names.length ? l.names.join(', ') : who(l.task)) || null,
+        }))
       : sorted.map((p) => ({ time: p.time, item: p.item, who: who(p) || null })),
   );
   const liveRunItems = $derived(
@@ -923,7 +947,7 @@
   {/snippet}
 
   <div class="tabs" role="tablist" aria-label="Parts of the plan">
-    {#each [['programme', 'Programme'], ['tasks', 'Tasks'], ['budget', 'Budget']] as [k, label] (k)}
+    {#each [['tasks', 'Tasks'], ['budget', 'Budget']] as [k, label] (k)}
       <button role="tab" aria-selected={tab === k} class:on={tab === k} onclick={() => (tab = k as typeof tab)}>
         {label}
       </button>
@@ -931,12 +955,11 @@
   </div>
 
   <div class="parts" data-tab={tab}>
-    {#if !see.programme}{@render locked('Programme')}{:else}
-      <section class="card part-programme" aria-labelledby="prog-title">
-        <h3 id="prog-title">Programme</h3>
-        {#if !sorted.length && !useTreeProg}
-          <p class="muted">No items yet.</p>
-        {:else if onTeam}
+    <!-- The programme is a branch of the tasks; on the team, its run sheet sits above them. -->
+    {#if see.tasks && (onTeam || elder) && (sorted.length || useTreeProg)}
+      <section class="card part-tasks" aria-labelledby="prog-title">
+        <h3 id="prog-title">Run sheet{useTreeProg ? ` · ${treeProgTitle}` : ' · Programme'}</h3>
+        {#if onTeam || elder}
           {@const rs = useTreeProg ? treeProgSheet : sheetNow}
           <div class="run-top">
             <p class="muted" data-testid="run-sheet">
@@ -988,42 +1011,6 @@
             </div>
           {/if}
         {/if}
-        {#if useTreeProg}
-          <ol class="prog">
-            {#each treeProg as t (t.id)}
-              <li data-testid="programme-item" class:done={t.done}>
-                {#if canProg || canTasks || mine(t)}
-                  <label class="tick-hit">
-                    <input
-                      type="checkbox"
-                      class="tick"
-                      checked={t.done}
-                      onchange={() => saveLeaf(t, { done: !t.done }, `${t.done ? 'Not done' : 'Done'}: ${t.title}`)}
-                      aria-label="{t.title}: done"
-                    />
-                  </label>
-                {:else if t.done}<span class="tick-done" aria-label="Done">✓</span>{/if}
-                <span class="time">{t.time ?? ''}</span>
-                <span class="what">
-                  <button type="button" class="ttitle-btn" onclick={() => (activeNodeId = t.id)}>
-                    <b>{t.title}</b>
-                  </button>{#if who(t)}<span class="muted">{` · ${who(t)}`}</span>{/if}
-                  {#if t.done}<span class="badge ok">
-                      Done{t.doneTime ? ` ${t.doneTime}` : ''}
-                    </span>{:else if canProg || canTasks || mine(t)}<button
-                      class="chip"
-                      class:on={t.confirmed}
-                      aria-pressed={t.confirmed === true}
-                      onclick={() => toggleConfirmed(t)}
-                    >
-                      {t.confirmed ? '✓ Ready' : 'Not confirmed'}
-                    </button>{:else if onTeam && t.confirmed}<span class="badge">Ready</span>{/if}
-                  {#if onTeam && t.notes}<br /><span class="muted note">{t.notes}</span>{/if}
-                </span>
-              </li>
-            {/each}
-          </ol>
-        {/if}
         <ol class="prog">
           {#each sorted as p, i (p.id)}
             <li data-testid="programme-item" class:done={p.done}>
@@ -1066,11 +1053,7 @@
             </li>
           {/each}
         </ol>
-        {#if useTreeProg}
-          {#if canProg || canTasks}<button class="btn small" onclick={() => (tab = 'tasks')}>
-              + Add items under the programme task (Tasks)
-            </button>{/if}
-        {:else if canProg}<button class="btn small" onclick={newItem}>+ Programme item</button>{/if}
+        {#if useTreeProg}<p class="muted">Its items are ticked in the tasks below, or here as they come up.</p>{/if}
       </section>
     {/if}
 
@@ -1121,7 +1104,7 @@
                   type="checkbox"
                   checked={t.done}
                   onchange={() => toggle(t)}
-                  disabled={!canTasks && !mine(t)}
+                  disabled={!canTick(t)}
                   aria-label="{t.title}: done"
                 />
               {/if}
@@ -1147,7 +1130,7 @@
                     .join(' · ')}{late.has(t.id) && !parent ? ' · late' : ''}
                 </span>
               </span>
-              {#if canTasks || mine(t)}
+              {#if canTick(t)}
                 <button
                   class="chip"
                   class:on={t.confirmed}
@@ -1165,6 +1148,8 @@
                     <Icon name="edit" size={18} />
                   </button>
                   <button class="x" onclick={() => removeBranch(t)} aria-label="Remove {t.title}">✕</button>
+                </span>{:else if canLines && mine(t) && n.depth < MAX_TASK_DEPTH - 1}<span class="tools">
+                  <button onclick={() => openTask(null, t)} aria-label="Add an item under {t.title}">＋</button>
                 </span>{/if}
             </div>
           </li>
@@ -1173,6 +1158,11 @@
           {/if}
         {/snippet}
         <ul class="tasks tree">
+          <!-- The plan itself heads the tree; its tasks sit under it. -->
+          <li class="root" data-testid="tree-root">
+            <span class="ttitle">{plan.title}</span>
+            <span class="muted">{progress.pct}% done{planRollup.est ? ` · ${kwacha(planRollup.est)}` : ''}</span>
+          </li>
           {#each visibleTree as n (n.task.id)}{@render taskRow(n)}{/each}
         </ul>
         {#if canTasks}<button class="btn small" onclick={() => openTask(null)}>+ Task</button>{/if}
@@ -1181,40 +1171,49 @@
 
     {#if !see.budget}{@render locked('Budget')}{:else}
       <section class="card part-budget" aria-labelledby="bud-title">
-        <h3 id="bud-title">Budget · {kwacha(budgetTotal(budget) + (treePriced.length ? planRollup.est : 0))}</h3>
-        {#if treePriced.length}
-          <div class="wbs-bud" data-testid="wbs-budget-lens">
-            <div class="wb-head">
-              <b>From the tasks</b>
-              <span class="muted">
-                Est {kwacha(planRollup.est)} · Approved {kwacha(planRollup.approved)}{planRollup.spent
-                  ? ` · Spent ${kwacha(planRollup.spent)}`
-                  : ''}
-              </span>
-            </div>
-            <ul>
-              {#each treePriced as t (t.id)}
-                {@const st = t.status ?? 'proposed'}
-                <li>
-                  <button type="button" class="wb-row" onclick={() => (activeNodeId = t.id)}>
-                    <span>
-                      <b>{t.title}</b>{#if t.quote}<span class="muted"> · {t.quote}</span>{/if}
-                    </span>
-                    <span class="wb-right">
-                      <b>{kwacha(t.budget ?? 0)}</b>
-                      <span class="badge">{st === 'bought' ? (t.hired ? 'Hired' : 'Bought') : LINE_STATUS[st]}</span>
-                    </span>
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          </div>
-        {/if}
-        {#if budget.length || !treePriced.length}<p class="muted">
-            Approved {kwacha(approvedTotal)}{spentTotal ? ` · spent ${kwacha(spentTotal)}` : ''}{waiting.length
-              ? ` · ${waiting.length} waiting for the Elders`
-              : ''}{needQuote.length ? ` · ${needQuote.length} need${needQuote.length === 1 ? 's' : ''} a quote` : ''}
-          </p>{/if}
+        <h3 id="bud-title">Budget · {kwacha(budgetTotal(budget) + planRollup.est)}</h3>
+        <!-- A summary of the priced items in the tasks; prices are entered on the items themselves. -->
+        <div class="wbs-bud" data-testid="wbs-budget-lens">
+          <p class="muted wb-sum">
+            Estimated {kwacha(planRollup.est)} · Approved {kwacha(planRollup.approved)}{planRollup.spent
+              ? ` · Spent ${kwacha(planRollup.spent)}`
+              : ''}{planRollup.waitingApprovalCount
+              ? ` · ${planRollup.waitingApprovalCount} waiting for the Elders`
+              : ''}
+          </p>
+          {#if !budgetGroups.length}
+            <p class="muted">
+              No prices yet. Open an item in Tasks to give its price; it shows here, for the Elders to approve.
+            </p>
+          {/if}
+          {#each budgetGroups as g (g.top.id)}
+            <section class="wb-group" data-testid="budget-group">
+              <button type="button" class="wb-head" onclick={() => (activeNodeId = g.top.id)}>
+                <b>{g.top.title}</b>
+                <span class="muted">{kwacha(g.est)}{g.approved ? ` · approved ${kwacha(g.approved)}` : ''}</span>
+              </button>
+              <ul>
+                {#each g.items as t (t.id)}
+                  {@const st = t.status ?? 'proposed'}
+                  <li>
+                    <button type="button" class="wb-row" onclick={() => (activeNodeId = t.id)}>
+                      <span>
+                        <b>{t.title}</b>{#if who(t)}<span class="muted"> · {who(t)}</span>{/if}
+                        {#if t.quote}<br /><span class="muted">{t.quote}</span>{/if}
+                      </span>
+                      <span class="wb-right">
+                        <b>{kwacha(t.budget ?? 0)}</b>
+                        <span class="badge" class:ok={st === 'approved' || st === 'bought'}>
+                          {st === 'bought' ? (t.hired ? 'Hired' : 'Bought') : LINE_STATUS[st]}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            </section>
+          {/each}
+        </div>
         {#if elder && waiting.length > 1}
           <button class="btn small" onclick={approveAll}>✓ Approve all {waiting.length}</button>
         {/if}
@@ -1244,6 +1243,12 @@
             </details>
           {/if}
         {/if}
+        {#if budget.length}<h4 class="sub">Older budget lines</h4>
+          <p class="muted">
+            Approved {kwacha(approvedTotal)}{spentTotal ? ` · spent ${kwacha(spentTotal)}` : ''}{waiting.length
+              ? ` · ${waiting.length} waiting for the Elders`
+              : ''}
+          </p>{/if}
         <ul class="lines">
           {#each budget as l (l.id)}
             <li data-testid="budget-line" class="st-{l.status}">
@@ -1317,25 +1322,6 @@
             </li>
           {/each}
         </ul>
-        {#if canBudget || canLines}<button
-            class="btn small"
-            onclick={() =>
-              (editLine = {
-                id: '',
-                item: '',
-                amount: 0,
-                status: 'proposed',
-                decidedBy: null,
-                spent: null,
-                requestId: null,
-                quote: '',
-                whoIds: canBudget ? [] : [personId],
-                whoOthers: [],
-                text: '',
-              })}
-          >
-            + Budget line
-          </button>{/if}
       </section>
     {/if}
   </div>
@@ -1354,7 +1340,19 @@
     eventDate={plan.date || null}
     {elder}
     {canTasks}
+    {canBudget}
+    {uid}
+    planId={plan.id}
+    request={activeNode.task.requestId && reqStatus[activeNode.task.requestId]
+      ? STATUS_LABEL[reqStatus[activeNode.task.requestId]!]
+      : ''}
+    asked={totals.requested[activeNode.task.id] ?? 0}
+    onask={(t) => {
+      activeNodeId = null;
+      openAskTask(t);
+    }}
     isMine={mine(activeNode.task)}
+    canTick={canTick(activeNode.task)}
     {who}
     {short}
     onselect={(id) => (activeNodeId = id)}
@@ -1501,8 +1499,10 @@
 {#if asking}
   <Modal title="Ask the Treasury: {asking.item}" onclose={() => (asking = null)}>
     <form class="form" onsubmit={askTreasury}>
-      <p>Approved for this line: <b>{kwacha(asking.amount)}</b></p>
-      <p data-testid="already">Already requested against this line: <b>{kwacha(askCheck?.already ?? 0)}</b></p>
+      <p>Approved for this {asking.fromTask ? 'item' : 'line'}: <b>{kwacha(asking.amount)}</b></p>
+      <p data-testid="already">
+        Already requested against this {asking.fromTask ? 'item' : 'line'}: <b>{kwacha(askCheck?.already ?? 0)}</b>
+      </p>
       {#if plan.kind === 'project'}
         <p class="muted">Gifts confirmed for the project: {kwacha(totals.confirmed)}</p>
       {/if}
@@ -1912,12 +1912,18 @@
     border-radius: 999px;
   }
   .tree li {
-    /* Items sit under their task: indented, with a line down the left like a tree. */
-    margin-left: calc(var(--depth, 0) * 1.4rem);
+    /* Items sit under their task (and every task under the plan): indented, with a line down
+       the left like a tree. */
+    margin-left: calc((var(--depth, 0) + 1) * 1.1rem);
     padding-left: 0.4rem;
-  }
-  .tree li.sub {
     border-left: 2px solid color-mix(in srgb, var(--c-brand) 35%, var(--c-border));
+  }
+  .tree li.root {
+    margin-left: 0;
+    border-left: 0;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    font-weight: 700;
   }
   .tree li.parent .ttitle {
     font-weight: 700;
@@ -2309,12 +2315,25 @@
     border: 1px solid var(--c-border);
   }
   .wb-head {
+    width: 100%;
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 0.35rem;
-    margin-bottom: 0.45rem;
-    font-size: var(--text-sm);
+    margin: 0 0 0.35rem;
+    padding: 0.2rem 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .wb-group + .wb-group {
+    margin-top: 0.7rem;
+  }
+  .wb-sum {
+    margin: 0 0 0.6rem;
   }
   .wbs-bud ul {
     list-style: none;

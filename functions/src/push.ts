@@ -113,6 +113,8 @@ export const remindPlan = onCall({ region: 'africa-south1', maxInstances: 3 }, a
       done: d.get('done') === true,
       whoIds: list(d.get('whoIds')),
       whoOthers: [],
+      status: d.get('status') ?? null,
+      budget: typeof d.get('budget') === 'number' ? (d.get('budget') as number) : null,
     })),
     programme!.docs.map((d) => ({
       id: d.id,
