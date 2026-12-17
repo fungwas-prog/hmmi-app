@@ -92,6 +92,8 @@ export interface PlanSummary {
   waitingApprovalCount: number;
   waitingApprovalAmount: number;
   health: NodeHealth;
+  /** Items that need transport. */
+  transport?: number;
 }
 
 /** Who does something: people on the roll (ids) and names not in the app. */
@@ -434,6 +436,7 @@ export function planSummaryFrom(
     waitingApprovalCount: r.waitingApprovalCount,
     waitingApprovalAmount: r.waitingApprovalAmount,
     health: r.health,
+    transport: tasks.filter((t) => t.transport && !tasks.some((c) => c.parentId === t.id)).length,
   };
 }
 

@@ -19,7 +19,7 @@
   import TeamSheet from './TeamSheet.svelte';
   import NodeCard from './NodeCard.svelte';
   import Attachments from '../../lib/Attachments.svelte';
-  import { addDays, churchDate, churchTime } from '../../../shared/attendance';
+  import { churchDate, churchTime } from '../../../shared/attendance';
   import { kwacha, parseAmount } from '../../../shared/finance';
   import { requestNumber, STATUS_LABEL, type RequestStatus } from '../../../shared/expenses';
   import { whatsApp } from '../../../shared/messages';
@@ -36,8 +36,6 @@
     type BudgetLine,
     type LineStatus,
     type PlanDoc,
-    renumber,
-    runSheet,
     taskTree,
     assignedTasksFor,
     planProgress,
@@ -49,7 +47,6 @@
     planSummaryFrom,
     type PlanSummary,
     sameSummary,
-    runSheetPacing,
     branchIds,
     MAX_TASK_DEPTH,
     type TaskNode,
@@ -104,13 +101,13 @@
   const seesGifts = $derived(
     plan.kind === 'project' && (elder || treasury || (plan.members[personId]?.rights ?? []).includes('lead')),
   );
-  // Phones show one part at a time.
-  // A project opens on its budget (and so does a plan whose programme this person cannot see).
-  let tab = $state<'tasks' | 'budget'>(
-    untrack(() => ((plan.kind === 'project' || !see.tasks) && see.budget ? 'budget' : 'tasks')),
-  );
+  // One part at a time: the tasks, or the budget (from More); the budget first only for those
+  // who may see it and not the tasks (the Treasury, on a project).
+  let tab = $state<'tasks' | 'budget'>(untrack(() => (!see.tasks && see.budget ? 'budget' : 'tasks')));
   const mine = (w: { whoIds: string[] }) => w.whoIds.includes(personId);
   let teamOpen = $state(false);
+  // Everything else about the plan, out of the way until wanted.
+  let moreOpen = $state(false);
   let receiptsOf = $state('');
   let programme = $state<ProgrammeItem[]>([]);
   let tasks = $state<PlanTask[]>([]);
@@ -422,32 +419,8 @@
     await put(`programme/${p.id || crypto.randomUUID().slice(0, 12)}`, itemData(p), `Programme: ${p.item}`);
     editProg = null;
   }
-  // The moderators' run sheet: confirmed ready before the day, ticked off as it happens.
-  const sheetNow = $derived(runSheet(programme));
   // Church time (Lusaka), whatever the phone's own clock zone.
   const clock = () => churchTime(Date.now());
-  async function setReady(p: ProgrammeItem) {
-    await put(`programme/${p.id}`, itemData(p, { ready: !p.ready }), `Ready: ${p.item}`);
-  }
-  async function setDone(p: ProgrammeItem) {
-    await put(
-      `programme/${p.id}`,
-      itemData(p, { done: !p.done, doneAt: p.done ? null : clock() }),
-      `${p.done ? 'Not done' : 'Done'}: ${p.item}`,
-    );
-  }
-  async function move(p: ProgrammeItem, dir: -1 | 1) {
-    const i = sorted.indexOf(p);
-    const other = sorted[i + dir];
-    if (!other) return;
-    // Renumbered first (10, 20, 30…), so two items with the same number still swap.
-    const order = renumber(sorted);
-    order.set(p.id, order.get(other.id)!);
-    order.set(other.id, (i + 1) * 10);
-    for (const x of sorted)
-      if (order.get(x.id) !== x.order)
-        await put(`programme/${x.id}`, itemData(x, { order: order.get(x.id)! }), `Move ${x.item}`);
-  }
 
   // ---- Tasks (WBS) ----
   const hasChildren = (id: string) => Boolean(id) && tasks.some((x) => x.parentId === id);
@@ -484,7 +457,13 @@
     const d = !t.done;
     await tick(
       t,
-      { done: d, doneBy: d ? name.slice(0, 120) || null : null, doneAt: d ? today : null },
+      // With the church time it was done (for the programme, as it happens).
+      {
+        done: d,
+        doneBy: d ? name.slice(0, 120) || null : null,
+        doneAt: d ? today : null,
+        doneTime: d ? clock() : null,
+      },
       `${d ? 'Done' : 'Not done'}: ${t.title}`,
     );
   }
@@ -537,11 +516,6 @@
     }
     return out;
   });
-  const healthText: Record<typeof planRollup.health, string> = {
-    'on-track': 'On track',
-    attention: 'Needs attention',
-    blocked: 'Blocked',
-  };
   // ---- The planner's cards (the tree underneath) ----
   // Home: a tile for each task with items (and one for the tasks on their own). A tile opens to
   // its panels: a summary, its own items, and one panel for each part with items of its own.
@@ -880,12 +854,9 @@
   // The programme is the task marked as the Order of Service (older plans keep their own list),
   // and the budget is gathered from the priced items in the tasks.
   const progTree = $derived(programmeFromTree(tasks));
-  const treeProgTitle = $derived(progTree.branch?.title ?? 'Programme');
   // The moderators (the programme right) tick and confirm everything in the programme's branch.
   const progIds = $derived(new Set(progTree.branch ? branchIds(tasks, progTree.branch.id) : []));
   const canTick = (t: PlanTask) => canTasks || mine(t) || (canProg && progIds.has(t.id));
-  // The run sheet: the programme's own items (a rota's names are ticked in the tasks).
-  const treeProg = $derived(progTree.lines.filter((l) => !l.names.length).map((l) => l.task));
   const useTreeProg = $derived(progTree.lines.length > 0 && sorted.length === 0);
   const budgetGroups = $derived(pricedByBranch(tasks));
   const sheetItems = $derived(
@@ -897,39 +868,6 @@
         }))
       : sorted.map((p) => ({ time: p.time, item: p.item, who: who(p) || null })),
   );
-  const liveRunItems = $derived(
-    useTreeProg
-      ? treeProg.map((t) => ({
-          id: t.id,
-          time: t.time ?? null,
-          title: t.title,
-          who: who(t),
-          ready: t.confirmed === true,
-          done: t.done,
-          doneTime: t.doneTime ?? null,
-          notes: t.notes ?? null,
-        }))
-      : sorted.map((p) => ({
-          id: p.id,
-          time: p.time,
-          title: p.item,
-          who: who(p),
-          ready: p.ready === true,
-          done: p.done === true,
-          doneTime: p.doneAt ?? null,
-          notes: p.notes,
-        })),
-  );
-  // Pacing only on the day itself (and the morning after, for an overnight programme).
-  const runDay = $derived(
-    Boolean(plan.date) &&
-      (today === plan.date ||
-        (today === addDays(plan.date, 1) && Boolean(plan.endTime && plan.startTime && plan.endTime < plan.startTime))),
-  );
-  const pacing = $derived(runDay ? runSheetPacing(liveRunItems) : null);
-  const upNextId = $derived(liveRunItems.find((x) => !x.done)?.id ?? null);
-  const upNext = $derived(upNextId ? (liveRunItems.find((x) => x.id === upNextId) ?? null) : null);
-  const treeProgSheet = $derived(runSheet(treeProg.map((t) => ({ ready: t.confirmed, done: t.done }))));
   async function publish() {
     if (!plan.date) return say('Give it a date first (Details)');
     const sync = await syncFor(uid);
@@ -970,62 +908,36 @@
 </script>
 
 <section class="plan" aria-labelledby="plan-title">
-  <div class="bar">
-    <button class="btn" onclick={onback}>‹ All plans</button>
-    <span class="grow"></span>
-    <button class="btn" onclick={() => (teamOpen = true)}>
-      <Icon name="team" size={18} /> Team ({Object.keys(plan.members).length})
-    </button>
-    {#if canTeam}<button class="btn" onclick={() => (reminding = true)}>
-        <Icon name="bell" size={18} /> Send reminders
-      </button>{/if}
-    {#if see.programme}<button class="btn" onclick={() => (sheet = true)}>
-        <Icon name="programme" size={18} /> Programme sheet
-      </button>{/if}
-  </div>
-
-  <header class="head">
+  <!-- One compact header: back to the Planner, what it is, how far along, its budget and transport. -->
+  <header class="phead" data-testid="plan-head">
+    <div class="ph-row">
+      <button type="button" class="back-chip" onclick={onback}>‹ Planner</button>
+      <span class="pct-pill">{progress.pct}% ({progress.done}/{progress.total})</span>
+    </div>
+    <p class="ph-kicker">
+      {plan.kind === 'project' ? `Project${plan.fund ? ` · ${plan.fund}` : ''}` : 'Event'}
+    </p>
     <h2 id="plan-title">{plan.title}</h2>
-    {#if plan.kind === 'project'}<p class="kind">Project{plan.fund ? ` · ${plan.fund}` : ''}</p>{/if}
-    <p>
+    <p class="ph-sub">
       {plan.kind === 'project' ? 'Target date: ' : ''}{long(plan.date)}{plan.startTime
         ? ` · ${plan.startTime}${plan.endTime ? `–${plan.endTime}` : ''}`
-        : ''}{plan.location ? ` · ${plan.location}` : ''}
+        : ''}{plan.location ? ` · ${plan.location}` : ''} · <b>{countdown(plan.date, today)}</b>
     </p>
-    <p class="muted">
-      <b>{countdown(plan.date, today)}</b>{see.tasks
-        ? ` · ${progress.pct}% done (${progress.done} of ${progress.total} tasks)${late.size ? ` · ${late.size} late` : ''}`
-        : ''}{see.budget ? ` · approved ${kwacha(approvedTotal + planRollup.approved)}` : ''}
-    </p>
-    {#if plan.members[personId]}<p class="mine">You are on the team: {plan.members[personId]!.role}</p>{/if}
-    {#if see.tasks && tasks.length}
-      <div class="health-bar" data-testid="plan-health">
-        <span class="hpill h-{planRollup.health}">{healthText[planRollup.health]}</span>
-        {#if planRollup.est > 0}
-          <span class="hpill">Tasks budget {kwacha(planRollup.est)}</span>
-        {/if}
-        {#each planRollup.blockers.slice(0, 3) as b (b.kind)}
-          <button
-            type="button"
-            class="hchip"
-            onclick={() => {
-              tab = 'tasks';
-              if (b.taskIds[0]) activeNodeId = b.taskIds[0];
-            }}
-          >
-            {b.label} ›
-          </button>
-        {/each}
+    {#if see.tasks || see.budget}
+      <div class="chips">
+        {#if see.budget || see.tasks}<span class="chip money big">
+            <Icon name="wallet" size={14} />Total budget: <b>{kwacha(planRollup.est + budgetTotal(budget))}</b>
+          </span>{/if}
+        <span class="chip trans big" class:zero={!allTransport.length}>
+          <Icon name="bus" size={14} />{allTransport.length} transport item{allTransport.length === 1 ? '' : 's'}
+        </span>
       </div>
+      <div class="bar-out" aria-hidden="true"><div class="bar-in" style="width: {progress.pct}%"></div></div>
     {/if}
-    {#if plan.description}<p class="desc">{plan.description}</p>{/if}
-    {#if canDetails}
-      <div class="acts">
-        <button class="btn small" onclick={() => (editPlan = { ...plan })}>
-          <Icon name="edit" size={18} /> Details
-        </button>
-      </div>
-    {/if}
+    <div class="ph-foot">
+      {#if plan.members[personId]}<span class="mine">You are on the team: {plan.members[personId]!.role}</span>{/if}
+      <button type="button" class="btn small more" onclick={() => (moreOpen = true)}>⋯ More</button>
+    </div>
   </header>
 
   {#snippet locked(title: string)}
@@ -1035,145 +947,17 @@
     </section>
   {/snippet}
 
-  <div class="tabs" role="tablist" aria-label="Parts of the plan">
-    {#each [['tasks', 'Tasks'], ['budget', 'Budget']] as [k, label] (k)}
-      <button role="tab" aria-selected={tab === k} class:on={tab === k} onclick={() => (tab = k as typeof tab)}>
-        {label}
-      </button>
-    {/each}
-  </div>
+  {#if tab === 'budget' && see.tasks}
+    <button type="button" class="back-chip" onclick={() => (tab = 'tasks')}>‹ Tasks</button>
+  {/if}
 
   <div class="parts" data-tab={tab}>
-    <!-- The programme is a branch of the tasks; on the team, its run sheet sits above them. -->
-    {#if see.tasks && (onTeam || elder) && (sorted.length || useTreeProg) && !focusTile}
-      <section class="card part-tasks" aria-labelledby="prog-title">
-        <h3 id="prog-title">Run sheet{useTreeProg ? ` · ${treeProgTitle}` : ' · Programme'}</h3>
-        {#if onTeam || elder}
-          {@const rs = useTreeProg ? treeProgSheet : sheetNow}
-          <div class="run-top">
-            <p class="muted" data-testid="run-sheet">
-              {rs.ready} of {rs.total} confirmed ready · {rs.done} done
-            </p>
-            {#if pacing?.label}
-              <span class="pace p-{pacing.status}" data-testid="run-pacing">{pacing.label}</span>
-            {/if}
-          </div>
-          {#if upNext && (useTreeProg ? canProg || canTasks || mine(treeProg.find((t) => t.id === upNext.id) ?? { whoIds: [] }) : canProg)}
-            <div class="up-next" data-testid="up-next">
-              <div class="un-head">
-                <span class="un-kicker">Up next</span>
-                {#if !upNext.ready}<span class="un-warn">Not confirmed ready</span>{/if}
-              </div>
-              <div class="un-body">
-                <span>
-                  {#if upNext.time}<b>{upNext.time}</b> ·
-                  {/if}<b>{upNext.title}</b>{#if upNext.who}<span class="muted"> · {upNext.who}</span>{/if}
-                </span>
-                <span class="un-acts">
-                  {#if useTreeProg}
-                    {@const target = treeProg.find((t) => t.id === upNext.id)}
-                    {#if target}
-                      {#if !target.confirmed}
-                        <button type="button" class="btn small" onclick={() => toggleConfirmed(target)}>✓ Ready</button>
-                      {/if}
-                      <button
-                        type="button"
-                        class="btn btn-primary small"
-                        onclick={() => saveLeaf(target, { done: true }, `Done: ${target.title}`)}
-                      >
-                        ✓ Done
-                      </button>
-                    {/if}
-                  {:else}
-                    {@const target = sorted.find((p) => p.id === upNext.id)}
-                    {#if target}
-                      {#if !target.ready}
-                        <button type="button" class="btn small" onclick={() => setReady(target)}>✓ Ready</button>
-                      {/if}
-                      <button type="button" class="btn btn-primary small" onclick={() => setDone(target)}>
-                        ✓ Done
-                      </button>
-                    {/if}
-                  {/if}
-                </span>
-              </div>
-            </div>
-          {/if}
-        {/if}
-        <ol class="prog">
-          {#each sorted as p, i (p.id)}
-            <li data-testid="programme-item" class:done={p.done}>
-              {#if canProg}
-                <label class="tick-hit">
-                  <input
-                    type="checkbox"
-                    class="tick"
-                    checked={p.done}
-                    onchange={() => setDone(p)}
-                    aria-label="{p.item}: done"
-                  />
-                </label>
-              {:else if p.done}<span class="tick-done" aria-label="Done">✓</span>{/if}
-              <span class="time">{p.time ?? ''}</span>
-              <span class="what">
-                <b>{p.item}</b>{#if who(p)}<span class="muted">{` · ${who(p)}`}</span>{/if}
-                {#if p.done}<span class="badge ok">Done{p.doneAt ? ` ${p.doneAt}` : ''}</span>{:else if canProg}<button
-                    class="chip"
-                    class:on={p.ready}
-                    aria-pressed={p.ready}
-                    onclick={() => setReady(p)}
-                  >
-                    {p.ready ? '✓ Ready' : 'Not confirmed'}
-                  </button>{:else if onTeam && p.ready}<span class="badge">Ready</span>{/if}
-                {#if onTeam && p.notes}<br /><span class="muted note">{p.notes}</span>{/if}
-              </span>
-              {#if canProg}<span class="tools">
-                  <button onclick={() => move(p, -1)} disabled={i === 0} aria-label="Move {p.item} up">▲</button>
-                  <button onclick={() => move(p, 1)} disabled={i === sorted.length - 1} aria-label="Move {p.item} down">
-                    ▼
-                  </button>
-                  <button onclick={() => (editProg = { ...p })} aria-label="Edit {p.item}">
-                    <Icon name="edit" size={18} />
-                  </button>
-                  <button class="x" onclick={() => remove(`programme/${p.id}`, p.id)} aria-label="Remove {p.item}">
-                    ✕
-                  </button>
-                </span>{/if}
-            </li>
-          {/each}
-        </ol>
-        {#if useTreeProg}<p class="muted">Its items are ticked in the tasks below, or here as they come up.</p>{/if}
-      </section>
-    {/if}
-
     {#if !see.tasks}{@render locked('Tasks')}{:else}
-      <section class="card part-tasks" aria-labelledby="task-title">
-        <h3 id="task-title">Tasks ({progress.done}/{progress.total})</h3>
-        <!-- The whole plan, added up from its items. -->
-        <div class="plan-sum">
-          <div class="progress" data-testid="task-progress">
-            <span><b>{progress.pct}%</b> done · {progress.done} of {progress.total} tasks</span>
-            <div class="bar-out" aria-hidden="true"><div class="bar-in" style="width: {progress.pct}%"></div></div>
-          </div>
-          <div class="chips">
-            <span class="chip money big">
-              <Icon name="wallet" size={14} />Total budget: <b>{kwacha(planRollup.est)}</b>
-            </span>
-            <span class="chip trans big" class:zero={!allTransport.length}>
-              <Icon name="bus" size={14} />{allTransport.length} transport item{allTransport.length === 1 ? '' : 's'}
-            </span>
-          </div>
-        </div>
-        {#if onTeam && myScoped.length}
-          <div class="scope-bar" role="group" aria-label="Task scope">
-            <button type="button" class:on={taskScope === 'all'} onclick={() => (taskScope = 'all')}>
-              All tasks ({tasks.length})
-            </button>
-            <button type="button" class:on={taskScope === 'mine'} onclick={() => (taskScope = 'mine')}>
-              My part ({myScoped.length})
-            </button>
-          </div>
-        {/if}
+      <section class="part-tasks" aria-label="Tasks">
+        <h3 id="task-title" class="sr-only">Tasks ({progress.done}/{progress.total})</h3>
+        <p class="sr-only" data-testid="task-progress">
+          {progress.pct}% done · {progress.done} of {progress.total} tasks
+        </p>
         {#snippet itemRow(n: TaskNode)}
           {@const t = n.task}
           {@const st = t.status ?? 'proposed'}
@@ -1607,6 +1391,66 @@
   </div>
 </section>
 
+{#if moreOpen}
+  {@const go = (f: () => void) => () => {
+    moreOpen = false;
+    f();
+  }}
+  <Modal title={plan.title} onclose={() => (moreOpen = false)}>
+    <div class="more-list">
+      {#if see.budget}
+        <button type="button" class="btn" onclick={go(() => (tab = 'budget'))}>
+          <Icon name="wallet" size={18} /> Budget
+        </button>
+      {/if}
+      <button type="button" class="btn" onclick={go(() => (teamOpen = true))}>
+        <Icon name="team" size={18} /> Team ({Object.keys(plan.members).length})
+      </button>
+      {#if canTeam}
+        <button type="button" class="btn" onclick={go(() => (reminding = true))}>
+          <Icon name="bell" size={18} /> Send reminders
+        </button>
+      {/if}
+      {#if see.programme}
+        <button type="button" class="btn" onclick={go(() => (sheet = true))}>
+          <Icon name="programme" size={18} /> Programme sheet
+        </button>
+      {/if}
+      {#if canDetails}
+        <button type="button" class="btn" onclick={go(() => (editPlan = { ...plan }))}>
+          <Icon name="edit" size={18} /> Details
+        </button>
+      {/if}
+      {#if onTeam && myScoped.length}
+        <button type="button" class="btn" onclick={go(() => (taskScope = taskScope === 'mine' ? 'all' : 'mine'))}>
+          <Icon name="checklist" size={18} />
+          {taskScope === 'mine' ? `Show all tasks (${tasks.length})` : `Show only my part (${myScoped.length})`}
+        </button>
+      {/if}
+    </div>
+    {#if see.tasks && planRollup.blockers.length}
+      <h3 class="sub">Needs attention</h3>
+      <ul class="attn">
+        {#each planRollup.blockers as b (b.kind)}
+          <li>
+            <button
+              type="button"
+              class="link-more"
+              onclick={go(() => {
+                tab = 'tasks';
+                if (b.taskIds[0]) activeNodeId = b.taskIds[0];
+              })}
+            >
+              {b.label} ›
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if plan.description}<p class="desc">{plan.description}</p>{/if}
+  </Modal>
+{/if}
+
 {#if teamOpen}
   <TeamSheet {plan} {uid} {canTeam} onclose={() => (teamOpen = false)} />
 {/if}
@@ -1967,26 +1811,82 @@
     display: grid;
     gap: 0.75rem;
   }
-  .bar,
-  .acts {
+  /* The plan's one header (after the planner mock-up): back, how far along, budget, transport. */
+  .phead {
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    border-radius: 1rem;
+    padding: 0.8rem 0.9rem;
+    display: grid;
+    gap: 0.4rem;
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--c-text) 6%, transparent);
+  }
+  .ph-row,
+  .ph-foot {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
     align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
   }
-  .grow {
-    flex: 1;
+  .back-chip {
+    justify-self: start;
+    min-height: 36px;
+    padding: 0 0.7rem;
+    border: 0;
+    border-radius: 0.6rem;
+    background: var(--c-bg);
+    color: inherit;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
   }
-  .head h2 {
+  .pct-pill {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--c-brand);
+    background: var(--c-accent);
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+  }
+  .ph-kicker {
+    margin: 0.2rem 0 0;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--c-brand);
+  }
+  .phead h2 {
     margin: 0;
     font-size: var(--text-xl);
+    line-height: 1.2;
   }
-  .head p {
-    margin: 0.2rem 0;
+  .ph-sub {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--c-muted);
   }
   .mine {
     color: var(--c-ok);
     font-weight: 700;
+    font-size: var(--text-sm);
+  }
+  .more {
+    margin-left: auto;
+  }
+  .more-list {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .more-list .btn {
+    justify-content: flex-start;
+  }
+  .attn {
+    list-style: none;
+    margin: 0;
+    padding: 0;
   }
   .locked {
     opacity: 0.75;
@@ -1997,25 +1897,7 @@
   .desc {
     white-space: pre-wrap;
   }
-  /* Phones: one part at a time, chosen with the tabs. Wider: all parts, two columns from 1024 px. */
-  .tabs {
-    display: flex;
-    border: 1px solid var(--c-border);
-    border-radius: var(--radius);
-    overflow: hidden;
-  }
-  .tabs button {
-    flex: 1;
-    min-height: var(--tap);
-    border: 0;
-    background: var(--c-surface);
-    font-weight: 600;
-    color: var(--c-muted);
-  }
-  .tabs button.on {
-    background: var(--c-brand);
-    color: var(--c-brand-ink);
-  }
+  /* One part at a time: the tasks, or the budget (from More). */
   .parts {
     display: grid;
     gap: 0.75rem;
@@ -2027,25 +1909,9 @@
     max-width: none;
     margin: 0;
   }
-  @media (max-width: 719px) {
-    .parts[data-tab='programme'] > :not(.part-programme),
-    .parts[data-tab='tasks'] > :not(.part-tasks),
-    .parts[data-tab='budget'] > :not(.part-budget) {
-      display: none;
-    }
-  }
-  @media (min-width: 720px) {
-    .tabs {
-      display: none;
-    }
-  }
-  @media (min-width: 1024px) {
-    .parts {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .part-budget {
-      grid-column: 1 / -1;
-    }
+  .parts[data-tab='tasks'] > :not(.part-tasks),
+  .parts[data-tab='budget'] > :not(.part-budget) {
+    display: none;
   }
   .funding {
     display: grid;
@@ -2096,14 +1962,7 @@
     color: var(--c-bad);
     font-weight: 600;
   }
-  .kind {
-    margin: 0;
-    color: var(--c-brand);
-    font-weight: 700;
-    font-size: var(--text-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
+
   h3.sub {
     margin: 0.75rem 0 0.25rem;
     font-size: var(--text);
@@ -2118,14 +1977,12 @@
     margin: 0 0 0.4rem;
     font-size: var(--text-lg);
   }
-  .prog,
   .lines,
   .remind {
     list-style: none;
     margin: 0 0 0.5rem;
     padding: 0;
   }
-  .prog li,
   .remind li {
     display: flex;
     gap: 0.6rem;
@@ -2158,10 +2015,6 @@
     font-weight: 700;
     width: 1.5rem;
     text-align: center;
-  }
-  .prog li.done .what b {
-    text-decoration: line-through;
-    opacity: 0.7;
   }
   .chip {
     margin-left: 0.35rem;
@@ -2269,17 +2122,6 @@
   }
   .what {
     flex: 1;
-  }
-  /* On a narrow phone the programme's buttons go under the item, so its name keeps the width. */
-  .prog li {
-    flex-wrap: wrap;
-  }
-  .prog .what {
-    flex: 1 1 11rem;
-    min-width: 0;
-  }
-  .prog .time:empty {
-    min-width: 0;
   }
   .tools {
     display: flex;
@@ -2873,67 +2715,7 @@
       display: none;
     }
   }
-  .health-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    align-items: center;
-    margin-top: 0.5rem;
-  }
-  .hpill {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.14rem 0.55rem;
-    border-radius: 999px;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    background: var(--c-bg);
-    color: var(--c-muted);
-  }
-  .hpill.h-on-track {
-    background: var(--c-ok-bg);
-    color: var(--c-ok);
-  }
-  .hpill.h-attention {
-    background: color-mix(in srgb, var(--c-wait) 15%, var(--c-surface));
-    color: var(--c-wait);
-  }
-  .hpill.h-blocked {
-    background: color-mix(in srgb, var(--c-bad) 14%, var(--c-surface));
-    color: var(--c-bad);
-  }
-  .hchip {
-    border: 1px solid var(--c-border);
-    background: var(--c-surface);
-    color: var(--c-brand);
-    border-radius: 999px;
-    padding: 0.14rem 0.6rem;
-    min-height: 32px;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .scope-bar {
-    display: inline-flex;
-    border: 1px solid var(--c-border);
-    border-radius: var(--radius);
-    overflow: hidden;
-    margin-bottom: 0.5rem;
-  }
-  .scope-bar button {
-    min-height: 36px;
-    padding: 0 0.75rem;
-    border: 0;
-    background: var(--c-surface);
-    color: var(--c-muted);
-    font-size: var(--text-sm);
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .scope-bar button.on {
-    background: var(--c-brand);
-    color: var(--c-brand-ink);
-  }
+
   .ttitle-btn {
     display: inline-flex;
     align-items: center;
@@ -3097,5 +2879,14 @@
     align-items: center;
     gap: 0.4rem;
     font-variant-numeric: tabular-nums;
+  }
+  /* For screen readers only. */
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
 </style>

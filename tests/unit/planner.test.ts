@@ -471,6 +471,7 @@ describe('background plan summary', () => {
       waitingApprovalCount: 1,
       waitingApprovalAmount: 1200,
       health: 'attention',
+      transport: 0,
     });
   });
 });

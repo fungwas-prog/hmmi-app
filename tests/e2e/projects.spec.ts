@@ -27,12 +27,23 @@ async function as(browser: Browser, baseURL: string | undefined, email: string):
   return page;
 }
 
+// The plan's other parts are under ⋯ More (Budget, Team, Send reminders, Programme sheet, Details).
+const more = async (page: Page, item: string | RegExp) => {
+  await page.getByRole('button', { name: '⋯ More' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: item }).click();
+};
+// Back from the budget to the tasks.
+const tasksView = async (page: Page) => {
+  if (await page.getByRole('button', { name: '‹ Tasks' }).count())
+    await page.getByRole('button', { name: '‹ Tasks' }).click();
+};
+
 async function openProject(page: Page, title: string) {
   await openTab(page, 'Planner');
   await page.getByRole('button', { name: 'Projects' }).click();
   await page.getByText(title).first().click();
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
-  await page.getByRole('tab', { name: 'Budget' }).click();
+  await more(page, 'Budget');
 }
 
 test('a gift for a new project; a second Treasurer confirms it; the lead asks within the approved line', async ({
@@ -87,7 +98,7 @@ test('a gift for a new project; a second Treasurer confirms it; the lead asks wi
   await expect(lee.getByTestId('gift')).toContainText('Confirmed');
 
   // Lee adds the item to buy, with its price (the price is the quote); the Elders approve it.
-  await lee.getByRole('tab', { name: 'Tasks' }).click();
+  await tasksView(lee);
   await lee.getByRole('button', { name: '+ New card' }).click();
   const line = lee.getByRole('dialog');
   await line.getByLabel('Task', { exact: true }).fill('Iron sheets');
@@ -104,7 +115,7 @@ test('a gift for a new project; a second Treasurer confirms it; the lead asks wi
   await expect(pam.getByTestId('node-card').getByRole('status')).toHaveText('Approved.');
 
   // Lee asks the Treasury from the item: no more than its price; what was asked shows next time.
-  await lee.getByRole('tab', { name: 'Budget' }).click();
+  await more(lee, 'Budget');
   const openSheets = async () => {
     await lee
       .getByTestId('budget-group')
@@ -168,7 +179,7 @@ test('a gift for a new project; a second Treasurer confirms it; the lead asks wi
   await np.getByLabel('Target date').fill('2027-09-30');
   await np.getByRole('button', { name: 'Start planning' }).click();
   await expect(tess.getByRole('heading', { name: 'Borehole' })).toBeVisible();
-  await expect(tess.getByRole('tab', { name: 'Budget' })).toHaveAttribute('aria-selected', 'true');
+  await expect(tess.getByTestId('wbs-budget-lens')).toBeVisible();
   const bore = async () => (await readAll('plans')).find((p) => p.data.title === 'Borehole');
   await expect.poll(bore).toBeTruthy();
   const b = (await bore())!;

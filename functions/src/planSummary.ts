@@ -42,6 +42,7 @@ export async function recomputePlanSummary(planId: string) {
     spent: typeof d.get('spent') === 'number' ? (d.get('spent') as number) : null,
     requestId: s(d.get('requestId')),
     hired: d.get('hired') === true,
+    transport: d.get('transport') === true,
   }));
 
   const eventDate = s(planSnap.get('date'));

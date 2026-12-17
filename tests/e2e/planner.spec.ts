@@ -34,6 +34,17 @@ async function pick(scope: ReturnType<Page['getByRole']>, group: string, name: s
   await scope.getByRole('button', { name: `+ ${name}` }).click();
 }
 
+// The plan's other parts are under ⋯ More (Budget, Team, Send reminders, Programme sheet, Details).
+const more = async (page: Page, item: string | RegExp) => {
+  await page.getByRole('button', { name: '⋯ More' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: item }).click();
+};
+// Back from the budget to the tasks.
+const tasksView = async (page: Page) => {
+  if (await page.getByRole('button', { name: '‹ Tasks' }).count())
+    await page.getByRole('button', { name: '‹ Tasks' }).click();
+};
+
 // The plan's cards: a tile opens to its panels (Expand all shows them all); an item's row
 // opens its details card; ‹ All cards goes back.
 const row = (page: Page, title: string) => page.getByTestId('task').filter({ hasText: title }).first();
@@ -83,8 +94,8 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   await expect(pat.getByTestId('tile')).toHaveCount(3);
   await expect(tile(pat, 'Programme')).toContainText('0/9');
   await expect(tile(pat, 'Other tasks')).toContainText('0/8');
-  await expect(pat.getByRole('tab')).toHaveText(['Tasks', 'Budget']);
-  await expect(pat.getByTestId('run-sheet')).toHaveText('0 of 9 confirmed ready · 0 done');
+  // No tabs: the budget and the rest are under More.
+  await expect(pat.getByRole('tab')).toHaveCount(0);
 
   // The programme is a task like any other: an item added under it, led by Una and the Elders.
   await openTile(pat, 'Programme');
@@ -98,7 +109,6 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   await expect(row(pat, 'Holy Communion')).toContainText('Una Usher, The Elders');
   await expect(pat.getByTestId('focus')).toContainText('0/10 done');
   await home(pat);
-  await expect(pat.getByTestId('run-sheet')).toHaveText('0 of 10 confirmed ready · 0 done');
 
   // Sam gets the generator, and the fuel to buy; its price is the quote, and the Elder approves it.
   await openTile(pat, 'Other tasks');
@@ -120,7 +130,7 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   await home(pat);
   await expect(tile(pat, 'Things to buy or hire')).toContainText('K 600.00');
   // The budget gathers the priced items from the tasks; there is no separate list to keep.
-  await pat.getByRole('tab', { name: 'Budget' }).click();
+  await more(pat, 'Budget');
   await expect(pat.getByRole('button', { name: '+ Budget line' })).toHaveCount(0);
   const buy = pat.getByTestId('budget-group').filter({ hasText: 'Things to buy or hire' });
   await expect(buy).toContainText('Fuel for the generator');
@@ -128,7 +138,7 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   await expect(buy).toContainText('Approved');
 
   // Publish the programme sheet (logo, church name) to Home's calendar.
-  await pat.getByRole('button', { name: 'Programme sheet' }).click();
+  await more(pat, 'Programme sheet');
   const sheet = pat.getByTestId('programme-sheet');
   await expect(sheet.getByRole('img', { name: 'HMMI logo' })).toBeVisible();
   await expect(sheet).toContainText("Heavenly Messengers Ministries Int'l");
@@ -142,7 +152,7 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   await openPlanner(una);
   await una.getByTestId('plan').filter({ hasText: 'Crossover Night Service' }).click();
   await expect(una.getByText('You are on the team: Project lead')).toBeVisible();
-  await una.getByRole('button', { name: /^Team/ }).click();
+  await more(una, /^Team/);
   const team = una.getByRole('dialog', { name: /Team/ });
   await pick(team, 'People', 'Sam Sparky');
   await team.getByLabel('Role', { exact: true }).selectOption('Electrician');
@@ -154,7 +164,7 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   await una.keyboard.press('Escape');
 
   // Reminders: Sam has a task and something to buy.
-  await una.getByRole('button', { name: 'Send reminders' }).click();
+  await more(una, 'Send reminders');
   const rem = una.getByRole('dialog', { name: 'Send reminders' });
   await expect(rem.getByTestId('reminder').filter({ hasText: 'Sam Sparky' })).toContainText('1 task · 1 to buy');
   await rem.getByRole('button', { name: /Remind all/ }).click();
@@ -189,7 +199,7 @@ test('a plan’s team works on it by role; the church sees what is open to it', 
   });
   await expect(card.getByTestId('attachment')).toContainText('Photo of what was bought');
   await card.getByRole('button', { name: 'Close' }).click();
-  await sam.getByRole('tab', { name: 'Budget' }).click();
+  await more(sam, 'Budget');
   await expect(sam.getByTestId('budget-group').filter({ hasText: 'Things to buy or hire' })).toContainText('Bought');
   await expect.poll(async () => (await readAll('plans')).length).toBe(1);
 
@@ -222,7 +232,7 @@ test('a funded project from its template; filters; a copy of a plan; removing wo
   await expect(pat.getByText('Project · Building Fund')).toBeVisible();
   // A project opens on its budget: nothing priced yet.
   await expect(pat.getByTestId('wbs-budget-lens')).toContainText('No prices yet');
-  await pat.getByRole('tab', { name: 'Tasks' }).click();
+  await tasksView(pat);
   // The 3 things to buy on a tile of their own, and its 4 tasks on another.
   await expect(pat.getByTestId('tile')).toHaveCount(2);
   await openTile(pat, 'Things to buy or hire');
@@ -247,7 +257,7 @@ test('a funded project from its template; filters; a copy of a plan; removing wo
     .toBe(7);
 
   // The list: projects and events apart.
-  await pat.getByRole('button', { name: '‹ All plans' }).click();
+  await pat.getByRole('button', { name: '‹ Planner' }).click();
   await pat.getByRole('button', { name: 'Projects' }).click();
   await expect(pat.getByTestId('plan')).toHaveText([/Church roof/]);
   await pat.getByRole('button', { name: 'Events' }).click();
@@ -263,7 +273,7 @@ test('a funded project from its template; filters; a copy of a plan; removing wo
   await dlg.getByLabel('Target date').fill('2027-12-31');
   await dlg.getByRole('button', { name: 'Start planning' }).click();
   await expect(pat.getByRole('heading', { name: 'Church roof, phase 2' })).toBeVisible();
-  await pat.getByRole('tab', { name: 'Tasks' }).click();
+  await tasksView(pat);
   await expect(pat.getByTestId('tile')).toHaveCount(2);
   await openTile(pat, 'Things to buy or hire');
   await expect(pat.getByTestId('task')).toHaveCount(2);
@@ -287,7 +297,6 @@ test('the overnight programme: moderators confirm who is ready, then tick it off
   await pick(dlg, 'Project lead (can add the rest of the team)', 'Una Usher');
   await dlg.getByRole('button', { name: 'Start planning' }).click();
   await expect(pat.getByRole('heading', { name: 'Overnight Prayer Programme' })).toBeVisible();
-  await expect(pat.getByTestId('run-sheet')).toHaveText('0 of 8 confirmed ready · 0 done');
   // Offered in Check-In on its night.
   await expect
     .poll(async () =>
@@ -301,7 +310,7 @@ test('the overnight programme: moderators confirm who is ready, then tick it off
   const una = await as(browser, base, 'una@example.com');
   await openPlanner(una);
   await una.getByTestId('plan').filter({ hasText: 'Overnight Prayer Programme' }).click();
-  await una.getByRole('button', { name: /^Team/ }).click();
+  await more(una, /^Team/);
   const team = una.getByRole('dialog', { name: /Team/ });
   await pick(team, 'People', 'Sam Sparky');
   await team.getByLabel('Role', { exact: true }).selectOption('Moderator');
@@ -347,8 +356,6 @@ test('the overnight programme: moderators confirm who is ready, then tick it off
   await openPlanner(sam);
   await sam.getByTestId('plan').filter({ hasText: 'Overnight Prayer Programme' }).click();
   await expect(sam.getByText('You are on the team: Moderator')).toBeVisible();
-  const sheet = sam.getByTestId('run-sheet');
-  await expect(sheet).toHaveText('0 of 8 confirmed ready · 0 done');
   await openTile(sam, 'Programme');
   let icard = await openCard(sam, 'Intercession');
   await icard.getByRole('button', { name: 'Confirm ready' }).click();
@@ -356,30 +363,25 @@ test('the overnight programme: moderators confirm who is ready, then tick it off
   await icard.getByRole('button', { name: 'Close' }).click();
   await expect(row(sam, 'Intercession')).toContainText('✓ Ready');
   await home(sam);
-  await expect(sheet).toHaveText('1 of 8 confirmed ready · 0 done');
   // Not his to tick outside the programme.
   await openTile(sam, 'Things to buy or hire');
   await expect(row(sam, 'Speakers ×2').getByRole('checkbox')).toBeDisabled();
   await home(sam);
 
-  // On the night: ticked off as it happens (Up next), and a note on an item.
-  const next = sam.getByTestId('up-next');
-  await expect(next).toContainText('Start: opening prayer');
-  await next.getByRole('button', { name: '✓ Done' }).click();
-  await expect(next).toContainText('Intercession');
-  await expect(sheet).toHaveText('2 of 8 confirmed ready · 1 done');
-  await expect(sam.getByTestId('run-pacing')).toBeVisible();
+  // On the night: ticked off as it happens, and a note on an item.
   await openTile(sam, 'Programme');
+  await row(sam, 'Start: opening prayer').getByRole('checkbox').check();
+  await expect(sam.getByTestId('focus')).toContainText('1/8 done');
   icard = await openCard(sam, 'Intercession');
   await icard.getByLabel('Team notes').fill('Martin stood in for Mike');
   await icard.getByRole('button', { name: 'Save notes' }).click();
   await expect(icard.getByRole('status')).toHaveText('Notes saved.');
   await icard.getByRole('button', { name: 'Close' }).click();
 
-  // Una and Zed (both on the team) see the run sheet and the moderators' notes as it happens; it is saved.
+  // Una and Zed (both on the team) see what is done and the moderators' notes as it happens; it is saved.
   await openTile(una, 'Programme');
   await expect(row(una, 'Start: opening prayer').getByRole('checkbox')).toBeChecked();
-  await expect(zed.getByTestId('run-sheet')).toHaveText('2 of 8 confirmed ready · 1 done');
+  await expect(tile(zed, 'Programme')).toContainText('1/8');
   await openTile(zed, 'Programme');
   const zcard2 = await openCard(zed, 'Intercession');
   await expect(zcard2).toContainText('Martin stood in for Mike');
@@ -426,7 +428,7 @@ test('tasks as a tree: items under a task, what each needs, and % done from comp
   await dlg.getByLabel('Date').fill('2027-03-06');
   await dlg.getByRole('button', { name: 'Start planning' }).click();
   await expect(pat.getByRole('heading', { name: 'Youth rally' })).toBeVisible();
-  await pat.getByRole('tab', { name: 'Tasks' }).click();
+  await tasksView(pat);
 
   // New tasks go in from "+ Task"; "Under" puts an item under a task.
   const add = async (title: string, under?: string, extra?: { budget?: string; time?: string; who?: string }) => {
@@ -518,30 +520,26 @@ test('tasks as a tree: items under a task, what each needs, and % done from comp
   await home(pat);
 
   // The budget tab gathers the priced items from the tasks.
-  await pat.getByRole('tab', { name: 'Budget' }).click();
+  await more(pat, 'Budget');
   const lens = pat.getByTestId('wbs-budget-lens');
   await expect(lens).toContainText('Radio');
   await expect(lens).toContainText('Flyers');
   await expect(lens).toContainText('Spent K 280.00');
   await expect(pat.getByTestId('budget-group').filter({ hasText: 'Advertise' })).toContainText('Radio');
 
-  // "Make programme" becomes the Order of Service: its run sheet sits above the tasks.
-  await pat.getByRole('tab', { name: 'Tasks' }).click();
+  // "Make programme" becomes the Order of Service (what the programme sheet is made from).
+  await tasksView(pat);
   card = await tileDetails(pat, 'Make programme');
   await card.getByRole('button', { name: 'Edit details' }).click();
   await pat.getByRole('dialog').getByLabel('Order of Service (Programme branch)').check();
   await pat.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
   await home(pat);
-  await expect(pat.getByRole('heading', { name: 'Run sheet · Make programme' })).toBeVisible();
-  await expect(pat.getByTestId('run-sheet')).toHaveText('1 of 2 confirmed ready · 0 done');
-  const next = pat.getByTestId('up-next');
-  await expect(next).toContainText('Opening prayer');
-  await next.getByRole('button', { name: '✓ Done' }).click();
-  await expect(next).toContainText('Opening remarks');
-  await expect(next).toContainText('Not confirmed ready');
-  // Months before the day there is no pacing to show.
-  await expect(pat.getByTestId('run-pacing')).toHaveCount(0);
-  await expect(pat.getByTestId('run-sheet')).toHaveText('1 of 2 confirmed ready · 1 done');
+  await more(pat, 'Programme sheet');
+  await expect(pat.getByTestId('programme-sheet')).toContainText('Opening remarks');
+  await pat.getByRole('button', { name: '‹ Back' }).click();
+  await openTile(pat, 'Make programme');
+  await row('Opening prayer').getByRole('checkbox').check();
+  await home(pat);
   await expect(tile(pat, 'Make programme')).toContainText('1/2');
 
   // Removing a task removes its items too (an Elder may, even an approved one): from its details.
@@ -552,7 +550,7 @@ test('tasks as a tree: items under a task, what each needs, and % done from comp
   await expect(pat.getByTestId('tile')).toHaveCount(1);
   await expect(pat.getByTestId('task-progress')).toContainText('50% done · 1 of 2 tasks');
   // The Planner list shows the server's summary of the plan, kept up to date from the tasks.
-  await pat.getByRole('button', { name: '‹ All plans' }).click();
+  await pat.getByRole('button', { name: '‹ Planner' }).click();
   // (1 of 2 done, nothing priced once Advertise is gone.)
   const listCard = pat.getByRole('button', { name: /Youth rally/ });
   await expect(listCard).not.toContainText('K 450.00', { timeout: 60_000 });

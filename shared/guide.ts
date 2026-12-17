@@ -124,16 +124,13 @@ export const GUIDE: GuideTopic[] = [
     title: 'Planner: events and funded projects',
     for: 'everyone',
     steps: [
-      'An Elder starts an event or a project (+ New plan) from a template, or as a copy of an earlier plan, and names the Project lead. Any member on the roll can lead, with or without a church role.',
-      'The Treasury can also start a project: + New project in the Planner, or “+ A new project…” when recording a gift in Finance (that gift is then the project’s first).',
-      'The Project lead opens Team and adds people with a role: Moderator (the programme), Secretary (tasks), Budget officer (the whole budget), Budget contributor (adds and prices their own lines, e.g. the electricals), Project manager (the team and tasks), or any role with chosen rights.',
-      'The lead decides who sees the plan: the team only, or the whole church, part by part (programme, tasks, budget).',
-      'Moderators keep the run sheet: before the day, mark each item ✓ Ready once whoever leads it has confirmed; on the day, tick each item as it happens (the time is kept), add notes and add items as they come.',
-      'Tasks are a tree: a task (Make programme, Advertise) with its items under it (Opening prayer, Radio), each with its resources (who), budget, time and a Confirmed tick; ＋ adds an item under one. The plan shows its % done from the completed tasks, and each task the % of its items.',
-      'Tasks: tick yours when done. Budget: each line has an estimate, a quote (where the price is from; attach the quotation’s photo) and who buys it; Elders approve once it has both; the buyer taps Bought and adds the receipt and a photo.',
-      'Send reminders gives each person on the app their list, and a message to copy for those who are not. Programme sheet prints the programme with the church’s logo; Elders publish it to Home.',
-      'Projects (a roof, a borehole): the Budget shows gifts confirmed, waiting, paid out and still needed. The lead, Elders and the Treasury see each gift (never who gave).',
-      'Ask Treasury on an approved budget line asks for money against it, up to the line. Follow your requests and add receipts under More → Expenses; Home tells you when one moves on.',
+      'The Planner shows each event and project as a cover, with how far along it is, its budget and what needs transport. Tap a cover to open it; ‹ Planner goes back.',
+      'An Elder starts an event or a project (+ New plan) from a template, or as a copy of an earlier plan, and names the Project lead. The Treasury can also start a project (+ New project, or “+ A new project…” when recording a gift in Finance).',
+      'Inside, each task with items is a tile (Programme, Sound and equipment, Things to buy or hire). Tap a tile to open it: its Summary, its own items, and a panel for each part (a rota). Expand all opens them all.',
+      'Tap an item to open its card: tick it done, confirm it is ready, add notes, give its price (the price is the quote; a photo of the quote is optional), and attach receipts. Elders approve a priced item there; then whoever buys it asks the Treasury and marks it bought or hired.',
+      'The Order of Service is the task marked as the programme: its items make the Programme sheet, which Elders publish to Home.',
+      'Everything else is under ⋯ More: the Budget (every priced item, gathered by task), Team (who does what, and who sees the plan), Send reminders, Programme sheet, Details, and “Show only my part”.',
+      'Projects (a roof, a borehole): the Budget also shows gifts confirmed, waiting, paid out and still needed. The lead, Elders and the Treasury see each gift (never who gave).',
     ],
   },
   {
@@ -199,7 +196,7 @@ export const GUIDE: GuideTopic[] = [
       'Once paid: add the receipt and a photo of what was bought.',
     ],
     tips: [
-      'A Project lead or Budget officer (with or without a church role) asks against an approved Planner budget line, and follows the request here.',
+      'A Project lead or Budget officer (with or without a church role) asks from an approved item in the Planner (its card: Ask the Treasury), and follows the request here.',
     ],
   },
   {
@@ -211,7 +208,7 @@ export const GUIDE: GuideTopic[] = [
       'The asset register: everything the church owns, where it is and its condition, with photos. + Add item adds one.',
       '“Needs attention” lists what is broken or worn. Plan repair / replacement with what it will cost; Turn into cash request sends it to the Treasury; mark it Repaired or Replaced when done.',
       'Help requests come to the Deacons in Care: a member asking for practical help, or what a care visit needs that is not money (a hamper, chairs, a tent). Take one, then mark it done.',
-      'In the Planner, a Deacon is often a Budget contributor: adds and prices their own budget lines (water, toilets, candles) for the Elders to approve.',
+      'In the Planner, a Deacon is often a Budget contributor: adds and prices their own items (water, toilets, candles) under the task given to them, for the Elders to approve.',
     ],
   },
   {

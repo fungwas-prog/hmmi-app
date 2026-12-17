@@ -22,6 +22,7 @@
   import { isElder, isTreasurer, type Role } from '../../../shared/roles';
   import { syncPlanActivity } from '../../lib/planActivity';
   import Plan from './Plan.svelte';
+  import Icon from '../../lib/Icon.svelte';
   import PeoplePicker from '../../lib/PeoplePicker.svelte';
 
   let { uid, roles, name, personId }: { uid: string; roles: Role[]; name: string; personId: string } = $props();
@@ -57,9 +58,30 @@
   const stops: Unsubscribe[] = [];
 
   const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  let search = $state('');
+  const found = (p: PlanDoc) =>
+    !search.trim() ||
+    [p.title, p.location ?? '', ...Object.values(p.members).map((m) => m.name)]
+      .join(' ')
+      .toLowerCase()
+      .includes(search.trim().toLowerCase());
   const upcoming = $derived(
-    plans.filter((p) => fits(p) && isActivePlan(p, today)).sort((a, b) => a.date.localeCompare(b.date)),
+    plans.filter((p) => fits(p) && found(p) && isActivePlan(p, today)).sort((a, b) => a.date.localeCompare(b.date)),
   );
+  // The Planner's own summary, added up from each plan's (kept by the server).
+  const totals = $derived.by(() => {
+    const live = plans.filter((p) => isActivePlan(p, today));
+    const done = live.reduce((a, p) => a + (p.summary?.done ?? 0), 0);
+    const total = live.reduce((a, p) => a + (p.summary?.total ?? 0), 0);
+    return {
+      done,
+      total,
+      pct: total ? Math.round((done / total) * 100) : 0,
+      budget: live.reduce((a, p) => a + (p.summary?.est ?? 0), 0),
+      transport: live.reduce((a, p) => a + (p.summary?.transport ?? 0), 0),
+    };
+  });
+  const leadOf = (p: PlanDoc) => Object.values(p.members).find((m) => m.rights.includes('lead'))?.name ?? '';
   const past = $derived(
     plans.filter((p) => fits(p) && !isActivePlan(p, today)).sort((a, b) => b.date.localeCompare(a.date)),
   );
@@ -339,22 +361,32 @@
   <Plan plan={current} {uid} {roles} {name} {personId} onback={() => show(null)} />
 {:else}
   <section class="planner" aria-labelledby="pl-title">
-    <div class="bar">
-      <h2 id="pl-title">Planner</h2>
-      {#if elder || (treasuryOnly && projectTemplate >= 0)}
-        <button
-          class="btn btn-primary"
-          onclick={() => {
-            pick(elder ? 't0' : `t${projectTemplate}`);
-            leadIds = [];
-            leadOthers = [];
-            starting = true;
-          }}
-        >
-          {elder ? '+ New plan' : '+ New project'}
-        </button>
-      {/if}
-    </div>
+    <!-- One header for the Planner: how far along everything is, its budget and transport. -->
+    <header class="phead">
+      <div class="ph-row">
+        <div>
+          <h2 id="pl-title" class="ph-kicker">Planner</h2>
+          <p class="ph-sub">Events and projects · tap one to open it</p>
+        </div>
+        <span class="pct-pill">{totals.pct}% ({totals.done}/{totals.total})</span>
+      </div>
+      <div class="chips">
+        <span class="chip money"><Icon name="wallet" size={14} />Total budget: <b>{kwacha(totals.budget)}</b></span>
+        <span class="chip trans" class:zero={!totals.transport}>
+          <Icon name="bus" size={14} />{totals.transport} transport item{totals.transport === 1 ? '' : 's'}
+        </span>
+      </div>
+      <div class="tile-bar" aria-hidden="true"><span style="width: {totals.pct}%"></span></div>
+    </header>
+    <label class="search">
+      <Icon name="search" size={16} />
+      <input
+        type="search"
+        bind:value={search}
+        placeholder="Search events, projects, names…"
+        aria-label="Search the Planner"
+      />
+    </label>
     <div class="filters" role="group" aria-label="Show">
       {#each [['all', 'All'], ['event', 'Events'], ['project', 'Projects'], ['mine', 'My teams']] as [k, label] (k)}
         <button
@@ -369,45 +401,75 @@
         </button>
       {/each}
     </div>
-    {#if !ready}
-      <p class="muted" aria-busy="true">Opening…</p>
-    {:else if !upcoming.length}
-      <p class="muted">
-        {filter === 'all' ? 'Nothing being planned.' : 'Nothing here.'}
-        {elder && filter !== 'mine' ? 'Tap “+ New plan” to start one, for example the crossover night.' : ''}
-      </p>
-    {/if}
-    {#each upcoming as p (p.id)}
-      <button class="plan" onclick={() => show(p.id)} data-testid="plan">
-        <b>
-          {#if p.kind === 'project'}<span class="tag">Project</span>
-          {/if}{p.title}
-        </b>
-        <span class="muted">
-          {p.kind === 'project' ? `Target ${long(p.date)}${p.fund ? ` · ${p.fund}` : ''}` : long(p.date)}{p.startTime
-            ? ` · ${p.startTime}`
-            : ''} · {countdown(p.date, today)}
-        </span>
-        <div class="card-foot">
-          <span class="status s-{p.status}">
-            {p.status === 'ready' ? 'Ready' : p.status === 'cancelled' ? 'Cancelled' : 'Planning'}
-          </span>
-          {#if p.summary && p.summary.total > 0}
-            <span class="pill" data-testid="plan-pct">{p.summary.pct}% done</span>
-            {#if p.summary.est > 0}<span class="pill">{kwacha(p.summary.est)}</span>{/if}
-            <span class="pill h-{p.summary.health}">
-              {p.summary.waitingApprovalCount
-                ? `${p.summary.waitingApprovalCount} for Elders`
-                : p.summary.overdueCount
-                  ? `${p.summary.overdueCount} overdue`
-                  : p.summary.health === 'on-track'
-                    ? 'On track'
-                    : 'Needs attention'}
+    <section class="tray" aria-label="Events and projects">
+      <div class="tray-head">
+        <span>Planner ({upcoming.length})</span>
+        {#if elder || (treasuryOnly && projectTemplate >= 0)}
+          <button
+            class="new-card"
+            onclick={() => {
+              pick(elder ? 't0' : `t${projectTemplate}`);
+              leadIds = [];
+              leadOthers = [];
+              starting = true;
+            }}
+          >
+            {elder ? '+ New plan' : '+ New project'}
+          </button>
+        {/if}
+      </div>
+      {#if !ready}
+        <p class="tray-empty" aria-busy="true">Opening…</p>
+      {:else if !upcoming.length}
+        <p class="tray-empty">
+          {search.trim() ? 'Nothing matches.' : filter === 'all' ? 'Nothing being planned.' : 'Nothing here.'}
+          {elder && filter !== 'mine' && !search.trim() ? 'Tap “+ New plan” to start one.' : ''}
+        </p>
+      {/if}
+      <div class="covers">
+        {#each upcoming as p (p.id)}
+          {@const sm = p.summary}
+          <button class="cover" onclick={() => show(p.id)} data-testid="plan">
+            <span class="cv-top">
+              <span class="cv-ic" class:project={p.kind === 'project'}>
+                <Icon name={p.kind === 'project' ? 'work' : 'calendar'} size={20} />
+              </span>
+              <span class="cv-main">
+                <span class="cv-kind" class:project={p.kind === 'project'}>
+                  {p.kind === 'project' ? 'Project' : 'Event'}
+                </span>
+                <b class="cv-title">{p.title}</b>
+                <span class="cv-sub">
+                  {[
+                    leadOf(p),
+                    p.kind === 'project' ? `Target ${long(p.date)}` : long(p.date),
+                    p.date ? countdown(p.date, today) : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' • ')}
+                </span>
+              </span>
+              <span class="cv-chev" aria-hidden="true">›</span>
             </span>
-          {/if}
-        </div>
-      </button>
-    {/each}
+            <span class="cv-foot">
+              <span class="chips">
+                <span class="chip money" class:zero={!sm?.est}>
+                  <Icon name="wallet" size={12} />{kwacha(sm?.est ?? 0)}
+                </span>
+                {#if sm?.transport}<span class="chip trans">
+                    <Icon name="bus" size={12} />{sm.transport}
+                  </span>{:else}<span class="cv-none">No transport</span>{/if}
+              </span>
+              <span class="cv-done">
+                {#if sm && sm.total > 0}<span data-testid="plan-pct">{sm.pct}% done</span> · {sm.done}/{sm.total}{:else}No
+                  tasks yet{/if}
+              </span>
+            </span>
+            <span class="tile-bar" aria-hidden="true"><span style="width: {sm?.pct ?? 0}%"></span></span>
+          </button>
+        {/each}
+      </div>
+    </section>
     {#if past.length}
       <button class="link" onclick={() => (showPast = !showPast)}>
         {showPast ? 'Hide' : 'Show'} past and finished ({past.length})
@@ -502,11 +564,7 @@
     display: grid;
     gap: 0.6rem;
   }
-  .bar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
+
   h2 {
     margin: 0;
     font-size: var(--text-xl);
@@ -542,27 +600,11 @@
     border-color: var(--c-brand);
     color: var(--c-brand-ink);
   }
-  .tag {
-    padding: 0.05rem 0.45rem;
-    border-radius: 999px;
-    background: var(--c-accent);
-    color: var(--c-brand);
-    font-size: 0.8125rem;
-  }
+
   .plan.past {
     border-left-color: var(--c-border);
   }
-  .status {
-    justify-self: start;
-    font-size: var(--text-sm);
-    padding: 0.05rem 0.5rem;
-    border-radius: 999px;
-    background: var(--c-accent);
-  }
-  .s-ready {
-    background: var(--c-ok-bg);
-    color: var(--c-ok);
-  }
+
   .muted {
     color: var(--c-muted);
     font-size: var(--text-sm);
@@ -579,34 +621,260 @@
   .error {
     color: var(--c-bad);
   }
-  .card-foot {
+
+  /* The Planner's covers (after the planner mock-up): one header, then a dark tray of covers. */
+  .phead {
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    border-radius: 1rem;
+    padding: 0.8rem 0.9rem;
+    display: grid;
+    gap: 0.5rem;
+  }
+  .ph-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .ph-kicker {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #047857;
+  }
+  .ph-sub {
+    margin: 0.1rem 0 0;
+    font-size: var(--text-sm);
+    color: var(--c-muted);
+  }
+  .pct-pill {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--c-brand);
+    background: var(--c-accent);
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 0.4rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border: 1px solid var(--c-border);
+    background: var(--c-bg);
+    color: var(--c-muted);
+  }
+  .chip.money {
+    color: #047857;
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+  }
+  .chip.trans {
+    color: #92400e;
+    background: #fffbeb;
+    border-color: #fde68a;
+  }
+  .chip.zero {
+    color: var(--c-muted);
+    background: var(--c-bg);
+    border-color: var(--c-border);
+  }
+  .tile-bar {
+    display: block;
+    height: 6px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    overflow: hidden;
+  }
+  .tile-bar > span {
+    display: block;
+    height: 100%;
+    background: #2563eb;
+    border-radius: 999px;
+  }
+  .search {
+    position: relative;
+    display: flex;
+    align-items: center;
+    color: var(--c-muted);
+  }
+  .search :global(svg) {
+    position: absolute;
+    left: 0.7rem;
+    pointer-events: none;
+  }
+  .search input {
+    width: 100%;
+    min-height: 44px;
+    padding-left: 2.1rem;
+    border-radius: 0.75rem;
+  }
+  .tray {
+    background: #232528;
+    border: 1px solid #3a3d42;
+    border-radius: 1rem;
+    padding: 0.8rem;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      0 8px 24px rgba(15, 23, 42, 0.14);
+  }
+  .tray-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 0 0.15rem 0.7rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #9ca3af;
+  }
+  .new-card {
+    min-height: 36px;
+    padding: 0 0.75rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: #059669;
+    color: #fff;
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: none;
+    letter-spacing: 0;
+    cursor: pointer;
+  }
+  .tray-empty {
+    margin: 0;
+    padding: 1.2rem;
+    text-align: center;
+    color: #d1d5db;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 0.75rem;
+  }
+  .covers {
+    display: grid;
+    gap: 0.6rem;
+  }
+  @media (min-width: 720px) {
+    .covers {
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    }
+  }
+  .cover {
+    display: grid;
+    gap: 0.55rem;
+    width: 100%;
+    padding: 0.85rem 0.9rem;
+    border: 2px solid transparent;
+    border-radius: 0.75rem;
+    background: #fff;
+    color: #111827;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+    transition:
+      transform 160ms cubic-bezier(0.2, 0, 0, 1),
+      box-shadow 160ms ease,
+      border-color 160ms ease;
+  }
+  .cover:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28);
+    border-color: #93c5fd;
+  }
+  .cover:active {
+    transform: scale(0.985);
+  }
+  .cv-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+  }
+  .cv-ic {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 0.75rem;
+    background: #f1f5f9;
+    color: #1d4ed8;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+  .cv-ic.project {
+    color: #047857;
+  }
+  .cv-main {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: 0.15rem;
+  }
+  .cv-kind {
+    justify-self: start;
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    color: #1d4ed8;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+  }
+  .cv-kind.project {
+    color: #047857;
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+  }
+  .cv-title {
+    font-size: 1rem;
+    line-height: 1.25;
+  }
+  .cv-sub {
+    font-size: 0.75rem;
+    color: #64748b;
+  }
+  .cv-chev {
+    font-size: 1.4rem;
+    color: #94a3b8;
+    line-height: 1;
+  }
+  .cv-foot {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.35rem;
-    margin-top: 0.25rem;
+    justify-content: space-between;
+    gap: 0.4rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid #f1f5f9;
   }
-  .pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.1rem 0.5rem;
-    border-radius: 999px;
-    font-size: 0.78rem;
+  .cv-none {
+    font-size: 0.7rem;
+    color: #94a3b8;
+  }
+  .cv-done {
+    font-size: 0.75rem;
     font-weight: 600;
-    background: var(--c-bg);
-    color: var(--c-muted);
-    font-variant-numeric: tabular-nums;
+    color: #475569;
   }
-  .pill.h-on-track {
-    background: var(--c-ok-bg);
-    color: var(--c-ok);
-  }
-  .pill.h-attention {
-    background: color-mix(in srgb, var(--c-wait) 15%, var(--c-surface));
-    color: var(--c-wait);
-  }
-  .pill.h-blocked {
-    background: color-mix(in srgb, var(--c-bad) 14%, var(--c-surface));
-    color: var(--c-bad);
+  @media (prefers-reduced-motion: reduce) {
+    .cover {
+      transition: none;
+    }
   }
 </style>
