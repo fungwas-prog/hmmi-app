@@ -42,7 +42,6 @@
     planProgress,
     programmeFromTree,
     pricedByBranch,
-    rollupNode,
     rollupPlan,
     planSummaryFrom,
     type PlanSummary,
@@ -540,8 +539,68 @@
     attention: 'Needs attention',
     blocked: 'Blocked',
   };
-  let folded = $state<string[]>([]);
-  const fold = (id: string) => (folded = folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id]);
+  // ---- The cards: the tree shown one level at a time ----
+  // The card opened (null: the plan's own tasks). A card with items opens to show them as cards;
+  // an item without any opens its details card.
+  let focusId = $state<string | null>(null);
+  const focusNode = $derived(focusId ? (findNode(visibleTree, focusId) ?? findNode(tree, focusId)) : null);
+  const ancestorsOf = (id: string | null | undefined): PlanTask[] => {
+    const out: PlanTask[] = [];
+    let pid = id ? tasks.find((x) => x.id === id)?.parentId : null;
+    while (pid && out.length < 6) {
+      const p = tasks.find((x) => x.id === pid);
+      if (!p) break;
+      out.unshift(p);
+      pid = p.parentId;
+    }
+    return out;
+  };
+  const focusTrail = $derived(ancestorsOf(focusNode?.task.id));
+  const level = $derived(focusNode ? focusNode.children : visibleTree);
+  // Shown as cards: a task with items is a card of its own; items side by side with no items
+  // under them share one card (a plain list).
+  const levelCards = $derived.by(() => {
+    const out: ({ kind: 'card'; node: TaskNode } | { kind: 'list'; nodes: TaskNode[] })[] = [];
+    for (const n of level) {
+      const last = out.at(-1);
+      if (n.children.length) out.push({ kind: 'card', node: n });
+      else if (last?.kind === 'list') last.nodes.push(n);
+      else out.push({ kind: 'list', nodes: [n] });
+    }
+    return out;
+  });
+  const PREVIEW = 6;
+  let tasksTop = $state<HTMLElement | null>(null);
+  function openNode(n: TaskNode) {
+    if (n.children.length) {
+      focusId = n.task.id;
+      tasksTop?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    } else activeNodeId = n.task.id;
+  }
+  function goTo(id: string | null) {
+    focusId = id;
+    tasksTop?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  // Who may add an item under a card: those who keep the tasks, or a budget contributor on their own.
+  const canAdd = (n: TaskNode) => n.depth < MAX_TASK_DEPTH - 1 && (canTasks || (canLines && mine(n.task)));
+  // One line about an item: who, its price and where that stands, time, when by.
+  function itemLine(n: TaskNode): string {
+    const t = n.task;
+    const money = branchBudget(n);
+    const st = t.status ?? 'proposed';
+    return [
+      who(t) || null,
+      money
+        ? `${kwacha(money)}${n.children.length ? '' : ` · ${st === 'bought' ? (t.hired ? 'Hired' : 'Bought') : LINE_STATUS[st]}`}`
+        : null,
+      t.time ? `${t.time}` : null,
+      t.due ? `by ${short(t.due)}` : null,
+      !n.children.length && t.confirmed && !t.done ? '✓ Ready' : null,
+      late.has(t.id) && !n.children.length ? 'late' : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
   let budgetText = $state('');
   function openTask(t: PlanTask | null, parent: PlanTask | null = null) {
     if (t) {
@@ -593,13 +652,16 @@
     );
     editTask = null;
   }
-  async function removeBranch(t: PlanTask) {
+  async function removeBranch(t: PlanTask): Promise<boolean> {
     const ids = branchIds(tasks, t.id);
     if (sure !== `t-${t.id}`) {
       sure = `t-${t.id}`;
-      return say(
-        ids.length > 1 ? `Tap ✕ again to remove it and its ${ids.length - 1} item(s)` : 'Tap ✕ again to remove it',
+      say(
+        ids.length > 1
+          ? `Tap Remove again to remove it and its ${ids.length - 1} item(s)`
+          : 'Tap Remove again to remove it',
       );
+      return false;
     }
     sure = '';
     const sync = await syncFor(uid);
@@ -610,6 +672,7 @@
         delete: true,
         label: `Remove from ${plan.title}`,
       });
+    return true;
   }
 
   // ---- Budget ----
@@ -956,7 +1019,7 @@
 
   <div class="parts" data-tab={tab}>
     <!-- The programme is a branch of the tasks; on the team, its run sheet sits above them. -->
-    {#if see.tasks && (onTeam || elder) && (sorted.length || useTreeProg)}
+    {#if see.tasks && (onTeam || elder) && (sorted.length || useTreeProg) && !focusNode}
       <section class="card part-tasks" aria-labelledby="prog-title">
         <h3 id="prog-title">Run sheet{useTreeProg ? ` · ${treeProgTitle}` : ' · Programme'}</h3>
         {#if onTeam || elder}
@@ -1076,96 +1139,112 @@
             </button>
           </div>
         {/if}
-        {#snippet taskRow(n: TaskNode)}
+        {#snippet itemRow(c: TaskNode)}
+          {@const cp = progressOf(c)}
+          <li data-testid="task" class:done={c.children.length ? cp.total > 0 && cp.pct === 100 : c.task.done}>
+            {#if c.children.length}
+              <span class="sub-ic" aria-hidden="true">▸</span>
+            {:else}
+              <input
+                type="checkbox"
+                checked={c.task.done}
+                onchange={() => toggle(c.task)}
+                disabled={!canTick(c.task)}
+                aria-label="{c.task.title}: done"
+              />
+            {/if}
+            <button type="button" class="tc-row" onclick={() => openNode(c)}>
+              <span class="ttitle">{c.task.title}</span>
+              {#if itemLine(c)}<span class="muted tmeta">{itemLine(c)}</span>{/if}
+            </button>
+            {#if c.children.length}
+              <span class="pct" data-testid="branch-progress">{cp.pct}% · {cp.done}/{cp.total}</span>
+            {/if}
+          </li>
+        {/snippet}
+        {#snippet taskCard(n: TaskNode)}
           {@const t = n.task}
           {@const p = progressOf(n)}
-          {@const parent = n.children.length > 0}
-          {@const money = branchBudget(n)}
-          <li
-            class:late={late.has(t.id) && !parent}
-            class:done={parent ? p.pct === 100 : t.done}
-            class:parent
-            class:sub={n.depth > 0}
-            data-testid="task"
-            style="--depth: {n.depth}"
+          {@const leaf = !n.children.length}
+          <article
+            class="tcard"
+            class:done={leaf ? t.done : p.total > 0 && p.pct === 100}
+            class:prog={t.role === 'programme'}
+            data-testid="task-card"
           >
-            <div class="trow">
-              {#if parent}
-                <button
-                  class="fold"
-                  onclick={() => fold(t.id)}
-                  aria-expanded={!folded.includes(t.id)}
-                  aria-label="{folded.includes(t.id) ? 'Open' : 'Fold'} {t.title}"
-                >
-                  {folded.includes(t.id) ? '▸' : '▾'}
-                </button>
-              {:else}
-                <input
-                  type="checkbox"
-                  checked={t.done}
-                  onchange={() => toggle(t)}
-                  disabled={!canTick(t)}
-                  aria-label="{t.title}: done"
-                />
-              {/if}
-              <span class="ttext">
-                <button type="button" class="ttitle-btn" onclick={() => (activeNodeId = t.id)}>
-                  {#if parent}
-                    <span
-                      class="hdot h-{rollupNode(n, { today, eventDate: plan.date || null }).health}"
-                      aria-hidden="true"
-                    ></span>
-                  {/if}
+            {#if !leaf}
+              <div class="tc-head">
+                <button type="button" class="tc-title" onclick={() => openNode(n)}>
                   <span class="ttitle">{t.title}</span>
+                  <span class="pct" data-testid="branch-progress">{p.pct}% · {p.done}/{p.total}</span>
                 </button>
-                {#if parent}<span class="pct" data-testid="branch-progress">{p.pct}% · {p.done}/{p.total}</span>{/if}
-                <span class="muted tmeta">
-                  {[
-                    who(t) ? `Resources: ${who(t)}` : null,
-                    money ? `Budget ${kwacha(money)}` : null,
-                    t.time ? `Time ${t.time}` : null,
-                    t.due ? `by ${short(t.due)}` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}{late.has(t.id) && !parent ? ' · late' : ''}
-                </span>
-              </span>
-              {#if canTick(t)}
-                <button
-                  class="chip"
-                  class:on={t.confirmed}
-                  aria-pressed={t.confirmed === true}
-                  onclick={() => toggleConfirmed(t)}
-                >
-                  {t.confirmed ? '✓ Confirmed' : 'Confirm'}
-                </button>
-              {:else if t.confirmed}<span class="badge ok">Confirmed</span>{/if}
-              {#if canTasks}<span class="tools">
-                  {#if n.depth < MAX_TASK_DEPTH - 1}
-                    <button onclick={() => openTask(null, t)} aria-label="Add an item under {t.title}">＋</button>
-                  {/if}
-                  <button onclick={() => openTask(t)} aria-label="Edit {t.title}">
+                {#if canTasks}
+                  <button class="icon" onclick={() => openTask(t)} aria-label="Edit {t.title}">
                     <Icon name="edit" size={18} />
                   </button>
-                  <button class="x" onclick={() => removeBranch(t)} aria-label="Remove {t.title}">✕</button>
-                </span>{:else if canLines && mine(t) && n.depth < MAX_TASK_DEPTH - 1}<span class="tools">
-                  <button onclick={() => openTask(null, t)} aria-label="Add an item under {t.title}">＋</button>
-                </span>{/if}
-            </div>
-          </li>
-          {#if parent && !folded.includes(t.id)}
-            {#each n.children as c (c.task.id)}{@render taskRow(c)}{/each}
-          {/if}
+                {/if}
+              </div>
+              <div class="bar-out" aria-hidden="true"><div class="bar-in" style="width: {p.pct}%"></div></div>
+              {#if itemLine(n)}<p class="muted tmeta">{itemLine(n)}</p>{/if}
+              <ul class="tc-items">
+                {#each n.children.slice(0, PREVIEW) as c (c.task.id)}{@render itemRow(c)}{/each}
+              </ul>
+              {#if n.children.length > PREVIEW}
+                <button type="button" class="link-more" onclick={() => openNode(n)}>
+                  Show all {n.children.length} ›
+                </button>
+              {/if}
+            {/if}
+            {#if canAdd(n) && !leaf}
+              <button class="btn small add" onclick={() => openTask(null, t)} aria-label="Add an item under {t.title}">
+                + Item
+              </button>
+            {/if}
+          </article>
         {/snippet}
-        <ul class="tasks tree">
-          <!-- The plan itself heads the tree; its tasks sit under it. -->
-          <li class="root" data-testid="tree-root">
-            <span class="ttitle">{plan.title}</span>
-            <span class="muted">{progress.pct}% done{planRollup.est ? ` · ${kwacha(planRollup.est)}` : ''}</span>
-          </li>
-          {#each visibleTree as n (n.task.id)}{@render taskRow(n)}{/each}
-        </ul>
-        {#if canTasks}<button class="btn small" onclick={() => openTask(null)}>+ Task</button>{/if}
+        <div bind:this={tasksTop}></div>
+        {#if focusNode}
+          <nav class="crumbs" aria-label="Where you are">
+            <button type="button" class="btn small" onclick={() => goTo(focusNode.task.parentId ?? null)}>
+              ‹ Back
+            </button>
+            <button type="button" class="crumb" onclick={() => goTo(null)}>{plan.title}</button>
+            {#each focusTrail as a (a.id)}
+              <span aria-hidden="true">›</span>
+              <button type="button" class="crumb" onclick={() => goTo(a.id)}>{a.title}</button>
+            {/each}
+          </nav>
+          {@const fp = progressOf(focusNode)}
+          <div class="focus-head" data-testid="focus">
+            <div class="tc-head">
+              <h4>{focusNode.task.title}</h4>
+              <button type="button" class="btn small" onclick={() => (activeNodeId = focusNode.task.id)}>
+                Details
+              </button>
+            </div>
+            <div class="bar-out" aria-hidden="true"><div class="bar-in" style="width: {fp.pct}%"></div></div>
+            <p class="muted">
+              {fp.pct}% done · {fp.done} of {fp.total}{itemLine(focusNode) ? ` · ${itemLine(focusNode)}` : ''}
+            </p>
+          </div>
+        {/if}
+        <div class="cards">
+          {#each levelCards as g, gi (g.kind === 'card' ? g.node.task.id : `list-${gi}`)}
+            {#if g.kind === 'card'}{@render taskCard(g.node)}{:else}
+              <article class="tcard" data-testid="task-card">
+                <ul class="tc-items">
+                  {#each g.nodes as c (c.task.id)}{@render itemRow(c)}{/each}
+                </ul>
+              </article>
+            {/if}
+          {/each}
+        </div>
+        {#if !level.length}<p class="muted">No items yet.</p>{/if}
+        {#if focusNode ? canAdd(focusNode) : canTasks}
+          <button class="btn small" onclick={() => openTask(null, focusNode?.task ?? null)}>
+            {focusNode ? '+ Item' : '+ Task'}
+          </button>
+        {/if}
       </section>
     {/if}
 
@@ -1363,6 +1442,12 @@
     onaddchild={(parent) => {
       activeNodeId = null;
       openTask(null, parent);
+    }}
+    onremove={async (t) => {
+      if (await removeBranch(t)) {
+        activeNodeId = null;
+        if (focusId === t.id) focusId = t.parentId ?? null;
+      }
     }}
     ontoggle={toggle}
     onconfirm={toggleConfirmed}
@@ -1911,38 +1996,7 @@
     background: var(--c-ok);
     border-radius: 999px;
   }
-  .tree li {
-    /* Items sit under their task (and every task under the plan): indented, with a line down
-       the left like a tree. */
-    margin-left: calc((var(--depth, 0) + 1) * 1.1rem);
-    padding-left: 0.4rem;
-    border-left: 2px solid color-mix(in srgb, var(--c-brand) 35%, var(--c-border));
-  }
-  .tree li.root {
-    margin-left: 0;
-    border-left: 0;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    font-weight: 700;
-  }
-  .tree li.parent .ttitle {
-    font-weight: 700;
-  }
-  .trow {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem 0.5rem;
-    width: 100%;
-  }
-  .ttext {
-    flex: 1 1 12rem;
-    min-width: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.1rem 0.5rem;
-    align-items: baseline;
-  }
+
   .tmeta {
     flex-basis: 100%;
     font-size: var(--text-sm);
@@ -1955,19 +2009,7 @@
     background: var(--c-ok-bg);
     color: var(--c-ok);
   }
-  .fold {
-    border: 0;
-    background: none;
-    min-width: 32px;
-    min-height: 32px;
-    cursor: pointer;
-    font-size: 1rem;
-  }
-  .tree input[type='checkbox'] {
-    width: 1.3rem;
-    height: 1.3rem;
-    margin: 0 0.35rem;
-  }
+
   .needs-quote {
     font-size: var(--text-sm);
     color: var(--c-muted);
@@ -2060,18 +2102,160 @@
   .ok {
     color: var(--c-ok);
   }
-  .tasks input[type='checkbox'] {
+  /* The cards: each task a card, its items listed in it; a card with items opens to them. */
+  .cards {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0.5rem 0 0.75rem;
+  }
+  @media (min-width: 720px) {
+    .cards {
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      align-items: start;
+    }
+  }
+  .tcard {
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+    padding: 0.7rem 0.8rem;
+    display: grid;
+    gap: 0.4rem;
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--c-text) 6%, transparent);
+  }
+  .tcard.prog {
+    border-left: 4px solid var(--c-brand);
+  }
+  .tc-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .tc-head h4 {
+    margin: 0;
+    font-size: var(--text-lg);
+  }
+  .tc-title {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 44px;
+    border: 0;
+    background: none;
+    padding: 0;
+    font: inherit;
+    font-weight: 700;
+    font-size: var(--text-lg);
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .tc-title:hover .ttitle {
+    color: var(--c-brand);
+  }
+  .icon {
+    min-width: 44px;
+    min-height: 44px;
+    border: 0;
+    background: none;
+    color: var(--c-muted);
+    cursor: pointer;
+  }
+  .tc-items {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .tc-items li {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-height: 44px;
+    border-top: 1px solid var(--c-border);
+  }
+  .tcard > .tc-items:first-child li {
+    border-top: 0;
+  }
+  .tc-items input[type='checkbox'] {
     width: 22px;
     height: 22px;
+    flex: none;
   }
-  .tasks li.done .ttitle,
-  .tasks li.done .tmeta {
+  .sub-ic {
+    width: 22px;
+    text-align: center;
+    color: var(--c-brand);
+    flex: none;
+  }
+  .tc-row {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: 0.05rem;
+    padding: 0.35rem 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .tc-row .ttitle {
+    font-weight: 600;
+  }
+  .tc-row:hover .ttitle {
+    color: var(--c-brand);
+  }
+  .link-more {
+    justify-self: start;
+    min-height: 40px;
+    border: 0;
+    background: none;
+    padding: 0;
+    color: var(--c-brand);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .tcard .add {
+    justify-self: start;
+  }
+  .crumbs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0.25rem 0 0.5rem;
+    font-size: var(--text-sm);
+  }
+  .crumb {
+    border: 0;
+    background: none;
+    padding: 0.2rem 0;
+    color: var(--c-brand);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .focus-head {
+    display: grid;
+    gap: 0.35rem;
+    padding: 0.6rem 0.8rem;
+    border-radius: var(--radius);
+    background: var(--c-accent);
+  }
+  .focus-head p {
+    margin: 0;
+  }
+  .tc-items li.done .ttitle,
+  .tc-items li.done .tmeta {
     text-decoration: line-through;
     color: var(--c-muted);
   }
-  .tasks li.late {
-    color: var(--c-bad);
-  }
+
   .small {
     min-height: 40px;
     padding: 0 0.9rem;

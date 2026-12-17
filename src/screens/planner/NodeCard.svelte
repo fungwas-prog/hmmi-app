@@ -38,6 +38,7 @@
     onconfirm,
     onsaveleaf,
     onask,
+    onremove,
     onclose,
   }: {
     node: TaskNode;
@@ -66,6 +67,8 @@
     onconfirm: (t: PlanTask) => void;
     onsaveleaf: (t: PlanTask, change: Record<string, unknown>, label: string) => Promise<void>;
     onask?: (t: PlanTask) => void;
+    /** Remove it (and anything under it); asks for a second tap first. */
+    onremove?: (t: PlanTask) => void;
     onclose: () => void;
   } = $props();
 
@@ -387,6 +390,14 @@
         <button type="button" class="btn small" onclick={() => onedit(t)}>
           <Icon name="edit" size={16} /> Edit details
         </button>
+        {#if !r.isSummary && node.depth < MAX_TASK_DEPTH - 1}
+          <button type="button" class="btn small" onclick={() => onaddchild(t)}>+ Sub-item</button>
+        {/if}
+        {#if onremove && (elder || st === 'proposed')}
+          <button type="button" class="btn small danger" onclick={() => onremove(t)} aria-label="Remove {t.title}">
+            ✕ Remove
+          </button>
+        {/if}
       {/if}
       <button type="button" class="btn small" onclick={onclose}>Close</button>
     </div>
@@ -585,6 +596,9 @@
     gap: 0.4rem;
     min-height: 44px;
     font-size: var(--text-sm);
+  }
+  .danger {
+    color: var(--c-bad);
   }
   .cost-box {
     border: 1px solid var(--c-border);
