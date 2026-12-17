@@ -800,8 +800,9 @@ service cloud.firestore {
                 && ((before == st && (st != 'approved' || (!('budget' in ch) && !('quote' in ch) && !('decidedBy' in ch))))
                     || (before in ['approved', 'rejected'] && st == 'proposed')
                     || (before == 'approved' && st == 'bought')))
-            // Assigned member ticks done, confirms, or adds notes on their own item.
-            || (mine && ch.hasOnly(['done', 'doneBy', 'doneAt', 'doneTime', 'confirmed', 'notes', 'opId', 'device', 'tapAt']))
+            // Assigned member ticks done, confirms, or adds notes on their own item; so do the
+            // programme's moderators (the Order of Service branch lives in the tree).
+            || ((mine || (isMember() && 'programme' in r)) && ch.hasOnly(['done', 'doneBy', 'doneAt', 'doneTime', 'confirmed', 'notes', 'opId', 'device', 'tapAt']))
             // Assigned member prices & quotes their own unbought item (resets approval if changed).
             || (mine && before != 'bought' && st == 'proposed' && data().get('decidedBy', null) == null
                 && ch.hasOnly(['budget', 'quote', 'hired', 'status', 'decidedBy', 'notes', 'opId', 'device', 'tapAt']))

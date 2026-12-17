@@ -1293,6 +1293,13 @@ describe('planner', () => {
       setDoc(doc(sparky(), 'plans/p1/tasks/t1'), { ...task, done: true, doneBy: 'Sam', doneAt: '2026-12-20' }),
     );
     await assertFails(setDoc(doc(sparky(), 'plans/p1/tasks/t1'), { ...task, title: 'Something else', done: true }));
+    // The moderator ticks programme items in the tree (done, ready, notes), and nothing else.
+    await assertSucceeds(setDoc(doc(usher(), 'plans/p1/tasks/m1'), { ...task, title: 'Opening prayer', whoIds: [] }));
+    await assertSucceeds(
+      setDoc(doc(mod(), 'plans/p1/tasks/m1'), { confirmed: true, notes: 'On stage', ...meta() }, { merge: true }),
+    );
+    await assertFails(setDoc(doc(mod(), 'plans/p1/tasks/m1'), { budget: 50, ...meta() }, { merge: true }));
+    await assertFails(setDoc(doc(mod(), 'plans/p1/tasks/m1'), { title: 'Renamed', ...meta() }, { merge: true }));
     // WBS leaf procurement: assigned member prices & quotes; Elders approve only once quoted; assigned marks bought.
     await assertSucceeds(
       setDoc(doc(sparky(), 'plans/p1/tasks/t1'), {

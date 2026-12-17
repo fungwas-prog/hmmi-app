@@ -26,8 +26,9 @@ test('Elders put people on duty; Home shows today’s service and tells you when
   browser,
 }, info) => {
   const pat = await as(browser, info.project.use.baseURL, 'pat@example.com');
-  const card = pat.getByTestId('today-card');
-  await expect(card).toContainText('Today · Daily Prayer');
+  // Until the church's own meetings arrive, Home shows the usual ones (two on some Saturdays).
+  const card = pat.getByTestId('today-card').filter({ hasText: 'Daily Prayer' });
+  await expect(card).toContainText('Today · Daily Prayer', { timeout: 20_000 });
   await card.getByRole('button', { name: /Set who is on duty/ }).click();
   const dlg = pat.getByRole('dialog');
   await dlg.getByLabel('Preacher: names').fill('Apostle Phiri');
@@ -40,7 +41,7 @@ test('Elders put people on duty; Home shows today’s service and tells you when
   await expect(card).toContainText('Youth choir');
 
   const mo = await as(browser, info.project.use.baseURL, 'mo@example.com');
-  const moCard = mo.getByTestId('today-card');
+  const moCard = mo.getByTestId('today-card').filter({ hasText: 'Daily Prayer' });
   await expect(moCard).toContainText('You are on duty: Ushers');
   await expect(moCard.getByRole('button', { name: /who is on duty/ })).toHaveCount(0);
 });

@@ -447,9 +447,37 @@ test('tasks as a tree: items under a task, what each needs, and % done from comp
   await expect(card).toContainText('K 280.00');
   await card.getByRole('button', { name: 'Close' }).click();
 
+  // The budget tab gathers the priced items from the tree.
+  await pat.getByRole('tab', { name: 'Budget' }).click();
+  const lens = pat.getByTestId('wbs-budget-lens');
+  await expect(lens).toContainText('Radio');
+  await expect(lens).toContainText('Flyers');
+  await expect(lens).toContainText('Spent K 280.00');
+
+  // "Make programme" becomes the Order of Service: the Programme tab runs from its items.
+  await pat.getByRole('tab', { name: 'Tasks' }).click();
+  await row('Make programme').getByRole('button', { name: 'Edit Make programme' }).click();
+  await pat.getByRole('dialog').getByLabel('Order of Service (Programme branch)').check();
+  await pat.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await pat.getByRole('tab', { name: 'Programme' }).click();
+  const items = pat.getByTestId('programme-item');
+  await expect(items).toHaveCount(2);
+  await expect(items.first()).toContainText('Opening prayer');
+  await expect(pat.getByTestId('run-sheet')).toHaveText('1 of 2 confirmed ready · 0 done');
+  const next = pat.getByTestId('up-next');
+  await expect(next).toContainText('Opening prayer');
+  await next.getByRole('button', { name: '✓ Done' }).click();
+  await expect(next).toContainText('Opening remarks');
+  await expect(next).toContainText('Not confirmed ready');
+  // Months before the day there is no pacing to show.
+  await expect(pat.getByTestId('run-pacing')).toHaveCount(0);
+  await expect(pat.getByTestId('run-sheet')).toHaveText('1 of 2 confirmed ready · 1 done');
+  await pat.getByRole('tab', { name: 'Tasks' }).click();
+  await expect(row('Make programme').getByTestId('branch-progress')).toHaveText('50% · 1/2');
+
   // Removing a task removes its items too (an Elder may, even an approved one).
   await row('Advertise').getByRole('button', { name: 'Remove Advertise' }).click();
   await row('Advertise').getByRole('button', { name: 'Remove Advertise' }).click();
   await expect(pat.getByTestId('task')).toHaveCount(3);
-  await expect(pat.getByTestId('task-progress')).toContainText('0% done · 0 of 2 tasks');
+  await expect(pat.getByTestId('task-progress')).toContainText('50% done · 1 of 2 tasks');
 });

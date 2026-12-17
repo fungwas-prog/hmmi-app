@@ -406,3 +406,41 @@ describe('WBS rollup, blockers, programme branch and scoped assignments', () => 
     expect(assignedTasksFor(tasks, 'p-pastor').map((x) => x.id)).toEqual(['word']);
   });
 });
+
+describe('live run-sheet pacing and WBS budget lens', () => {
+  it('computes schedule drift including overnight midnight rollover and identifies Up Next', async () => {
+    const { runSheetPacing, pricedLeavesFromTree } = await import('../../shared/planner');
+    const items = [
+      { id: 'a', time: '23:50', done: true, doneTime: '00:05' },
+      { id: 'b', time: '00:30', done: false },
+    ];
+    expect(runSheetPacing(items)).toEqual({
+      status: 'behind',
+      minutes: 15,
+      label: 'Running 15 min behind',
+      nextItemId: 'b',
+    });
+    expect(runSheetPacing([{ id: 'a', time: '19:00', done: true, doneTime: '19:03' }])).toEqual({
+      status: 'on-time',
+      minutes: 3,
+      label: 'On time',
+      nextItemId: null,
+    });
+    expect(runSheetPacing([{ id: 'a', time: '20:00', done: true, doneTime: '19:50' }])).toEqual({
+      status: 'ahead',
+      minutes: -10,
+      label: '10 min ahead',
+      nextItemId: null,
+    });
+
+    const t = (id: string, extra: Record<string, unknown> = {}) =>
+      ({ id, title: id, due: null, done: false, whoIds: [], whoOthers: [], ...extra }) as never;
+    const tasks = [
+      t('elec', { order: 10, budget: 9999 }),
+      t('gen', { parentId: 'elec', order: 10, budget: 1800 }),
+      t('check', { parentId: 'elec', order: 20, budget: 0 }),
+      t('fuel', { parentId: 'elec', order: 30, budget: 400, status: 'bought' }),
+    ];
+    expect(pricedLeavesFromTree(tasks).map((x) => x.id)).toEqual(['gen', 'fuel']);
+  });
+});

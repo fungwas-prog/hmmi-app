@@ -40,8 +40,11 @@
     taskTree,
     assignedTasksFor,
     planProgress,
+    pricedLeavesFromTree,
+    programmeItemsFromTree,
     rollupNode,
     rollupPlan,
+    runSheetPacing,
     progressOf,
     branchBudget,
     branchIds,
@@ -746,7 +749,48 @@
     });
     editPlan = null;
   }
-  const sheetItems = $derived(sorted.map((p) => ({ time: p.time, item: p.item, who: who(p) || null })));
+  // Unified WBS Programme branch & Budget lens (falls back cleanly to legacy subcollections).
+  const treeProg = $derived(programmeItemsFromTree(tasks));
+  const useTreeProg = $derived(treeProg.length > 0 && sorted.length === 0);
+  const treePriced = $derived(pricedLeavesFromTree(tasks));
+  const sheetItems = $derived(
+    useTreeProg
+      ? treeProg.map((t) => ({ time: t.time ?? null, item: t.title, who: who(t) || null }))
+      : sorted.map((p) => ({ time: p.time, item: p.item, who: who(p) || null })),
+  );
+  const liveRunItems = $derived(
+    useTreeProg
+      ? treeProg.map((t) => ({
+          id: t.id,
+          time: t.time ?? null,
+          title: t.title,
+          who: who(t),
+          ready: t.confirmed === true,
+          done: t.done,
+          doneTime: t.doneTime ?? null,
+          notes: t.notes ?? null,
+        }))
+      : sorted.map((p) => ({
+          id: p.id,
+          time: p.time,
+          title: p.item,
+          who: who(p),
+          ready: p.ready === true,
+          done: p.done === true,
+          doneTime: p.doneAt ?? null,
+          notes: p.notes,
+        })),
+  );
+  // Pacing only on the day itself (and the morning after, for an overnight programme).
+  const runDay = $derived(
+    Boolean(plan.date) &&
+      (today === plan.date ||
+        (today === addDays(plan.date, 1) && Boolean(plan.endTime && plan.startTime && plan.endTime < plan.startTime))),
+  );
+  const pacing = $derived(runDay ? runSheetPacing(liveRunItems) : null);
+  const upNextId = $derived(liveRunItems.find((x) => !x.done)?.id ?? null);
+  const upNext = $derived(upNextId ? (liveRunItems.find((x) => x.id === upNextId) ?? null) : null);
+  const treeProgSheet = $derived(runSheet(treeProg.map((t) => ({ ready: t.confirmed, done: t.done }))));
   async function publish() {
     if (!plan.date) return say('Give it a date first (Details)');
     const sync = await syncFor(uid);
@@ -812,14 +856,14 @@
     <p class="muted">
       <b>{countdown(plan.date, today)}</b>{see.tasks
         ? ` · ${progress.pct}% done (${progress.done} of ${progress.total} tasks)${late.size ? ` · ${late.size} late` : ''}`
-        : ''}{see.budget ? ` · approved ${kwacha(approvedTotal)}` : ''}
+        : ''}{see.budget ? ` · approved ${kwacha(approvedTotal + planRollup.approved)}` : ''}
     </p>
     {#if plan.members[personId]}<p class="mine">You are on the team: {plan.members[personId]!.role}</p>{/if}
     {#if see.tasks && tasks.length}
       <div class="health-bar" data-testid="plan-health">
         <span class="hpill h-{planRollup.health}">{healthText[planRollup.health]}</span>
         {#if planRollup.est > 0}
-          <span class="hpill">WBS budget {kwacha(planRollup.est)}</span>
+          <span class="hpill">Tasks budget {kwacha(planRollup.est)}</span>
         {/if}
         {#each planRollup.blockers.slice(0, 3) as b (b.kind)}
           <button
@@ -864,12 +908,95 @@
     {#if !see.programme}{@render locked('Programme')}{:else}
       <section class="card part-programme" aria-labelledby="prog-title">
         <h3 id="prog-title">Programme</h3>
-        {#if !sorted.length}
+        {#if !sorted.length && !useTreeProg}
           <p class="muted">No items yet.</p>
         {:else if onTeam}
-          <p class="muted" data-testid="run-sheet">
-            {sheetNow.ready} of {sheetNow.total} confirmed ready · {sheetNow.done} done
-          </p>
+          {@const rs = useTreeProg ? treeProgSheet : sheetNow}
+          <div class="run-top">
+            <p class="muted" data-testid="run-sheet">
+              {rs.ready} of {rs.total} confirmed ready · {rs.done} done
+            </p>
+            {#if pacing?.label}
+              <span class="pace p-{pacing.status}" data-testid="run-pacing">{pacing.label}</span>
+            {/if}
+          </div>
+          {#if upNext && (useTreeProg ? canProg || canTasks || mine(treeProg.find((t) => t.id === upNext.id) ?? { whoIds: [] }) : canProg)}
+            <div class="up-next" data-testid="up-next">
+              <div class="un-head">
+                <span class="un-kicker">Up next</span>
+                {#if !upNext.ready}<span class="un-warn">Not confirmed ready</span>{/if}
+              </div>
+              <div class="un-body">
+                <span>
+                  {#if upNext.time}<b>{upNext.time}</b> ·
+                  {/if}<b>{upNext.title}</b>{#if upNext.who}<span class="muted"> · {upNext.who}</span>{/if}
+                </span>
+                <span class="un-acts">
+                  {#if useTreeProg}
+                    {@const target = treeProg.find((t) => t.id === upNext.id)}
+                    {#if target}
+                      {#if !target.confirmed}
+                        <button type="button" class="btn small" onclick={() => toggleConfirmed(target)}>✓ Ready</button>
+                      {/if}
+                      <button
+                        type="button"
+                        class="btn btn-primary small"
+                        onclick={() => saveLeaf(target, { done: true }, `Done: ${target.title}`)}
+                      >
+                        ✓ Done
+                      </button>
+                    {/if}
+                  {:else}
+                    {@const target = sorted.find((p) => p.id === upNext.id)}
+                    {#if target}
+                      {#if !target.ready}
+                        <button type="button" class="btn small" onclick={() => setReady(target)}>✓ Ready</button>
+                      {/if}
+                      <button type="button" class="btn btn-primary small" onclick={() => setDone(target)}>
+                        ✓ Done
+                      </button>
+                    {/if}
+                  {/if}
+                </span>
+              </div>
+            </div>
+          {/if}
+        {/if}
+        {#if useTreeProg}
+          <ol class="prog">
+            {#each treeProg as t (t.id)}
+              <li data-testid="programme-item" class:done={t.done}>
+                {#if canProg || canTasks || mine(t)}
+                  <label class="tick-hit">
+                    <input
+                      type="checkbox"
+                      class="tick"
+                      checked={t.done}
+                      onchange={() => saveLeaf(t, { done: !t.done }, `${t.done ? 'Not done' : 'Done'}: ${t.title}`)}
+                      aria-label="{t.title}: done"
+                    />
+                  </label>
+                {:else if t.done}<span class="tick-done" aria-label="Done">✓</span>{/if}
+                <span class="time">{t.time ?? ''}</span>
+                <span class="what">
+                  <button type="button" class="ttitle-btn" onclick={() => (activeNodeId = t.id)}>
+                    <b>{t.title}</b>
+                  </button>{#if who(t)}<span class="muted">{` · ${who(t)}`}</span>{/if}
+                  {#if t.done}<span class="badge ok">
+                      Done{t.doneTime ? ` ${t.doneTime}` : ''}
+                    </span>{:else if canProg || canTasks || mine(t)}<button
+                      class="chip"
+                      class:on={t.confirmed}
+                      aria-pressed={t.confirmed === true}
+                      onclick={() => toggleConfirmed(t)}
+                    >
+                      {t.confirmed ? '✓ Ready' : 'Not confirmed'}
+                    </button>{:else if onTeam && t.confirmed}<span class="badge">Ready</span>{/if}
+                  {#if onTeam && t.notes}<br /><span class="muted note">{t.notes}</span>{/if}
+                </span>
+              </li>
+            {/each}
+          </ol>
         {/if}
         <ol class="prog">
           {#each sorted as p, i (p.id)}
@@ -913,7 +1040,11 @@
             </li>
           {/each}
         </ol>
-        {#if canProg}<button class="btn small" onclick={newItem}>+ Programme item</button>{/if}
+        {#if useTreeProg}
+          {#if canProg || canTasks}<button class="btn small" onclick={() => (tab = 'tasks')}>
+              + Add items under the programme task (Tasks)
+            </button>{/if}
+        {:else if canProg}<button class="btn small" onclick={newItem}>+ Programme item</button>{/if}
       </section>
     {/if}
 
@@ -1024,12 +1155,40 @@
 
     {#if !see.budget}{@render locked('Budget')}{:else}
       <section class="card part-budget" aria-labelledby="bud-title">
-        <h3 id="bud-title">Budget · {kwacha(budgetTotal(budget))}</h3>
-        <p class="muted">
-          Approved {kwacha(approvedTotal)}{spentTotal ? ` · spent ${kwacha(spentTotal)}` : ''}{waiting.length
-            ? ` · ${waiting.length} waiting for the Elders`
-            : ''}{needQuote.length ? ` · ${needQuote.length} need${needQuote.length === 1 ? 's' : ''} a quote` : ''}
-        </p>
+        <h3 id="bud-title">Budget · {kwacha(budgetTotal(budget) + (treePriced.length ? planRollup.est : 0))}</h3>
+        {#if treePriced.length}
+          <div class="wbs-bud" data-testid="wbs-budget-lens">
+            <div class="wb-head">
+              <b>From the tasks</b>
+              <span class="muted">
+                Est {kwacha(planRollup.est)} · Approved {kwacha(planRollup.approved)}{planRollup.spent
+                  ? ` · Spent ${kwacha(planRollup.spent)}`
+                  : ''}
+              </span>
+            </div>
+            <ul>
+              {#each treePriced as t (t.id)}
+                {@const st = t.status ?? 'proposed'}
+                <li>
+                  <button type="button" class="wb-row" onclick={() => (activeNodeId = t.id)}>
+                    <span>
+                      <b>{t.title}</b>{#if t.quote}<span class="muted"> · {t.quote}</span>{/if}
+                    </span>
+                    <span class="wb-right">
+                      <b>{kwacha(t.budget ?? 0)}</b>
+                      <span class="badge">{st === 'bought' ? (t.hired ? 'Hired' : 'Bought') : LINE_STATUS[st]}</span>
+                    </span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+        {#if budget.length || !treePriced.length}<p class="muted">
+            Approved {kwacha(approvedTotal)}{spentTotal ? ` · spent ${kwacha(spentTotal)}` : ''}{waiting.length
+              ? ` · ${waiting.length} waiting for the Elders`
+              : ''}{needQuote.length ? ` · ${needQuote.length} need${needQuote.length === 1 ? 's' : ''} a quote` : ''}
+          </p>{/if}
         {#if elder && waiting.length > 1}
           <button class="btn small" onclick={approveAll}>✓ Approve all {waiting.length}</button>
         {/if}
@@ -2043,5 +2202,120 @@
     margin: 0;
     font-size: var(--text-sm);
     align-self: center;
+  }
+  .run-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.4rem;
+  }
+  .run-top p {
+    margin: 0;
+  }
+  .pace {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.14rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.8125rem;
+    font-weight: 700;
+  }
+  .pace.p-on-time,
+  .pace.p-ahead {
+    background: var(--c-ok-bg);
+    color: var(--c-ok);
+  }
+  .pace.p-behind {
+    background: color-mix(in srgb, var(--c-wait) 16%, var(--c-surface));
+    color: var(--c-wait);
+  }
+  .up-next {
+    margin: 0 0 0.65rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--c-accent) 70%, var(--c-surface));
+    border-left: 4px solid var(--c-brand);
+    display: grid;
+    gap: 0.35rem;
+  }
+  .un-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .un-kicker {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 0.08rem 0.45rem;
+    border-radius: 999px;
+    background: var(--c-brand);
+    color: var(--c-brand-ink);
+  }
+  .un-warn {
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.08rem 0.5rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--c-wait) 18%, var(--c-surface));
+    color: var(--c-wait);
+  }
+  .un-body {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .un-acts {
+    display: inline-flex;
+    gap: 0.35rem;
+  }
+  .wbs-bud {
+    margin: 0 0 0.75rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: var(--radius);
+    background: var(--c-bg);
+    border: 1px solid var(--c-border);
+  }
+  .wb-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.35rem;
+    margin-bottom: 0.45rem;
+    font-size: var(--text-sm);
+  }
+  .wbs-bud ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.3rem;
+  }
+  .wb-row {
+    width: 100%;
+    min-height: 44px;
+    padding: 0.35rem 0.55rem;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.4rem;
+    text-align: left;
+    cursor: pointer;
+  }
+  .wb-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-variant-numeric: tabular-nums;
   }
 </style>

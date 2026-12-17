@@ -425,6 +425,66 @@ export function assignedTasksFor(tasks: readonly PlanTask[], personId: string): 
   return out;
 }
 
+/** Priced or bought leaf tasks in tree order (feeds the unified Budget & Treasury lens). */
+export function pricedLeavesFromTree(tasks: readonly PlanTask[]): PlanTask[] {
+  const out: PlanTask[] = [];
+  const walk = (nodes: readonly TaskNode[]) => {
+    for (const n of nodes) {
+      if (n.children.length) walk(n.children);
+      else if ((n.task.budget ?? 0) > 0 || n.task.status === 'bought') out.push(n.task);
+    }
+  };
+  walk(taskTree(tasks));
+  return out;
+}
+
+export interface Pacing {
+  status: 'on-time' | 'behind' | 'ahead';
+  minutes: number;
+  label: string;
+  nextItemId: string | null;
+}
+
+function parseClock(hhmm: string | null | undefined): number | null {
+  if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return null;
+  const h = Number(hhmm.slice(0, 2));
+  const m = Number(hhmm.slice(3, 5));
+  if (h > 23 || m > 59) return null;
+  return h * 60 + m;
+}
+
+/**
+ * Live Run-Sheet pacing: compares the latest ticked item's actual done time against its
+ * scheduled time (handles midnight rollover cleanly for overnight programmes).
+ */
+export function runSheetPacing(
+  items: readonly {
+    id: string;
+    time?: string | null;
+    done?: boolean;
+    doneTime?: string | null;
+    doneAt?: string | null;
+  }[],
+): Pacing | null {
+  if (!items.length) return null;
+  const nextItemId = items.find((x) => !x.done)?.id ?? null;
+  let last: { sched: number; actual: number } | null = null;
+  for (const x of items) {
+    if (!x.done) continue;
+    const sched = parseClock(x.time);
+    const actual = parseClock(x.doneTime ?? x.doneAt);
+    if (sched !== null && actual !== null) last = { sched, actual };
+  }
+  if (!last) return nextItemId ? { status: 'on-time', minutes: 0, label: '', nextItemId } : null;
+  let diff = last.actual - last.sched;
+  if (diff < -720) diff += 1440;
+  if (diff > 720) diff -= 1440;
+  const status: Pacing['status'] = Math.abs(diff) <= 4 ? 'on-time' : diff > 4 ? 'behind' : 'ahead';
+  const label =
+    status === 'on-time' ? 'On time' : status === 'behind' ? `Running ${diff} min behind` : `${-diff} min ahead`;
+  return { status, minutes: diff, label, nextItemId };
+}
+
 /** An item and everything under it (to remove a branch). */
 export function branchIds(tasks: readonly PlanTask[], id: string): string[] {
   const out = [id];
