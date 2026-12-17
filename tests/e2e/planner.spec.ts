@@ -2,6 +2,11 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { grant, makeAdmin, readAll, seedPeople } from './helpers';
 import { churchDate } from '../../shared/attendance';
 
+import { PLANNER_ON } from '../../shared/roles';
+
+// The Planner is switched off while it is redesigned (shared/roles.ts, PLANNER_ON).
+test.skip(!PLANNER_ON, 'The Planner is switched off');
+
 test.beforeAll(async () => {
   await seedPeople({ 'p-admin': 'Pat Admin', 'p-una': 'Una Usher', 'p-sam': 'Sam Sparky', 'p-zed': 'Zed Member' });
   await makeAdmin('pat@example.com', 'p-admin');

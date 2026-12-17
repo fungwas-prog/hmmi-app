@@ -19,7 +19,7 @@
   import { addDays } from '../../../shared/attendance';
   import { kindsHandled, type CareRequest } from '../../../shared/care';
   import type { ExpenseRequest, RequestStatus } from '../../../shared/expenses';
-  import { isCare, isElder, isTreasurer, type Role, type Tab } from '../../../shared/roles';
+  import { PLANNER_ON, isCare, isElder, isTreasurer, type Role, type Tab } from '../../../shared/roles';
 
   let { uid, roles, ongo, name = '' }: { uid: string; roles: Role[]; ongo: (t: Tab) => void; name?: string } = $props();
 
@@ -44,7 +44,7 @@
   const lines = $derived([
     ...visitLines(visits, today, addDays(today, 1), name),
     ...expenseLines(all, uid, roles),
-    ...planLines(plans, roles),
+    ...(PLANNER_ON ? planLines(plans, roles) : []),
     ...careLines(care, uid, roles),
   ]);
   const news = $derived(newsLines(mine, seen));
@@ -68,7 +68,7 @@
           () => {},
         ),
       );
-    if (isElder(roles))
+    if (PLANNER_ON && isElder(roles))
       stops.push(
         onSnapshot(
           collection(db, 'plans'),

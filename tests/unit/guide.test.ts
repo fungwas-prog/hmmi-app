@@ -1,3 +1,4 @@
+import { PLANNER_ON } from '../../shared/roles';
 import { describe, expect, it } from 'vitest';
 import { GUIDE, PAGE_HELP, guideFor, pageHelp } from '../../shared/guide';
 
@@ -11,7 +12,8 @@ describe('the user guide', () => {
     expect(guideFor(['member', 'admin']).other).toEqual([]);
     expect(guideFor(['member', 'usher'], 'receipt photo').mine.map((t) => t.id)).toContain('expenses');
     expect(guideFor(['member'], 'receipt photo').mine.map((t) => t.id)).not.toContain('bible');
-    expect(guideFor(['member'], 'funded project').mine.map((t) => t.id)).toContain('planner');
+    // The Planner's topic shows only while the Planner is on.
+    expect(guideFor(['member'], 'funded project').mine.some((t) => t.id === 'planner')).toBe(PLANNER_ON);
     expect(new Set(GUIDE.map((t) => t.id)).size).toBe(GUIDE.length);
   });
 });

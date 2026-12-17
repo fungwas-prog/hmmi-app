@@ -3,7 +3,7 @@
  * Topics carry the roles they are for, so each person sees theirs first.
  */
 import type { IconName } from './icons.js';
-import type { Role, Tab } from './roles.js';
+import { PLANNER_ON, type Role, type Tab } from './roles.js';
 
 export interface GuideTopic {
   id: string;
@@ -300,6 +300,7 @@ export function guideFor(roles: readonly Role[], q = ''): { mine: GuideTopic[]; 
   };
   const isMine = (t: GuideTopic) =>
     t.for === 'everyone' || roles.includes('admin') || t.for.some((r) => roles.includes(r));
-  const found = GUIDE.filter(match);
+  // The Planner's topic only while the Planner is on.
+  const found = GUIDE.filter((t) => match(t) && (PLANNER_ON || t.id !== 'planner'));
   return { mine: found.filter(isMine), other: found.filter((t) => !isMine(t)) };
 }

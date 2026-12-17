@@ -58,8 +58,10 @@ describe('the Planner', () => {
     ).toEqual(['a']);
   });
 
-  it('is for everyone (each sees the plans open to them)', () => {
-    expect(screensFor(['member'])).toContain('planner');
+  it('is for everyone (each sees the plans open to them) while it is switched on, and for nobody while off', async () => {
+    const { PLANNER_ON } = await import('../../shared/roles');
+    expect(screensFor(['member']).includes('planner')).toBe(PLANNER_ON);
+    expect(screensFor(['member', 'admin']).includes('planner')).toBe(PLANNER_ON);
   });
 
   it('gives each role on the team its rights, and shows each part to whom it should', async () => {

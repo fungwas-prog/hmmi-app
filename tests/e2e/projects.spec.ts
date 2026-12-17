@@ -1,6 +1,11 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { grant, makeAdmin, openTab, readAll, seedPeople } from './helpers';
 
+import { PLANNER_ON } from '../../shared/roles';
+
+// The Planner is switched off while it is redesigned (shared/roles.ts, PLANNER_ON).
+test.skip(!PLANNER_ON, 'The Planner is switched off');
+
 test.beforeAll(async () => {
   await seedPeople({
     'p-pj-admin': 'Pam Admin',
