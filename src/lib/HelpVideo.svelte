@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * A short how-to video for a help topic. Nothing is downloaded until someone taps Watch,
-   * and it needs the internet (it is not kept for offline use).
+   * and it needs the internet (it is not kept for offline use). It has a voice: turn the sound up; the words are also on the screen.
    */
   import Icon from './Icon.svelte';
   import type { GuideTopic } from '../../shared/guide';

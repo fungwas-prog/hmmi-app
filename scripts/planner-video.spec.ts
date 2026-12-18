@@ -1,14 +1,18 @@
 /**
  * Records the Planner how-to video (public/help/planner.mp4) from the real app, on the
- * emulators, with made-up names. Not part of the test run. To record it again:
+ * emulators, with made-up names. Not part of the test run. To make it again:
  *
- *   npm run build:emulator && npm --prefix functions run build
- *   cp scripts/planner-video.spec.ts tests/e2e/zz-video.spec.ts
- *   VIDEO_OUT=/some/folder npx firebase emulators:exec --only auth,firestore,functions,storage \
- *     --project demo-hmmi "npx playwright test --trace off tests/e2e/zz-video.spec.ts"; rm tests/e2e/zz-video.spec.ts
- *
- * then turn the .webm it writes into the small mp4 (see the ffmpeg line printed at the end).
+ *   1. the voice:  venv/bin/python scripts/narrate.py <model dir> <audio dir>      (see narrate.py)
+ *   2. the screens, each step waiting for its line to be spoken:
+ *        npm run build:emulator && npm --prefix functions run build
+ *        cp scripts/planner-video.spec.ts tests/e2e/zz-video.spec.ts   (and fix its two ../ imports)
+ *        AUDIO_DIR=<audio dir> VIDEO_OUT=<folder> npx firebase emulators:exec \
+ *          --only auth,firestore,functions,storage --project demo-hmmi \
+ *          "npx playwright test --trace off tests/e2e/zz-video.spec.ts"; rm tests/e2e/zz-video.spec.ts
+ *   3. the voice laid over it, encoded small (a computer voice, Kokoro; see narrate.py):
+ *        python3 scripts/mux-planner-video.py <VIDEO_OUT>/cues.json <audio dir> public/help/planner.mp4
  */
+import { readFileSync, writeFileSync } from 'node:fs';
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
 import { makeAdmin, seedPeople } from '../tests/e2e/helpers';
 import { addDays, churchDate } from '../shared/attendance';
@@ -88,7 +92,18 @@ test.beforeAll(async () => {
 });
 
 const pause = (page: Page, ms: number) => page.waitForTimeout(ms);
-async function say(page: Page, text: string, ms = 3200) {
+// Each step is spoken as well as captioned: the page waits for the voice to finish, and the
+// moment each line starts is kept (cues.json), to lay the voice over the video afterwards.
+const NARRATION = JSON.parse(readFileSync('scripts/planner-video-narration.json', 'utf8')) as Record<
+  string,
+  [string, string]
+>;
+const SPOKEN = JSON.parse(readFileSync(`${process.env.AUDIO_DIR}/durations.json`, 'utf8')) as Record<string, number>;
+const cues: { key: string; at: number }[] = [];
+let clock0 = 0;
+async function say(page: Page, key: string, extra = 0.7) {
+  const [text] = NARRATION[key]!;
+  cues.push({ key, at: (Date.now() - clock0) / 1000 });
   await page.evaluate((t) => {
     let c = document.getElementById('vcap');
     if (!c) {
@@ -100,7 +115,7 @@ async function say(page: Page, text: string, ms = 3200) {
     }
     c.textContent = t;
   }, text);
-  await pause(page, ms);
+  await pause(page, Math.round((SPOKEN[key]! + extra) * 1000));
 }
 // A ripple where the finger goes, then the tap itself.
 async function tap(page: Page, loc: Locator, after = 900) {
@@ -134,6 +149,7 @@ test('record the Planner video', async ({ browser }, info) => {
     recordVideo: { dir: OUT, size: { width: 780, height: 1688 } },
   });
   const started = Date.now();
+  clock0 = started;
   const page = await ctx.newPage();
   await page.goto('/');
   await page.waitForFunction(() => '__hmmiTestSignIn' in window);
@@ -147,73 +163,77 @@ test('record the Planner video', async ({ browser }, info) => {
   await pause(page, 800);
   const trim = (Date.now() - started) / 1000;
 
-  await say(page, 'The Planner: every event and project is a list of cards.', 3600);
-  await say(page, 'The numbers at the top add up the money and how much is done.', 3600);
+  await say(page, 'intro');
   await tap(page, page.getByRole('button', { name: /^Order of service/ }).first(), 600);
-  await say(page, 'Tap a card’s name to open it. Cards sit inside cards.', 3600);
+  await say(page, 'open');
   await tap(page, page.getByRole('button', { name: /^Order of service/ }).first(), 500);
 
   // Add a card.
   await tap(page, page.getByRole('button', { name: /^Sound and equipment/ }).first(), 600);
-  await say(page, 'To add something, tap “+ Add card” inside the card it belongs to.', 3400);
+  await say(page, 'add');
   await tap(page, card(page, 'Sound and equipment').getByRole('button', { name: '+ Add card' }).last(), 700);
   await page.getByRole('textbox', { name: 'New card name' }).pressSequentially('Hire sound system', { delay: 90 });
-  await say(page, 'Type its name. The app guesses the type: this is a Hire.', 3400);
+  await say(page, 'type');
   await tap(page, page.getByRole('button', { name: 'Add', exact: true }), 1200);
   await expect(card(page, 'Hire sound system')).toContainText('Hire');
-  await say(page, 'Yellow tags say what is still missing on a card.', 3400);
+  await say(page, 'tags');
 
   // Details.
   await tap(page, card(page, 'Hire sound system').getByRole('button', { name: 'Details for Hire sound system' }), 900);
-  await say(page, 'Details asks only what this kind of card needs.', 3200);
+  await say(page, 'details');
   const pg = page.getByTestId('card-page');
   await pg.getByLabel('Add the person responsible').pressSequentially('Bupe Tembo', { delay: 80 });
   await pg.getByLabel('Add the person responsible').press('Enter');
-  await say(page, 'Choose who is responsible from the church roll.', 3200);
+  await say(page, 'person');
   await smooth(page, 300);
   await pg.getByLabel('Hire amount (K)').pressSequentially('1200', { delay: 120 });
   await pg.getByLabel('Hire amount (K)').blur();
   await pg.getByLabel('Day of use').fill(addDays(today, 30));
   await pg.getByLabel('Day of use').blur();
-  await say(page, 'Fill in the amount and the day. The yellow tags go away.', 3600);
+  await say(page, 'fill');
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
   await pause(page, 1000);
   await expect(pg.locator('.pills').first()).toContainText('Balance K1,200');
-  await say(page, 'Red shows the money still owed on the card.', 3200);
+  await say(page, 'red');
 
   // Ask the Treasury.
   await smooth(page, 700);
   await pause(page, 900);
   const money = pg.getByTestId('money-request');
-  await say(page, 'Need the money? Ask the Treasury from the card.', 3200);
+  await say(page, 'ask');
   await tap(page, money.getByRole('button', { name: /^Request K/ }), 1400);
-  await say(page, 'It goes to Approvals. Once the Treasury pays, the card shows it paid.', 4200);
+  await say(page, 'sent');
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
   await pause(page, 900);
   await tap(page, page.getByRole('button', { name: /^← Back to planner/ }), 900);
   await tap(page, card(page, 'Hire sound system').getByRole('button', { name: 'Mark done: Hire sound system' }), 900);
-  await say(page, 'Tick a card when it is done.', 3000);
+  await say(page, 'tick');
 
   // Programme.
   await tap(page, page.getByRole('button', { name: 'Programme ›' }), 1200);
-  await say(page, 'Programme: the order of service, in time order. Print it from here.', 4000);
+  await say(page, 'programme');
   await tap(page, page.getByTestId('countdown').getByRole('button', { name: 'Start' }), 1500);
-  await say(page, 'On the night, start the countdown for the item running.', 3600);
+  await say(page, 'countdown');
   await pause(page, 1200);
   await tap(page, page.getByTestId('program-sheet').getByRole('button', { name: 'Cross out: Opening prayer' }), 1200);
-  await say(page, 'Tick an item off when it is done. The next one starts.', 3800);
+  await say(page, 'tickprog');
   await tap(page, page.getByRole('button', { name: /^← Back to planner/ }), 900);
 
   // Reminders.
   await tap(page, page.getByRole('button', { name: /^Reminders/ }), 1200);
-  await say(page, 'Reminders lists the dates coming up, with a WhatsApp message ready.', 4200);
+  await say(page, 'reminders');
   await tap(page, page.getByRole('button', { name: /^← Back to planner/ }), 900);
-  await say(page, 'Tap the “?” at the top of any page for help.', 3600);
+  await say(page, 'end');
   await pause(page, 600);
 
   await page.close();
   const file = await page.video()!.path();
   await ctx.close();
+  // When each line is spoken, counted from where the video is trimmed to.
+  writeFileSync(
+    `${OUT}/cues.json`,
+    JSON.stringify({ file, trim, cues: cues.map((c) => ({ ...c, at: c.at - trim })) }, null, 1),
+  );
   console.log(`VIDEO ${file}\nTRIM ${trim.toFixed(2)}`);
   console.log(
     `ffmpeg -ss ${trim.toFixed(2)} -i "${file}" -an -c:v libx264 -crf 29 -preset slow -pix_fmt yuv420p -movflags +faststart planner.mp4`,

@@ -1,0 +1,49 @@
+{
+  "intro": [
+    "The Planner: every event and project is a list of cards.",
+    "The Planner. Every event and project is a list of cards. The numbers at the top add up the money, and how much is done."
+  ],
+  "open": [
+    "Tap a card’s name to open it. Cards sit inside cards.",
+    "Tap a card’s name to open it. Cards sit inside other cards."
+  ],
+  "add": [
+    "To add something, tap “+ Add card” inside the card it belongs to.",
+    "To add something, tap Add card, inside the card it belongs to."
+  ],
+  "type": [
+    "Type its name. The app guesses the type: this is a Hire.",
+    "Type its name. The app guesses the type. This one is a hire."
+  ],
+  "tags": ["Yellow tags say what is still missing on a card.", "Yellow tags say what is still missing on a card."],
+  "details": ["Details asks only what this kind of card needs.", "Details asks only what this kind of card needs."],
+  "person": ["Choose who is responsible from the church roll.", "Choose who is responsible from the church roll."],
+  "fill": [
+    "Fill in the amount and the day. The yellow tags go away.",
+    "Fill in the amount and the day, and the yellow tags go away."
+  ],
+  "red": ["Red shows the money still owed on the card.", "Red shows the money still owed on the card."],
+  "ask": ["Need the money? Ask the Treasury from the card.", "Need the money? Ask the Treasury, right from the card."],
+  "sent": [
+    "It goes to Approvals. Once the Treasury pays, the card shows it paid.",
+    "The request goes to Approvals. Once the Treasury pays, the card shows it paid."
+  ],
+  "tick": ["Tick a card when it is done.", "Tick a card when it is done."],
+  "programme": [
+    "Programme: the order of service, in time order. Print it from here.",
+    "Programme shows the order of service, in time order, ready to print."
+  ],
+  "countdown": [
+    "On the night, start the countdown for the item running.",
+    "On the night, start the countdown for the item that is running."
+  ],
+  "tickprog": [
+    "Tick an item off when it is done. The next one starts.",
+    "Tick an item off when it is done, and the next one starts."
+  ],
+  "reminders": [
+    "Reminders lists the dates coming up, with a WhatsApp message ready.",
+    "Reminders lists the dates coming up, with a WhatsApp message ready to send."
+  ],
+  "end": ["Tap the “?” at the top of any page for help.", "Tap the question mark at the top of any page for help."]
+}
