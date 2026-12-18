@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '../../lib/Icon.svelte';
+  import HelpVideo from '../../lib/HelpVideo.svelte';
   /** The user guide: how to use each part of the app. This person's topics come first. */
   import { guideFor, type GuideTopic } from '../../../shared/guide';
   import type { Role } from '../../../shared/roles';
@@ -18,6 +19,7 @@
       <span class="chev" aria-hidden="true">{open === t.id || q ? '▴' : '▾'}</span>
     </button>
     {#if open === t.id || q}
+      {#if t.video}<HelpVideo video={t.video} />{/if}
       <ol>
         {#each t.steps as s, i (i)}<li>{s}</li>{/each}
       </ol>

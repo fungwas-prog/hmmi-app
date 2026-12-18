@@ -28,3 +28,24 @@ test('the “?” on each page shows that page’s help, and leads to the whole 
   await help.getByRole('button', { name: 'The whole guide' }).click();
   await expect(page.getByRole('heading', { name: 'How to use the app' })).toBeVisible();
 });
+
+test('the Planner’s “?” has a how-to video, played only when asked for', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => '__hmmiTestSignIn' in window);
+  await page.evaluate(() =>
+    (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('pat@example.com'),
+  );
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  await page.goto('/?tab=planner');
+  await page.getByRole('button', { name: 'Help for this page' }).click();
+  const help = page.getByRole('dialog', { name: 'Help: Planner' });
+  // Nothing is fetched until it is asked for.
+  const asked: string[] = [];
+  page.on('request', (r) => r.url().endsWith('/help/planner.mp4') && asked.push(r.url()));
+  await expect(help.getByRole('button', { name: /Watch the video: How to use the Planner/ })).toBeVisible();
+  expect(asked).toEqual([]);
+  await help.getByRole('button', { name: /Watch the video/ }).click();
+  const video = help.locator('video');
+  await expect(video).toHaveAttribute('src', '/help/planner.mp4');
+  await expect.poll(async () => (await page.request.head('/help/planner.mp4')).status()).toBe(200);
+});

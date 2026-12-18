@@ -2,6 +2,7 @@
   /** The “?” in the header: help for the page open now, from the user guide. */
   import Icon from './Icon.svelte';
   import Modal from './Modal.svelte';
+  import HelpVideo from './HelpVideo.svelte';
   import { pageHelp } from '../../shared/guide';
   import type { Role, Tab } from '../../shared/roles';
 
@@ -20,6 +21,7 @@
     {#each topics as t (t.id)}
       <section>
         {#if topics.length > 1}<h3><Icon name={t.icon} size={20} /> {t.title}</h3>{/if}
+        {#if t.video}<HelpVideo video={t.video} />{/if}
         <ol>
           {#each t.steps as s, i (i)}<li>{s}</li>{/each}
         </ol>

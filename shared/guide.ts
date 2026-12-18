@@ -13,6 +13,8 @@ export interface GuideTopic {
   for: 'everyone' | Role[];
   steps: string[];
   tips?: string[];
+  /** A short captioned video (in public/help/), shown above the steps. */
+  video?: { src: string; poster: string; title: string; length: string };
 }
 
 export const GUIDE: GuideTopic[] = [
@@ -123,6 +125,12 @@ export const GUIDE: GuideTopic[] = [
     icon: 'planner',
     title: 'Planner: events and projects as cards',
     for: 'everyone',
+    video: {
+      src: '/help/planner.mp4',
+      poster: '/help/planner.jpg',
+      title: 'How to use the Planner',
+      length: 'about 1½ minutes, with captions',
+    },
     steps: [
       'Everything is a card, and cards sit inside other cards: an event, its Programme, each item in it. Tap a card’s name to open or close it. The numbers at the top add up what is committed, paid and still owed, and how many cards are ticked done.',
       'An Elder starts an event or a project (+ New event or project) and names who leads it; the Treasury can start a project. Details on the event changes its date, venue, theme and team.',
