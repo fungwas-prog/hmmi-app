@@ -115,3 +115,43 @@ export function splitKnownAs(text: string | null | undefined): { form: AddressFo
 /** Matches a search against the name and the name the church uses. */
 export const matchesName = (p: { name: string; knownAs?: string | null }, needle: string) =>
   p.name.toLowerCase().includes(needle) || (p.knownAs ?? '').toLowerCase().includes(needle);
+
+/** What someone typed, as a name to compare ("  Ann  BANDA " -> "ann banda"). */
+const tidy = (t: string) => t.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/**
+ * The people a search could mean, best first: names that start with it (or any word of the
+ * name that does), then names that only contain it; also by the name the church uses and by
+ * the last digits of a phone number. At most `limit`.
+ */
+export function findPeople<T extends { name: string; knownAs?: string | null; phone?: string | null }>(
+  people: readonly T[],
+  text: string,
+  limit = 8,
+): T[] {
+  const needle = tidy(text);
+  if (!needle) return [];
+  const digits = needle.replace(/\D/g, '');
+  const rank = (p: T): number => {
+    const name = tidy(p.name);
+    const known = tidy(p.knownAs ?? '');
+    if (name.startsWith(needle) || known.startsWith(needle)) return 0;
+    if (name.split(' ').some((w) => w.startsWith(needle)) || known.split(' ').some((w) => w.startsWith(needle)))
+      return 1;
+    if (name.includes(needle) || known.includes(needle)) return 2;
+    if (digits.length >= 4 && (p.phone ?? '').replace(/\D/g, '').endsWith(digits)) return 3;
+    return 9;
+  };
+  return people
+    .map((p) => [rank(p), p] as const)
+    .filter(([r]) => r < 9)
+    .sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name))
+    .slice(0, limit)
+    .map(([, p]) => p);
+}
+
+/** Everyone whose name is exactly what was typed (more than one: it needs choosing). */
+export function exactPeople<T extends { name: string }>(people: readonly T[], text: string): T[] {
+  const needle = tidy(text);
+  return needle ? people.filter((p) => tidy(p.name) === needle) : [];
+}

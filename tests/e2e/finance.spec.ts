@@ -8,6 +8,9 @@ test.beforeAll(async () => {
       'people/p-ann': { name: 'Ann Banda', kind: 'member', familyId: 'f-banda', phone: '0977 123456' },
       'people/p-ben': { name: 'Ben Banda', kind: 'member', familyId: 'f-banda', phone: null },
       'families/f-banda': { name: 'Banda family' },
+      'people/p-ruth': { name: 'Ruth Annan', kind: 'member', familyId: null, phone: null },
+      'people/p-m1': { name: 'Manase Mwansa', kind: 'member', familyId: null, phone: '0966 000111' },
+      'people/p-m2': { name: 'Manase Mwansa', kind: 'member', familyId: 'f-banda', phone: null },
     },
   );
   await makeAdmin('pat@example.com', 'p-admin');
@@ -165,4 +168,71 @@ test('ushers do not see Finance', async ({ page }) => {
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Finance' })).toHaveCount(0);
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'More' }).click();
   await expect(page.getByRole('button', { name: 'Finance' })).toHaveCount(0);
+});
+
+test('the giver is chosen from the address book, and the form says who it found', async ({ page }) => {
+  await signIn(page, 'tina@example.com');
+  await openTab(page, 'Finance');
+  await page.getByRole('navigation', { name: 'Parts of Finance' }).getByRole('button', { name: 'Receipts' }).click();
+  await page.getByRole('button', { name: '+ Receipt' }).click();
+  const dlg = page.getByRole('dialog', { name: 'New receipt' });
+  const giver = dlg.getByLabel("Giver (a member, or type a visitor's name)");
+  const amount = dlg.getByLabel('Amount (K)');
+  await expect(dlg.getByRole('listbox')).toHaveCount(0);
+
+  // A few letters: the matching people drop down, names that start with them first.
+  await giver.fill('ann');
+  const list = dlg.getByRole('listbox', { name: 'People in the address book' });
+  await expect(list.getByRole('option')).toHaveText([/Ann Banda/, /Ruth Annan/]);
+  await expect(dlg.getByTestId('person-visitor')).toContainText('Choose someone from the list');
+  // Choosing one fills the name and says it is in the address book (with the family).
+  await list
+    .getByRole('option', { name: /Ann Banda/ })
+    .getByRole('button')
+    .click();
+  await expect(giver).toHaveValue('Ann Banda');
+  await expect(dlg.getByTestId('person-found')).toContainText('In the address book: Banda family');
+  await expect(dlg.getByRole('listbox')).toHaveCount(0);
+  await amount.fill('50');
+  await dlg.getByRole('button', { name: 'Save receipt' }).dispatchEvent('click');
+  await expect(dlg.getByRole('status')).toContainText('for Ann Banda saved');
+  // The form is ready for the next person.
+  await expect(giver).toHaveValue('');
+  await expect(giver).toBeFocused();
+
+  // By keyboard, and by the end of a phone number.
+  await giver.fill('Rut');
+  await giver.press('ArrowDown');
+  await giver.press('Enter');
+  await expect(giver).toHaveValue('Ruth Annan');
+  await giver.fill('0111');
+  await expect(list.getByRole('option')).toHaveText([/Manase Mwansa/]);
+
+  // Two people with one name: the form will not guess.
+  await giver.fill('Manase Mwansa');
+  await expect(list.getByRole('option')).toHaveCount(2);
+  await expect(dlg.getByTestId('person-ambiguous')).toBeVisible();
+  await amount.fill('20');
+  await dlg.getByRole('button', { name: 'Save receipt' }).dispatchEvent('click');
+  await expect(dlg.getByText('More than one person has that name: choose')).toBeVisible();
+  // The list is open again for choosing.
+  await expect(giver).toBeFocused();
+  await list
+    .getByRole('option', { name: /p-m2|Banda family/ })
+    .getByRole('button')
+    .click();
+  await expect(dlg.getByTestId('person-found')).toBeVisible();
+
+  // A name not in the address book is a visitor, and the form says so.
+  await giver.fill('Visiting Stranger');
+  await expect(dlg.getByTestId('person-visitor')).toContainText('Not in the address book');
+  await amount.fill('10');
+  await dlg.getByRole('button', { name: 'Save receipt' }).dispatchEvent('click');
+  await expect(dlg.getByRole('status')).toContainText('for Visiting Stranger saved');
+
+  const stored = (await readAll('contributions')).map((d) => d.data);
+  const by = (name: string, amount: number) => stored.find((d) => d.giverName === name && d.amount === amount);
+  expect(by('Ann Banda', 50)).toMatchObject({ personId: 'p-ann' });
+  expect(by('Visiting Stranger', 10)?.personId ?? null).toBeNull();
+  expect(stored.filter((d) => d.giverName === 'Manase Mwansa').map((d) => d.personId)).toEqual([]);
 });

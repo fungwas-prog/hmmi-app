@@ -5,6 +5,7 @@
   import type { Pledge } from '../../../shared/treasury';
   import type { FinanceData } from '../../lib/data/finance.svelte';
   import Modal from '../../lib/Modal.svelte';
+  import PersonSearch from '../../lib/PersonSearch.svelte';
 
   let { data }: { data: FinanceData } = $props();
   const today = churchDate(Date.now());
@@ -18,6 +19,9 @@
 
   let adding = $state(false);
   let giver = $state('');
+  let giverId = $state<string | null>(null);
+  let picker = $state<PersonSearch>();
+  let ambiguous = $state(false);
   let fund = $state('');
   let planId = $state('');
   let amount = $state('');
@@ -38,7 +42,12 @@
     const amt = parseAmount(amount);
     if (!giver.trim()) return void (error = 'Who promised it?');
     if (!amt) return void (error = 'Enter the amount promised');
-    const person = data.people.find((p) => p.name.toLowerCase() === giver.trim().toLowerCase());
+    if (ambiguous) {
+      error = 'More than one person has that name: choose the right one from the list';
+      picker?.focus();
+      return;
+    }
+    const person = data.people.find((p) => p.id === giverId);
     await data.addPledge({
       giverName: giver,
       personId: person?.id ?? null,
@@ -113,13 +122,18 @@
 {#if adding}
   <Modal title="New pledge" onclose={() => (adding = false)}>
     <form class="form" onsubmit={add}>
-      <label class="stack">
-        Who promised it (a member, or a name)
-        <input bind:value={giver} list="pledge-people" maxlength="120" autocomplete="off" />
-        <datalist id="pledge-people">
-          {#each data.people as p (p.id)}<option value={p.name}></option>{/each}
-        </datalist>
-      </label>
+      <PersonSearch
+        bind:this={picker}
+        id="pledge-giver"
+        label="Who promised it (a member, or a name)"
+        people={data.people}
+        ready={data.ready}
+        familyName={(f) => data.families.get(f)}
+        bind:value={giver}
+        bind:personId={giverId}
+        bind:ambiguous
+        visitorWord="a name only"
+      />
       <div class="grid">
         <label>Amount promised (K) <input bind:value={amount} inputmode="decimal" autocomplete="off" /></label>
         <label>Date <input type="date" bind:value={date} max={today} /></label>

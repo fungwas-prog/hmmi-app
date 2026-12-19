@@ -5,6 +5,7 @@
   import { METHODS, incomeFunds, kwacha, parseAmount, receiptText, type Entry } from '../../../shared/finance';
   import type { FinanceData } from '../../lib/data/finance.svelte';
   import ProjectPick from './ProjectPick.svelte';
+  import PersonSearch from '../../lib/PersonSearch.svelte';
   import { recall, remember, serviceFor } from './remember';
   import { whatsApp } from '../../../shared/messages';
 
@@ -30,14 +31,12 @@
   let busy = $state(false);
   let project: ProjectPick;
   let last = $state<{ id: string; who: string; amount: number; link: string | null } | null>(null);
-  let whoInput: HTMLInputElement;
 
-  // Names as listed: a name shared by two people gets the record number.
-  const counts = $derived(
-    data.people.reduce((m, p) => m.set(p.name, (m.get(p.name) ?? 0) + 1), new Map<string, number>()),
-  );
-  const label = (p: { id: string; name: string }) => ((counts.get(p.name) ?? 0) > 1 ? `${p.name} (${p.id})` : p.name);
-  const person = $derived(data.people.find((p) => label(p) === who.trim()) ?? null);
+  // The giver, from the address book (or a visitor's name).
+  let giver: PersonSearch;
+  let pickedId = $state<string | null>(null);
+  let ambiguous = $state(false);
+  const person = $derived(data.people.find((p) => p.id === pickedId) ?? null);
   const families = $derived([...data.families].sort((a, b) => a[1].localeCompare(b[1])));
 
   // Picking a member of a family fills in the family.
@@ -55,6 +54,11 @@
     const amt = parseAmount(amount);
     if (asFamily && !familyId) return void (error = 'Choose the family');
     if (!asFamily && !who.trim()) return void (error = 'Enter who gave');
+    if (ambiguous) {
+      error = 'More than one person has that name: choose the right one from the list';
+      giver.focus();
+      return;
+    }
     if (amt === null) return void (error = 'Enter the amount in kwacha, e.g. 150 or 150.50');
     busy = true;
     const proj = await project.resolve();
@@ -86,14 +90,14 @@
     const entry = { id, date, fund, amount: amt, method, reference: reference.trim() || null, asFamily } as Entry;
     last = { id, who: shown, amount: amt, link: whatsApp(phone ?? null, receiptText(entry, shown)) };
     // Ready for the next person.
-    who = '';
+    giver.clear();
     amount = '';
     reference = '';
     note = '';
     familyId = '';
     pledgeId = '';
     busy = false;
-    whoInput?.focus();
+    giver.focus();
   }
 </script>
 
@@ -133,19 +137,17 @@
           </select>
         </label>
       {/if}
-      <label>
-        {asFamily ? 'Brought by (optional)' : "Giver (a member, or type a visitor's name)"}
-        <input
-          bind:this={whoInput}
-          bind:value={who}
-          list="fin-givers"
-          autocomplete="off"
-          placeholder="Start typing a name…"
-        />
-      </label>
-      <datalist id="fin-givers">
-        {#each data.people as p (p.id)}<option value={label(p)}></option>{/each}
-      </datalist>
+      <PersonSearch
+        bind:this={giver}
+        id="fin-giver"
+        label={asFamily ? 'Brought by (optional)' : "Giver (a member, or type a visitor's name)"}
+        people={data.people}
+        ready={data.ready}
+        familyName={(f) => data.families.get(f)}
+        bind:value={who}
+        bind:personId={pickedId}
+        bind:ambiguous
+      />
       <label>Amount (K) <input bind:value={amount} inputmode="decimal" autocomplete="off" placeholder="0.00" /></label>
       <label>
         Method
