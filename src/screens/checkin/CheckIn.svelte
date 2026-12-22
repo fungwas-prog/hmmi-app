@@ -523,6 +523,7 @@
 
 <style>
   .toast .btn {
+    flex: none;
     white-space: nowrap;
   }
   .ask {
