@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { current, fastingLine, isLastSabbath, latestNotes, sabbathLine, upcoming } from '../../shared/home';
+import { current, fastingLine, isLastSabbath, latestNotes, programmes, sabbathLine, upcoming } from '../../shared/home';
 
 describe('Home', () => {
   it('knows the Sabbath, its eve, and the last Sabbath of the month', () => {
@@ -36,5 +36,30 @@ describe('Home', () => {
     ];
     expect(latestNotes(notes, '2026-12-12').map((n) => n.s)).toEqual(['board', 'x']);
     expect(latestNotes(notes, '2026-12-08').map((n) => n.s)).toEqual(['x']);
+  });
+});
+
+describe('programmes on Home', () => {
+  it('adds the Planner’s events, once', () => {
+    const own = { id: 'e1', title: 'Crossover Night', date: '2026-12-31', startTime: null, endTime: null };
+    const act = (id: string, name: string, date: string) => ({
+      id,
+      name,
+      slug: id,
+      date,
+      startTime: '19:00',
+      endTime: '05:00',
+      planId: null,
+    });
+    const list = programmes(
+      [own],
+      [act('plan-1', 'Crossover night', '2026-12-31'), act('plan-2', 'Vigil', '2026-12-24')],
+    );
+    expect(list.map((p) => [p.id, p.endDate])).toEqual([
+      ['e1', undefined],
+      ['plan-2', '2026-12-25'],
+    ]);
+    // Still shown on the morning after.
+    expect(upcoming(list, '2026-12-25').map((p) => p.id)).toEqual(['plan-2', 'e1']);
   });
 });

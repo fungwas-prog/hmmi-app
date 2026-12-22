@@ -121,6 +121,7 @@ export const signOutDevices = onCall(async (req) => {
   return { ok: true };
 });
 export { notify } from './push.js';
+export { askComing } from './ask.js';
 export { refreshProject } from './projects.js';
 export { refreshTreasury } from './treasury.js';
 export { confirmMoney, moneyToConfirm } from './confirm.js';

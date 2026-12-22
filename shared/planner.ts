@@ -2,6 +2,7 @@
  * A church event or project (a "plan"): its details, its team and who sees it. Its cards
  * (plans/{id}/tasks) are in shared/cards.ts.
  */
+import { addDays } from './attendance.js';
 
 /** What someone on a plan's team may do. ('budget' and 'lines' are from the earlier Planner: kept on plans that have them.) */
 export type Right = 'lead' | 'details' | 'programme' | 'tasks' | 'budget' | 'lines' | 'team';
@@ -106,6 +107,13 @@ export interface PlanTask extends Who {
   transport?: boolean;
 }
 
-export function isActivePlan(p: Pick<PlanDoc, 'kind' | 'date' | 'status'>, today: string): boolean {
-  return p.kind === 'project' ? p.status !== 'done' && p.status !== 'cancelled' : p.date >= today;
+export function isActivePlan(
+  p: Pick<PlanDoc, 'kind' | 'date' | 'status'> & Partial<Pick<PlanDoc, 'startTime' | 'endTime'>>,
+  today: string,
+): boolean {
+  if (p.kind === 'project') return p.status !== 'done' && p.status !== 'cancelled';
+  if (!p.date) return false;
+  // One that runs past midnight is still going on the morning after.
+  const night = !!p.startTime && !!p.endTime && p.endTime < p.startTime;
+  return (night ? addDays(p.date, 1) : p.date) >= today;
 }

@@ -1,4 +1,5 @@
 /** What Home shows when: Sabbath greetings and what is current or coming up. */
+import { overnight, type Activity } from './activities.js';
 import { addDays, weekday } from './attendance.js';
 
 /** True if the date is the last Saturday of its month (prayer and fasting, as in Version 55). */
@@ -64,4 +65,38 @@ export function latestNotes<T extends { date: string; service?: string }>(notes:
     seen.add(key);
     return true;
   });
+}
+
+export interface Programme extends Dated {
+  id: string;
+  title: string;
+  startTime: string | null;
+  endTime: string | null;
+  location?: string | null;
+  description?: string | null;
+  /** It comes from the Planner or Check-In (changed there, not on Home). */
+  linked?: boolean;
+}
+
+/**
+ * Home's programmes: those written there, and the Planner's events and the ushers' activities
+ * (shown once when the same one is in both).
+ */
+export function programmes(events: readonly Programme[], activities: readonly Activity[]): Programme[] {
+  const key = (title: string, date: string) => `${date} ${title.toLowerCase().replace(/[^a-z0-9]+/g, '')}`;
+  const have = new Set(events.map((e) => key(e.title, e.date)));
+  return [
+    ...events,
+    ...activities
+      .filter((a) => a.name && a.date && !have.has(key(a.name, a.date)))
+      .map((a) => ({
+        id: a.id,
+        title: a.name,
+        date: a.date,
+        endDate: overnight(a) ? addDays(a.date, 1) : a.date,
+        startTime: a.startTime,
+        endTime: a.endTime,
+        linked: true,
+      })),
+  ];
 }

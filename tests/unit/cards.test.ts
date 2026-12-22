@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   Tree,
   addMinutes,
+  answerOf,
+  askText,
+  asks,
   blockers,
   cardFrom,
   costOf,
@@ -109,11 +112,80 @@ describe('cards', () => {
     const p = program(tree);
     expect(p.items.map((i) => [i.title, i.time, i.mins, i.by])).toEqual([
       ['Worship', '22:00 – 23:00', 60, 'Praise team'],
-      ['Prayer', '00:30', 30, ''],
+      ['Prayer', '00:30 – 01:00', 30, ''],
     ]);
     expect(p.total).toBe(90);
     expect(p.teams).toEqual([{ title: 'Ushers', lead: 'Br. Phiri', members: [{ name: 'Joel', extra: 'Main door' }] }]);
     expect(addMinutes('23:45', 30)).toBe('00:15');
+  });
+
+  it('works out when an item starts and ends from the ones beside it', () => {
+    const item = (id: string, order: number, time: string | null, d = {}) =>
+      card({ id, order, title: id, type: 'program', time, d, whoOthers: ['Joe'], people: undefined });
+    const cards = [
+      item('welcome', 1, null),
+      item('praise', 2, '19:30'),
+      item('word', 3, '23:00', { mins: 60 }),
+      item('pray', 4, null),
+      item('break', 5, '01:30'),
+      item('close', 6, '04:00'),
+    ];
+    const t = new Tree(cards, true, undefined, { start: '19:00', end: '05:00' });
+    const times = (x: Tree) => cards.map((c) => Object.values(x.times(c)).join('-'));
+    expect(times(t)).toEqual([
+      '19:00-19:30',
+      '19:30-23:00',
+      '23:00-00:00',
+      '00:00-01:30',
+      '01:30-04:00',
+      '04:00-05:00',
+    ]);
+    expect(blockers(cards[3]!, t)).toEqual(['Unconfirmed']);
+    expect(program(t).items.map((i) => i.mins)).toEqual([30, 210, 60, 90, 150, 60]);
+    // Nothing is guessed across an item whose start is not known; nor without the event's hours.
+    const gap = [item('a', 1, '10:00'), item('b', 2, null), item('c', 3, '12:00')];
+    const g = new Tree(gap);
+    expect(gap.map((c) => g.times(c))).toEqual([
+      { start: '10:00', end: '' },
+      { start: '', end: '' },
+      { start: '12:00', end: '' },
+    ]);
+  });
+
+  it('gathers each person’s jobs into one question', () => {
+    const cards = [
+      card({
+        id: 'open',
+        title: 'Opening prayer',
+        type: 'program',
+        time: '19:00',
+        d: { end: '19:15', standIn: 'Br. Zulu' },
+        people: [
+          { id: '1', personId: 'p-joe', name: 'Joe Mwale', confirmed: '' },
+          { id: '2', personId: null, name: 'Sr. Mary Banda', confirmed: 'Yes' },
+        ],
+      }),
+      card({ id: 'ush', order: 1, title: 'Ushers', whoOthers: ['Joe Mwale'], people: undefined }),
+      card({
+        id: 'u1',
+        parentId: 'ush',
+        title: 'Joe Mwale',
+        type: 'person',
+        d: { personId: 'p-joe', duty: 'Main door' },
+      }),
+      card({ id: 'tea', order: 2, title: 'Buy tea', type: 'purchase', whoOthers: ['Tea Lady'] }),
+    ];
+    const list = asks(new Tree(cards));
+    // Tea Lady is not asked to be there, nor is a stand-in.
+    expect(list.map((a) => [a.name, a.open, a.jobs.map((j) => j.text)])).toEqual([
+      ['Joe Mwale', 2, ['Opening prayer, 19:00–19:15', 'Ushers', 'Ushers: Main door']],
+      ['Sr. Mary Banda', 0, ['Opening prayer, 19:00–19:15, helping']],
+    ]);
+    expect(answerOf(cards[0]!, 'p-joe')).toBe('');
+    expect(answerOf(cards[1]!, 'p-joe')).toBeNull();
+    const text = askText(list[0]!, { title: 'Crossover', date: '2026-12-31', startTime: '19:00', location: 'Church' });
+    expect(text).toContain('Hello Joe. You are down to help with Crossover on Thursday 31 December at 19:00 (Church):');
+    expect(text).toContain('• Ushers: Main door');
   });
 
   it('writes a card back with its cost and people in step', () => {

@@ -500,6 +500,8 @@ export class Tree {
       requested: {},
       paidLine: {},
     },
+    /** When the event starts and ends: for the first and last programme items. */
+    readonly hours: { start: string | null; end: string | null } = { start: null, end: null },
   ) {
     for (const c of cards) this.byId.set(c.id, c);
     for (const c of cards) {
@@ -587,7 +589,25 @@ export class Tree {
       return m;
     });
   }
+  /**
+   * A programme item's start and end. Those not typed in follow from the items beside it: one
+   * starts when the one before it ends, and ends when the next one starts.
+   */
+  times(c: Card): { start: string; end: string } {
+    const parent = c.parentId && this.byId.has(c.parentId) ? c.parentId : '';
+    return (
+      this.once(`times:${parent}`, () => {
+        const items = this.kidsRaw(parent)
+          .map((k) => this.byId.get(k)!)
+          .filter((x) => x.type === 'program');
+        // The event's own hours, when this is the whole of its programme.
+        const whole = items.length === this.cards.filter((x) => x.type === 'program').length;
+        return programTimes(items, whole ? this.hours : { start: null, end: null });
+      }).get(c.id) ?? { start: c.time ?? '', end: String(c.d.end ?? '') }
+    );
+  }
   valueOf(c: Card, k: string) {
+    if (c.type === 'program' && (k === 'start' || k === 'end')) return this.times(c)[k] || undefined;
     if (k === DUE_KEY[c.type] && this.kids(c.id).length) return this.derivedDue(c.id) || value(c, k);
     return value(c, k);
   }
@@ -855,7 +875,7 @@ export function facts(c: Card, tree: Tree, nameShown: boolean): string[] {
   let f: unknown[];
   switch (c.type) {
     case 'program':
-      f = [span(c.time, d.end), d.translator ? d.language || 'Translator' : ''];
+      f = [span(tree.times(c).start, tree.times(c).end), d.translator ? d.language || 'Translator' : ''];
       break;
     case 'person':
       f = [d.duty, span(d.shiftStart, d.shiftEnd), d.meal ? 'Meal' : ''];
@@ -1011,6 +1031,42 @@ export function duration(c: Pick<Card, 'time' | 'd'>): number {
   if (a !== null && b !== null) return (b - a + 1440) % 1440;
   return num(c.d.mins);
 }
+/** Start and end of items listed in order (see Tree.times). A gap is left where nothing says. */
+export function programTimes(
+  items: readonly Card[],
+  hours: { start: string | null; end: string | null },
+): Map<string, { start: string; end: string }> {
+  const at = items.map((c, i) => ({
+    id: c.id,
+    start: c.time || (i === 0 ? (hours.start ?? '') : ''),
+    end: String(c.d.end ?? ''),
+    mins: num(c.d.mins),
+  }));
+  const close = (x: (typeof at)[number]) => {
+    if (!x.end && x.start && x.mins) x.end = addMinutes(x.start, x.mins);
+  };
+  at.forEach((x, i) => {
+    if (!x.start && i) x.start = at[i - 1]!.end;
+    close(x);
+  });
+  const starts = at.map((x) => minutesOf(x.start));
+  // An overnight programme runs on past midnight.
+  const night = starts.some((s) => s !== null && s >= 1080) && starts.some((s) => s !== null && s < 360);
+  const place = (t: string) => {
+    const m = minutesOf(t)!;
+    return night && m < 720 ? m + 1440 : m;
+  };
+  at.forEach((x, i) => {
+    if (x.end || !x.start) return;
+    // The item written after it has no start: when this one ends cannot be told.
+    if (at[i + 1] && !at[i + 1]!.start) return;
+    const next = at
+      .filter((y) => y.start && place(y.start) > place(x.start))
+      .sort((a, b) => place(a.start) - place(b.start))[0];
+    x.end = next?.start ?? (hours.end && hours.end !== x.start ? hours.end : '');
+  });
+  return new Map(at.map((x) => [x.id, { start: x.start, end: x.end }]));
+}
 export const hoursMinutes = (m: number) => {
   const h = Math.floor(m / 60);
   const r = m % 60;
@@ -1051,14 +1107,14 @@ export function program(tree: Tree): {
       if (c.d.guest) subs.push(`Guest: ${c.d.guest}`);
       if (c.d.translator) subs.push(`Translation${c.d.language ? `: ${c.d.language}` : ''}`);
       if (c.d.standIn) subs.push(`Stand-in: ${c.d.standIn}`);
-      const end = String(c.d.end ?? '');
+      const { start, end } = tree.times(c);
       return {
         ix,
         id: c.id,
         title: c.title,
-        time: c.time ? (end ? `${c.time} – ${end}` : c.time) : '',
-        mins: duration(c),
-        start: minutesOf(c.time),
+        time: start ? (end ? `${start} – ${end}` : start) : '',
+        mins: duration({ time: start, d: { end, mins: c.d.mins } }),
+        start: minutesOf(start),
         by: P[0]?.name ?? '',
         subs,
         done: c.done,
@@ -1092,6 +1148,92 @@ export function program(tree: Tree): {
     teams,
     total: items.reduce((a, i) => a + i.mins, 0),
   };
+}
+
+// ---- Asking people whether they are coming ----------------------------------------------------
+
+/** What this person answered on a card about coming; null when the card does not ask them. */
+export function answerOf(c: Card, personId: string): string | null {
+  if (!hasPeople(c.type)) return c.d.personId === personId ? String(c.d.confirmed ?? '') : null;
+  const p = attendOn(c) ? c.people.find((x) => x.personId === personId) : undefined;
+  return p ? p.confirmed : null;
+}
+
+export interface AskJob {
+  id: string;
+  /** What they are down for, with its time. */
+  text: string;
+  /** What they said; null when the card does not ask. */
+  said: string | null;
+}
+export interface Ask {
+  key: string;
+  name: string;
+  personId: string | null;
+  jobs: AskJob[];
+  /** Cards they have not yet said yes or no to. */
+  open: number;
+}
+/** Everyone on the cards of an event who is asked to be there, with all their jobs together. */
+export function asks(tree: Tree): Ask[] {
+  const by = new Map<string, Ask>();
+  // Typed by name on one card and chosen from the roll on another: the same person.
+  const ids = new Map(
+    tree.cards.flatMap((c) => namesOn(c).flatMap((x) => (x.personId ? [[x.key, x.personId] as const] : []))),
+  );
+  for (const id of tree.walk()) {
+    const c = tree.byId.get(id)!;
+    if (c.done || !tree.perm(id).see) continue;
+    const up = tree.path(id).at(-1)?.title ?? '';
+    for (const x of namesOn(c)) {
+      // The person taking it if the first is away is not asked to be there for it.
+      if (x.role === 'Stand-in') continue;
+      const own = !hasPeople(c.type);
+      const said = own
+        ? String(c.d.confirmed ?? '')
+        : attendOn(c)
+          ? (named(c).find((p) => normName(p.name) === x.key)?.confirmed ?? '')
+          : null;
+      const t = c.type === 'program' ? tree.times(c) : { start: String(c.d.shiftStart ?? ''), end: '' };
+      const what = own ? [up, c.d.duty || c.d.topic].filter(Boolean).join(': ') || x.role : c.title;
+      const personId = x.personId ?? ids.get(x.key) ?? null;
+      const key = personId ?? x.key;
+      const a = by.get(key) ?? { key, name: x.name, personId, jobs: [], open: 0 };
+      a.jobs.push({
+        id,
+        said,
+        text: [what, t.start && (t.end ? `${t.start}–${t.end}` : t.start), x.role === 'Helping' ? 'helping' : '']
+          .filter(Boolean)
+          .join(', '),
+      });
+      if (said === '' || said === 'Awaiting reply') a.open++;
+      by.set(key, a);
+    }
+  }
+  return [...by.values()]
+    .filter((a) => a.jobs.some((j) => j.said !== null))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+/** One message for all of a person's jobs. */
+export function askText(
+  a: Pick<Ask, 'name' | 'jobs'>,
+  plan: { title: string; date: string; startTime: string | null; location: string | null },
+): string {
+  const day = /^\d{4}-\d\d-\d\d$/.test(plan.date)
+    ? new Date(`${plan.date}T12:00:00Z`).toLocaleDateString('en-GB', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        timeZone: 'UTC',
+      })
+    : '';
+  const when = [day && `on ${day}`, plan.startTime && `at ${plan.startTime}`].filter(Boolean).join(' ');
+  return [
+    `Hello ${firstName(a.name)}. You are down to help with ${plan.title}${when ? ` ${when}` : ''}${plan.location ? ` (${plan.location})` : ''}:`,
+    ...a.jobs.map((j) => `• ${j.text}`),
+    '',
+    'Will you be there? Please reply Yes or No. – HMMI',
+  ].join('\n');
 }
 
 /** What to write for a card: the task's fields, with the cost and who is on it kept in step. */

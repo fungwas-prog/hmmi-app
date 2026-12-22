@@ -18,6 +18,7 @@
     liveDates,
     namesOn,
     planState,
+    asks,
     transportOf,
     type CardType,
   } from '../../../shared/cards';
@@ -28,6 +29,7 @@
   import Lists from './Lists.svelte';
   import MyJobs from './MyJobs.svelte';
   import Program from './Program.svelte';
+  import Ask from './Ask.svelte';
   import AddCard from './AddCard.svelte';
   import NamePick from './NamePick.svelte';
   import type { Entry, Nav } from './nav';
@@ -48,7 +50,7 @@
   onDestroy(() => data?.close());
 
   // Where we are, kept for the session (coming back opens the same place).
-  type View = 'tree' | 'mine' | 'blockers' | 'transport' | 'reminders' | 'program' | 'who';
+  type View = 'tree' | 'mine' | 'blockers' | 'transport' | 'reminders' | 'program' | 'who' | 'ask';
   const saved = JSON.parse(sessionStorage.getItem('hmmi:cards') ?? '{}') as {
     view?: View;
     plan?: string;
@@ -159,9 +161,11 @@
             ? `Back to ${who}`
             : from === 'program'
               ? 'Back to the programme'
-              : from === 'mine'
-                ? 'Back to my jobs'
-                : 'Back to planner',
+              : from === 'ask'
+                ? 'Back to who is coming'
+                : from === 'mine'
+                  ? 'Back to my jobs'
+                  : 'Back to planner',
   );
 
   // The numbers at the top.
@@ -195,6 +199,13 @@
   });
   const money = $derived(shown.some((e) => e.access.money));
   const pct = $derived(totals.total ? Math.round((totals.done / totals.total) * 100) : 0);
+
+  // People still to say whether they are coming, on the events I keep.
+  const toAsk = $derived(
+    shown
+      .filter((e) => e.access.edit && isActivePlan(e.plan, today))
+      .reduce((n, e) => n + asks(e.tree).filter((a) => a.open).length, 0),
+  );
 
   // My jobs: the cards I am on. Someone who runs nothing here starts with them.
   const myJobs = $derived(
@@ -347,6 +358,8 @@
     {@render detail()}
   {:else if view === 'program'}
     <Program {data} entries={shown} {nav} onback={() => go('tree')} />
+  {:else if view === 'ask'}
+    <Ask {data} entries={shown} {nav} onback={() => go('tree')} />
   {:else if view === 'mine' || (view === 'tree' && startMine)}
     {#if !startMine}<button type="button" class="btn sm" onclick={() => go('tree')}>← Back to planner</button>{/if}
     <MyJobs {data} entries={active} {nav} />
@@ -438,6 +451,9 @@
             >
               {totals.over ? `Overdue ${totals.over}` : `Reminders${totals.rem ? ` ${totals.rem}` : ''}`} ›
             </button>
+            {#if toAsk}
+              <button type="button" class="btn sm" onclick={() => go('ask')}>Who is coming? {toAsk} ›</button>
+            {/if}
             {#if myJobs && !helper}
               <button type="button" class="btn sm" onclick={() => go('mine')}>My jobs {myJobs} ›</button>
             {/if}

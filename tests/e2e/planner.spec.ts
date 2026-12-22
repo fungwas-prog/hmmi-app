@@ -284,3 +284,66 @@ test('to sort out, job by job; and a helper’s own jobs', async ({ browser }, i
     'Bulbs ×10': { done: true, budget: 250, whoIds: ['p-una'] },
   });
 });
+
+test('who is coming: asked in the app and by one WhatsApp message; Home shows the event and the job', async ({
+  browser,
+}, info) => {
+  const base = info.project.use.baseURL;
+  const day = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+  const zed = await as(browser, base, 'zed@example.com');
+  await zed.context().grantPermissions(['notifications']);
+  await zed.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'More' }).click();
+  await zed.getByRole('button', { name: 'Turn on notifications' }).click();
+  await expect(zed.getByRole('status').filter({ hasText: 'Notifications are on' })).toBeVisible();
+
+  const pat = await as(browser, base, 'pat@example.com');
+  await openPlanner(pat);
+  await pat.getByRole('button', { name: '+ New event or project' }).click();
+  const form = pat.getByTestId('start-plan');
+  await form.getByLabel('Name').fill('Night of prayer');
+  await form.getByLabel('Date').fill(day);
+  await form.getByRole('button', { name: 'Start it' }).click();
+  const plan = pat.getByTestId('plan-card').filter({ hasText: 'Night of prayer' });
+  for (const [title, time, who] of [
+    ['Opening prayer', '19:00', 'Zed Member'],
+    ['Praise', '20:00', 'Una Usher'],
+  ]) {
+    await addCard(plan, pat, title!, 'Programme item');
+    await open(pat, title!);
+    const quick = card(pat, title!).getByTestId('quick');
+    await quick.getByLabel('Start time').fill(time!);
+    await quick.getByLabel('Start time').blur();
+    await quick.getByLabel('Who is leading?').fill(who!);
+    await quick.getByLabel('Who is leading?').press('Enter');
+  }
+  // The first ends when the second starts: nobody has to type it.
+  await expect(card(pat, 'Opening prayer')).toContainText('19:00–20:00');
+  await expect(card(pat, 'Praise')).toContainText('20:00–?');
+  await card(pat, 'Opening prayer').getByRole('button', { name: 'Details for Opening prayer' }).click();
+  await expect(pat.getByTestId('card-page')).toContainText('20:00, when the next item starts');
+  await pat.getByRole('button', { name: '← Back to planner' }).click();
+
+  await pat.getByRole('button', { name: /^Who is coming\?/ }).click();
+  await pat.getByLabel('Event').selectOption({ label: 'Night of prayer' });
+  const row = (n: string) => pat.getByTestId('ask-person').filter({ hasText: n });
+  await expect(row('Una Usher').getByRole('link', { name: 'Ask Una Usher on WhatsApp' })).toHaveAttribute(
+    'href',
+    /wa\.me\/260977123456\?text=Hello%20Una.*Praise%2C%2020%3A00/,
+  );
+  await expect(row('Zed Member')).toContainText('No phone number');
+  await shot(pat, 'pl-7-ask');
+  await pat.getByRole('button', { name: 'Ask in the app' }).click();
+  await expect(pat.getByRole('status')).toContainText('1 told on their phone.', { timeout: 30_000 });
+  await expect(row('Zed Member')).toContainText('Told in the app');
+  await row('Una Usher').getByRole('button', { name: 'Said yes' }).click();
+  await expect(row('Una Usher')).toContainText('Coming');
+
+  // Zed's Home: the event among the programmes, and the question waiting; it opens his jobs.
+  await zed.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Home' }).click();
+  await expect(zed.getByRole('region', { name: 'Upcoming programmes' })).toContainText('Night of prayer');
+  await expect(zed.getByTestId('waiting')).toContainText('Opening prayer (Night of prayer): will you be there?');
+  await shot(zed, 'pl-8-home');
+  await zed.getByTestId('waiting').getByRole('button').first().click();
+  await zed.getByTestId('my-job').getByRole('button', { name: 'Yes, I’ll be there' }).click();
+  await expect(row('Zed Member')).toContainText('Coming', { timeout: 15_000 });
+});

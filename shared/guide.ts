@@ -140,7 +140,8 @@ export const GUIDE: GuideTopic[] = [
       'To sort out gathers everything missing, one job at a time (who needs someone, who is still to confirm, what needs a price), with the box to fill in beside each. Overdue / Reminders lists the dates, with a WhatsApp or SMS message ready. Options has the Programme, Transport, Approvals and View as.',
       'Helping rather than running it? The Planner opens on My jobs: your own cards, with large buttons to say you are coming and to mark a job done. If someone on a card cannot see it, whoever keeps the event’s team taps “Let them see their own cards” on the event’s Details.',
       'Team and access (on a card’s Details): whoever keeps the event’s team can set up a team on any card. Its lead sees and changes everything in that item; each member sees and edits only their own cards or everything, with or without money. “View as” shows the planner as that person sees it.',
-      'Programme lays out the programme items in time order to print. On the night it shows a countdown for the item running; tick each item off and add notes as you go.',
+      'Who is coming? (at the top of the Planner) lists everyone asked to be there, with all their jobs. Ask in the app tells those who have it on their phone; Ask on WhatsApp opens one message to the others. When they reply, tap Said yes or Said no once: it goes on all their cards. Home reminds each person of their own jobs.',
+      'Give each programme item a start time: it ends when the next one starts, and an item with no time starts when the one before it ends. Programme lays out the programme items in time order to print. On the night it shows a countdown for the item running; tick each item off and add notes as you go.',
     ],
   },
   {

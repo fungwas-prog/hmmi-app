@@ -4,7 +4,7 @@
   import { can } from './can';
   import { churchDate } from '../../../shared/attendance';
   import {
-    attendOn,
+    answerOf,
     facts,
     hasPeople,
     liveDates,
@@ -50,11 +50,7 @@
     hasPeople(r.c.type) ? r.c.title : (r.e.tree.path(r.c.id).at(-1)?.title ?? role(r.c));
 
   /** What I answered about coming (null when this card does not ask me). */
-  function mySay(c: Card): string | null {
-    if (!hasPeople(c.type)) return String(c.d.confirmed ?? '');
-    const p = attendOn(c) ? c.people.find((x) => x.personId === data.me) : undefined;
-    return p ? p.confirmed : null;
-  }
+  const mySay = (c: Card) => answerOf(c, data.me);
   function save(r: (typeof rows)[number], mut: (x: Card) => void) {
     const after: Card = { ...r.c, d: { ...r.c.d }, people: r.c.people.map((p) => ({ ...p })) };
     mut(after);

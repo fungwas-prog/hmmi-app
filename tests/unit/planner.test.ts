@@ -43,6 +43,9 @@ describe('a plan’s team', () => {
   it('keeps an event current until its day has passed, and a project until it is done', () => {
     expect(isActivePlan(plan(), '2026-12-31')).toBe(true);
     expect(isActivePlan(plan(), '2027-01-01')).toBe(false);
+    // An overnight is still on the morning after.
+    expect(isActivePlan(plan({ startTime: '19:00', endTime: '05:00' }), '2027-01-01')).toBe(true);
+    expect(isActivePlan(plan({ startTime: '19:00', endTime: '05:00' }), '2027-01-02')).toBe(false);
     expect(isActivePlan(plan({ kind: 'project', date: '' }), '2030-01-01')).toBe(true);
     expect(isActivePlan(plan({ kind: 'project', status: 'done' }), '2026-01-01')).toBe(false);
   });

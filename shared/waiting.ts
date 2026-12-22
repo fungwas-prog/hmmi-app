@@ -1,12 +1,13 @@
 /** Home's "Waiting for you": what needs this person now, and news on their own requests. */
 import { kindsHandled, type CareKind, type CareRequest } from './care.js';
 import { STATUS_LABEL, stepsFor, type ExpenseRequest, type RequestStatus } from './expenses.js';
+import { addDays } from './attendance.js';
 import type { IconName } from './icons.js';
 import type { Role } from './roles.js';
 
 export interface WaitingLine {
   key: string;
-  tab: 'expenses' | 'care' | 'finance';
+  tab: 'expenses' | 'care' | 'finance' | 'planner';
   icon: IconName;
   text: string;
 }
@@ -155,5 +156,40 @@ export function visitLines(
       icon: 'repeat',
       text: `${plural(follow, 'follow-up', 'follow-ups')} due`,
     });
+  return out;
+}
+
+/** One of this person's own cards in the Planner. */
+export interface PlannerJob {
+  title: string;
+  plan: string;
+  /** Asked whether they will be there, and not yet answered. */
+  ask: boolean;
+  /** A date that has gone by ('' when none has). */
+  late: string;
+  /** Its next date, or the event's. */
+  next: string;
+}
+
+/** The person's own planner cards that need them: an answer, something overdue, or due within the week. */
+export function plannerLines(jobs: readonly PlannerJob[], today: string): WaitingLine[] {
+  const week = addDays(today, 7);
+  const out: WaitingLine[] = [];
+  const add = (key: string, icon: IconName, list: readonly PlannerJob[], one: string, many: string) => {
+    if (!list.length) return;
+    const j = list[0]!;
+    out.push({
+      key,
+      tab: 'planner',
+      icon,
+      text: list.length === 1 ? `${j.title} (${j.plan}): ${one}` : `${list.length} planner jobs ${many}`,
+    });
+  };
+  const late = jobs.filter((j) => j.late);
+  const ask = jobs.filter((j) => !j.late && j.ask);
+  const soon = jobs.filter((j) => !j.late && !j.ask && j.next >= today && j.next <= week);
+  add('plan-late', 'alarm', late, 'overdue', 'are overdue');
+  add('plan-ask', 'planner', ask, 'will you be there?', 'to answer: will you be there?');
+  add('plan-soon', 'planner', soon, 'in the next 7 days', 'in the next 7 days');
   return out;
 }

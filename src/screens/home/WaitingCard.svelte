@@ -13,7 +13,9 @@
     expenseLines,
     moneyLines,
     newsLines,
+    plannerLines,
     visitLines,
+    type PlannerJob,
     type PlannedVisit,
   } from '../../../shared/waiting';
   import { addDays } from '../../../shared/attendance';
@@ -21,7 +23,13 @@
   import type { ExpenseRequest, RequestStatus } from '../../../shared/expenses';
   import { isCare, isElder, isTreasurer, type Role, type Tab } from '../../../shared/roles';
 
-  let { uid, roles, ongo, name = '' }: { uid: string; roles: Role[]; ongo: (t: Tab) => void; name?: string } = $props();
+  let {
+    uid,
+    roles,
+    ongo,
+    name = '',
+    personId = '',
+  }: { uid: string; roles: Role[]; ongo: (t: Tab) => void; name?: string; personId?: string } = $props();
 
   const KEY = untrack(() => `hmmi:seen-requests:${uid}`);
   let all = $state<ExpenseRequest[]>([]);
@@ -41,10 +49,15 @@
       }
     })(),
   );
+  // Their own cards in the Planner: read once the page itself is up.
+  let jobs = $state<PlannerJob[]>([]);
+  let later = $state(false);
+  const soon = setTimeout(() => (later = true), 600);
   const stops: Unsubscribe[] = [];
 
   const lines = $derived([
     ...visitLines(visits, today, addDays(today, 1), name),
+    ...plannerLines(jobs, today),
     ...moneyLines(money),
     ...expenseLines(all, uid, roles),
     ...careLines(care, uid, roles),
@@ -127,8 +140,17 @@
       );
   }
   void start();
-  onDestroy(() => stops.forEach((s) => s()));
+  onDestroy(() => {
+    clearTimeout(soon);
+    stops.forEach((s) => s());
+  });
 </script>
+
+{#if later && personId}
+  {#await import('./PlannerJobs.svelte') then { default: PlannerJobs }}
+    <PlannerJobs {uid} {roles} {personId} onjobs={(j) => (jobs = j)} />
+  {/await}
+{/if}
 
 {#if lines.length || news.length}
   <section class="waiting" class:act={lines.length > 0} aria-labelledby="wait-title" data-testid="waiting">
@@ -144,6 +166,7 @@
             onclick={() => {
               if (l.key.startsWith('visit-')) sessionStorage.setItem('hmmi:care-view', 'visits');
               // Paying is done in Finance › Payments.
+              if (l.key.startsWith('plan-')) sessionStorage.setItem('hmmi:cards', JSON.stringify({ view: 'mine' }));
               if (l.key === 'exp-pay') sessionStorage.setItem('hmmi:finance-view', 'payments');
               ongo(l.tab);
             }}

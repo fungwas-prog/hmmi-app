@@ -13,7 +13,8 @@
   import type { SermonNote } from '../../../shared/library';
   import { hasStudy, studyOf } from '../../../shared/study';
   import HomeEditor, { type Kind, type Values } from './HomeEditor.svelte';
-  import { current, fastingLine, latestNotes, sabbathLine, upcoming } from '../../../shared/home';
+  import { current, fastingLine, latestNotes, programmes, sabbathLine, upcoming } from '../../../shared/home';
+  import { toActivity, type Activity } from '../../../shared/activities';
   import { isCare, isLeader, isUsher, type Role, type Tab } from '../../../shared/roles';
   import { greeting as birthdayWish, upcomingBirthdays, type Birthday } from '../../../shared/birthdays';
   import { whatsApp } from '../../../shared/messages';
@@ -74,6 +75,8 @@
   let name = $state('');
   let notes = $state<Note[]>([]);
   let events = $state<Event[]>([]);
+  // The Planner's events, and what the ushers added in Check-In.
+  let activities = $state<Activity[]>([]);
   let announcements = $state<Announcement[]>([]);
   let duties = $state<Duty[]>([]);
   let meetings = $state<Meeting[]>(DEFAULT_MEETINGS);
@@ -148,7 +151,7 @@
   const sabbath = sabbathLine(today);
   const fasting = fastingLine(today);
   const shownNotes = $derived(latestNotes(notes, today));
-  const nextEvents = $derived(upcoming(events, today));
+  const nextEvents = $derived(upcoming(programmes(events, activities), today));
   const nowAnnouncements = $derived(current(announcements, today));
 
   const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
@@ -221,6 +224,11 @@
             location: s(d.get('location')),
             description: s(d.get('description')),
           }))),
+        () => {},
+      ),
+      onSnapshot(
+        query(collection(db, 'activities'), where('date', '>=', addDays(today, -1))),
+        (snap) => (activities = snap.docs.map((d) => toActivity(d.id, d.data()))),
         () => {},
       ),
       onSnapshot(
@@ -312,7 +320,7 @@
   <TodayCard {uid} {elder} name={name || fallbackName} />
 
   <!-- Everyone: what waits for them, and news of their own requests (any member may ask through a plan). -->
-  <WaitingCard {uid} {roles} {ongo} name={name || fallbackName} />
+  <WaitingCard {uid} {roles} {personId} {ongo} name={name || fallbackName} />
 
   {#if elder}
     <div class="elder" role="group" aria-label="For Elders">
@@ -400,7 +408,9 @@
             </div>
             <div>
               <b>{e.title}</b>
-              {#if elder}<button class="btn small" onclick={() => edit('event', e.id, e)}>Edit</button>{/if}
+              {#if elder && !e.linked}<button class="btn small" onclick={() => edit('event', e.id, e)}>
+                  Edit
+                </button>{/if}
               <p class="muted">
                 {short(e.date)}{e.startTime ? ` · ${e.startTime}` : ''}{e.endDate && e.endDate !== e.date
                   ? ` to ${short(e.endDate)}`

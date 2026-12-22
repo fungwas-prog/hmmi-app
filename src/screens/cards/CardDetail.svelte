@@ -111,6 +111,10 @@
   const DUE: Partial<Record<CardType, string>> = { general: 'due', works: 'finishD', purchase: 'due', permit: 'due' };
   const fromBelow = (f: Field) => f.t === 'date' && DUE[c.type] === f.k && ks.length > 0 && !!tree.derivedDue(id);
 
+  /** A programme item's time that follows from the items beside it ('' when typed in, or not known). */
+  const worked = (f: Field) =>
+    c.type === 'program' && (f.k === 'start' ? !c.time : f.k === 'end' && !c.d.end) ? String(val(f.k) ?? '') : '';
+
   const showPay = $derived(money && (t.pay || c.paid > 0));
   const cost = $derived(tree.cost(c));
   const r = $derived(tree.roll(id));
@@ -434,12 +438,18 @@
             id={fid}
             type={f.t}
             placeholder={f.ph}
-            value={String(v ?? '')}
+            value={String(worked(f) ? '' : (v ?? ''))}
             disabled={ro || fromBelow(f)}
             maxlength="200"
             onchange={(e) => setField(f.k, e.currentTarget.value.trim())}
           />
           {#if fromBelow(f)}<small class="muted">Taken from the latest date among the cards under this one.</small>{/if}
+          {#if worked(f)}
+            <small class="muted">
+              {worked(f)}, {f.k === 'start' ? 'when the item before it ends' : 'when the next item starts'}. Type a time
+              to change it.
+            </small>
+          {/if}
           {#if f.t === 'tel' && waNumber(String(v ?? ''))}
             <div class="links">
               <a class="pill" href="tel:+{waNumber(String(v))}">Call</a>

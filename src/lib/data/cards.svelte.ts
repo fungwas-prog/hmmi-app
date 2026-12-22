@@ -34,6 +34,7 @@ import { notifyOthers } from '../push';
 import { requestNumber } from '../../../shared/expenses';
 import { totalsFrom, type Totals } from '../../../shared/projects';
 import { syncPlanActivity } from '../planActivity';
+import { planActivityId } from '../../../shared/activities';
 
 const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
 const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
@@ -109,6 +110,8 @@ export class CardsData {
     readonly roles: Role[],
     readonly personId: string,
     readonly myName: string,
+    /** Only the cards, without the money (Home's reminders). */
+    private light = false,
   ) {
     this.elder = isElder(roles);
     const col = collection(db, 'plans');
@@ -161,7 +164,7 @@ export class CardsData {
         this.planStops.delete(id);
       }
     for (const p of this.plans)
-      if (want.has(p.id) && this.access(p).money && !this.moneyStops.has(p.id)) {
+      if (!this.light && want.has(p.id) && this.access(p).money && !this.moneyStops.has(p.id)) {
         this.moneyStops.set(
           p.id,
           onSnapshot(
@@ -277,6 +280,7 @@ export class CardsData {
       raw.map((t) => linked(cardFrom(t, inProg(t), this.nameOf))),
       this.access(p).money,
       m ? { requested: m.requested, paidLine: m.paidLine } : undefined,
+      p.kind === 'event' ? { start: p.startTime, end: p.endTime } : undefined,
     );
   }
 
@@ -471,7 +475,16 @@ export class CardsData {
       label: `Plan: ${change.title ?? p.title}`,
     });
     const next = { ...p, ...change };
-    if (next.kind === 'event')
+    // A cancelled event leaves Home and Check-In; put back on, it returns.
+    if (next.kind === 'event' && next.status === 'cancelled') {
+      if (this.elder)
+        await this.sync.submit({
+          path: `activities/${planActivityId(p.id)}`,
+          data: {},
+          delete: true,
+          label: `Cancelled: ${p.title}`,
+        });
+    } else if (next.kind === 'event')
       await syncPlanActivity(this.sync, {
         id: p.id,
         kind: next.kind,

@@ -9,7 +9,7 @@ export interface PushPlan {
   title: string;
   body: string;
   /** The screen it opens. */
-  tab: 'home' | 'expenses' | 'care';
+  tab: 'home' | 'expenses' | 'care' | 'planner';
   uids: string[];
   roles: Role[];
   everyone: boolean;
@@ -118,4 +118,21 @@ export function pushPlan(kind: PushKind, id: string, d: Record<string, unknown>)
       except: [str(d.by)],
     },
   ];
+}
+
+/** Asking someone on an event's cards whether they are coming. */
+export function askPush(event: string, date: string): Pick<PushPlan, 'title' | 'body' | 'tab'> {
+  const day = /^\d{4}-\d\d-\d\d$/.test(date)
+    ? new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        timeZone: 'UTC',
+      })
+    : '';
+  return {
+    title: 'Will you be there?',
+    body: `${clip(event, 80)}${day ? `, ${day}` : ''}. You are on the plan: tap to see your jobs and answer.`,
+    tab: 'planner',
+  };
 }

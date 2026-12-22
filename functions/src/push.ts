@@ -10,6 +10,32 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { claimsFrom } from '../../shared/roles.js';
 import { pushPlan, type PushKind } from '../../shared/push.js';
 
+/** Sends one notice to these phones; those that no longer take them are forgotten. How many were told. */
+export async function send(to: string[], p: { title: string; body: string; tab: string }): Promise<number> {
+  if (process.env.FUNCTIONS_EMULATOR === 'true') return to.length;
+  const tokens = getFirestore().collection('pushTokens');
+  let sent = 0;
+  for (let i = 0; i < to.length; i += 500) {
+    const batch = to.slice(i, i + 500);
+    const res = await getMessaging().sendEachForMulticast({
+      tokens: batch,
+      notification: { title: p.title, body: p.body },
+      data: { tab: p.tab },
+      webpush: { fcmOptions: { link: `/?tab=${p.tab}` }, notification: { icon: '/icons/icon-192.png' } },
+      android: { notification: { color: '#1A56A8' } },
+    });
+    sent += res.successCount;
+    await Promise.all(
+      res.responses.map((r, j) =>
+        !r.success && /not-registered|invalid-registration|invalid-argument/.test(r.error?.code ?? '')
+          ? tokens.doc(batch[j]!).delete()
+          : null,
+      ),
+    );
+  }
+  return sent;
+}
+
 export const notify = onCall({ region: 'africa-south1', maxInstances: 5 }, async (req) => {
   if (!req.auth) throw new HttpsError('unauthenticated', 'Please sign in.');
   if (!claimsFrom(req.auth.token as Record<string, unknown>)) throw new HttpsError('permission-denied', 'No access.');
@@ -48,31 +74,9 @@ export const notify = onCall({ region: 'africa-south1', maxInstances: 5 }, async
     const to = [...docs].filter(([, t]) => !p.except.includes(t.uid)).map(([token]) => token);
     if (!to.length) continue;
 
-    if (process.env.FUNCTIONS_EMULATOR === 'true') {
-      // No messaging service in the emulators: record who would have been told.
-      await marker.set({ to }, { merge: true });
-      sent += to.length;
-      continue;
-    }
-    for (let i = 0; i < to.length; i += 500) {
-      const batch = to.slice(i, i + 500);
-      const res = await getMessaging().sendEachForMulticast({
-        tokens: batch,
-        notification: { title: p.title, body: p.body },
-        data: { tab: p.tab },
-        webpush: { fcmOptions: { link: `/?tab=${p.tab}` }, notification: { icon: '/icons/icon-192.png' } },
-        android: { notification: { color: '#1A56A8' } },
-      });
-      sent += res.successCount;
-      // Forget phones that no longer take notifications.
-      await Promise.all(
-        res.responses.map((r, j) =>
-          !r.success && /not-registered|invalid-registration|invalid-argument/.test(r.error?.code ?? '')
-            ? tokens.doc(batch[j]!).delete()
-            : null,
-        ),
-      );
-    }
+    sent += await send(to, p);
+    // No messaging service in the emulators: record who would have been told.
+    if (process.env.FUNCTIONS_EMULATOR === 'true') await marker.set({ to }, { merge: true });
   }
   return { sent };
 });

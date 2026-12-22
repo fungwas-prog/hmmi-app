@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { careLines, expenseLines, newsLines, visitLines, type PlannedVisit } from '../../shared/waiting';
+import { careLines, expenseLines, newsLines, plannerLines, visitLines, type PlannedVisit } from '../../shared/waiting';
 import type { ExpenseRequest } from '../../shared/expenses';
 import type { CareRequest } from '../../shared/care';
 
@@ -112,5 +112,27 @@ describe('visit reminders', () => {
       'repeat 1 follow-up due',
     ]);
     expect(visitLines([v('a', '2026-12-14')], '2026-12-14', '2026-12-15', 'Ann')[0]!.text).not.toContain('(you)');
+  });
+});
+
+describe('planner jobs on Home', () => {
+  const job = (title: string, x = {}) => ({ title, plan: 'Crossover', ask: false, late: '', next: '', ...x });
+  it('asks, then says what is overdue or soon', () => {
+    const lines = plannerLines(
+      [
+        job('Tea', { late: '2026-12-20' }),
+        job('Prayer', { ask: true, next: '2026-12-31' }),
+        job('Ushers', { ask: true, next: '2026-12-31' }),
+        job('Chairs', { next: '2026-12-28' }),
+        job('Clean-up', { next: '2027-01-30' }),
+      ],
+      '2026-12-22',
+    );
+    expect(lines.map((l) => l.text)).toEqual([
+      'Tea (Crossover): overdue',
+      '2 planner jobs to answer: will you be there?',
+      'Chairs (Crossover): in the next 7 days',
+    ]);
+    expect(plannerLines([], '2026-12-22')).toEqual([]);
   });
 });

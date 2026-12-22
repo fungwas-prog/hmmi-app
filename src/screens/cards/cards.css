@@ -613,3 +613,10 @@
 .cards .split .right > .btn {
   justify-self: start;
 }
+.cards a.btn {
+  color: inherit;
+  text-decoration: none;
+}
+.cards [data-testid='ask-person'] .actrow {
+  margin-top: 0.5rem;
+}

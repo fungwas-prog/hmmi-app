@@ -72,12 +72,12 @@
   }
   function runOn() {
     const its = p!.items;
-    let t = card(its[0]!.id).time;
+    let t = e!.tree.times(card(its[0]!.id)).start;
     if (!t) return void (msg = 'Give the first item a start time first');
     let stopped = '';
     for (const it of its) {
       const c = card(it.id);
-      const m = duration(c);
+      const m = it.mins;
       const from = t!;
       if (!m) {
         upd(it.id, (x) => {
@@ -158,8 +158,8 @@
           <summary>Set times</summary>
           <div>
             <p class="muted">
-              Give each item a start time and its minutes. The end time is worked out. Or set the first start time and
-              every item’s minutes, then run the times on.
+              Give each item a start time: each one ends when the next begins, unless you give its minutes. Or set the
+              first start time and every item’s minutes, then run the times on.
             </p>
             {#each p.items as it (it.id)}
               {@const c = card(it.id)}
@@ -178,7 +178,7 @@
                   min="0"
                   step="1"
                   inputmode="numeric"
-                  placeholder="min"
+                  placeholder={it.mins ? String(it.mins) : 'min'}
                   aria-label="Minutes for {c.title}"
                   value={duration(c) || ''}
                   onchange={(ev) => setTime(it.id, c.time ?? '', ev.currentTarget.value)}
