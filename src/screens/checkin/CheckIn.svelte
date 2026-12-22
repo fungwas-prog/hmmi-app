@@ -19,6 +19,7 @@
   import AddPersonDialog from './AddPersonDialog.svelte';
   import AskPhone from './AskPhone.svelte';
   import Avatar from '../../lib/Avatar.svelte';
+  import { swipe } from '../../lib/swipe';
   import PhonesDialog from './PhonesDialog.svelte';
   import { needsPhone } from '../../../shared/messages';
   import FamilyCheckIn from './FamilyCheckIn.svelte';
@@ -364,6 +365,7 @@
         class:is-here={mark?.state === 'present'}
         class:is-away={mark?.state === 'away'}
         data-testid="row"
+        use:swipe={{ enabled: mark?.state !== 'present', on: () => void tapCheckIn(p) }}
       >
         <span class="av">
           <Avatar name={p.name} size={38} />
@@ -685,6 +687,8 @@
     padding: 0.55rem 0.75rem;
     min-height: 60px;
     transition: background-color 0.15s ease;
+    /* Sideways is ours (swipe to check in); up and down scrolls. */
+    touch-action: pan-y;
   }
   /* Tinted rows, readable at the door in bright light. */
   .row.is-here {

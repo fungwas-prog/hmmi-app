@@ -461,6 +461,32 @@ dialog .form .actions {
   }
 }
 
+/* On a phone, a page's main "+" button floats at the bottom right, in reach of the thumb. */
+@media (max-width: 719px) {
+  .btn.fab {
+    position: fixed;
+    right: 1rem;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    z-index: 25;
+    min-height: 52px;
+    margin: 0;
+    padding: 0 1.25rem;
+    border-radius: 999px;
+    border-color: transparent;
+    background: var(--c-brand);
+    color: var(--c-brand-ink);
+    box-shadow: var(--shadow-md);
+  }
+}
+
+/* A row being swiped to the right (src/lib/swipe.ts): green grows from its left edge. */
+.swiping {
+  box-shadow: inset var(--swipe, 0) 0 0 0 var(--c-ok-bg);
+}
+.swiping.swipe-go {
+  box-shadow: inset 100vw 0 0 0 color-mix(in srgb, var(--c-ok) 30%, var(--c-surface));
+}
+
 /* A person's initials in a soft colour of their own (src/lib/Avatar.svelte). */
 .avatar {
   flex: none;

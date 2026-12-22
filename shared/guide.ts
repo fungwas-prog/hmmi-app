@@ -152,7 +152,7 @@ export const GUIDE: GuideTopic[] = [
     title: 'Check-In (ushers)',
     for: ['usher', 'deacon'],
     steps: [
-      'Choose the meeting, search the name and tap to check them in. Tap again within 10 seconds to undo.',
+      'Choose the meeting, search the name and tap to check them in (or swipe the row to the right). Tap again within 10 seconds to undo.',
       'Something not in the list (a brick piling, a clean-up)? Choose “+ Add an activity…”, give its name and times, and take attendance for it. Planner events appear on their day by themselves.',
       'Phone numbers: “… numbers missing” at the top lists who still needs one, with those here now first. Ask, type it and tap Save.',
       'On a day with no service, Check-In shows the next service and the last one, with how many came. If a programme from the Planner is on that day, it is chosen for you (an overnight also the morning after). If nothing is scheduled, the page asks for the programme’s name; or tap a department that is meeting today.',

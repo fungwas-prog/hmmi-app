@@ -184,7 +184,7 @@
     <button class="btn" onclick={() => (showYear = !showYear)} aria-pressed={showYear}>
       <Icon name="team" size={18} /> Giving by family / person
     </button>
-    <button class="btn btn-primary" onclick={() => (form = 'receipt')}>+ Receipt</button>
+    <button class="btn btn-primary fab" onclick={() => (form = 'receipt')}>+ Receipt</button>
     <button class="btn btn-primary" onclick={() => (form = 'collection')}>+ Collection</button>
   </div>
 

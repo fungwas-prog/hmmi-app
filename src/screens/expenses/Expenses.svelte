@@ -167,7 +167,7 @@
     <div class="ph-row">
       <h2 id="appr-title" class="visually-hidden">Approvals</h2>
       {#if isLeader(data.roles)}
-        <button class="btn btn-primary" onclick={() => (asking = true)}>+ Raise a request</button>
+        <button class="btn btn-primary fab" onclick={() => (asking = true)}>+ Raise a request</button>
       {:else}
         <p class="muted mine">
           Your own money requests and where each has got to. To ask for money for an event or project, open its card in

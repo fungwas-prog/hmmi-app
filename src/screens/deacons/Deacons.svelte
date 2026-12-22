@@ -286,7 +286,7 @@
         </button>
       {/each}
     </div>
-    {#if can}<button class="btn btn-primary" onclick={() => openItem(null)}>+ Add item</button>{/if}
+    {#if can}<button class="btn btn-primary fab" onclick={() => openItem(null)}>+ Add item</button>{/if}
   </div>
   <input class="search" type="search" bind:value={q} placeholder="Search items, places…" aria-label="Search items" />
   <p class="muted">
