@@ -239,3 +239,34 @@ export function namesToCheck<P extends { id: string; name: string }>(people: rea
   const rank: Record<CheckReason, number> = { 'title-only': 0, 'one-name': 1, 'parent-of': 2 };
   return out.sort((a, b) => rank[a.reason] - rank[b.reason] || a.person.name.localeCompare(b.person.name));
 }
+
+/**
+ * People already on the roll that someone about to be added may be: the same phone, the same
+ * name in any order, a longer or shorter form of it ("Joel Ngwira", "Joel Banda Ngwira"), or
+ * one or two letters different. One name alone says too little. The surest first, three at most.
+ */
+export function alreadyOnRoll<P extends { id: string; name: string; phone: string | null }>(
+  people: readonly P[],
+  name: string,
+  phone = '',
+): { person: P; sure: boolean }[] {
+  const own = parseName(name).own;
+  const key = nameKey(name);
+  const tel = phoneKey(phone);
+  const rank = (p: P): number => {
+    if (tel && phoneKey(p.phone) === tel) return 0;
+    const theirs = parseName(p.name).own;
+    if (own.length < 2 || theirs.length < 2) return 9;
+    const k = nameKey(p.name);
+    if (k === key) return 0;
+    const [a, b] = own.length < theirs.length ? [own, theirs] : [theirs, own];
+    if (a.every((w) => b.includes(w))) return 1;
+    return Math.min(k.length, key.length) >= 8 && distance(k, key) <= 2 ? 2 : 9;
+  };
+  return people
+    .map((person) => ({ person, r: rank(person) }))
+    .filter((x) => x.r < 9)
+    .sort((a, b) => a.r - b.r || a.person.name.localeCompare(b.person.name))
+    .slice(0, 3)
+    .map(({ person, r }) => ({ person, sure: r === 0 }));
+}

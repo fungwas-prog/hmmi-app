@@ -16,6 +16,25 @@
     onviewas = () => {},
   }: { uid: string; admin: boolean; onviewas?: (roles: Role[]) => void } = $props();
 
+  let reminding = $state(false);
+  let reminded = $state('');
+  async function remind() {
+    reminding = true;
+    reminded = '';
+    try {
+      const { httpsCallable } = await import('firebase/functions');
+      const r = await httpsCallable<unknown, { told: number; waiting: number }>(await getFns(), 'morningNow')({});
+      reminded = r.data.told
+        ? `Sent to ${r.data.told} ${r.data.told === 1 ? 'person' : 'people'}.`
+        : r.data.waiting
+          ? 'Those with something waiting have already been told today.'
+          : 'Nobody with notifications on has anything waiting.';
+    } catch (e) {
+      reminded = `Could not send: ${(e as Error).message}`;
+    }
+    reminding = false;
+  }
+
   interface LoggedError {
     id: string;
     message: string;
@@ -338,6 +357,16 @@
           <button class="btn small" onclick={() => onviewas(r)}>{label}</button>
         {/each}
       </div>
+    </section>
+
+    <section class="panel" aria-labelledby="mr-title">
+      <h3 id="mr-title">Morning reminder</h3>
+      <p class="muted">
+        One notification each, to those with notifications on who have something waiting: approvals, money to confirm,
+        visits, planner jobs. Nobody gets it twice in a day.
+      </p>
+      <button class="btn small" disabled={reminding} onclick={remind}>Send today’s reminder now</button>
+      {#if reminded}<p role="status">{reminded}</p>{/if}
     </section>
 
     <section class="panel" aria-labelledby="err-title">

@@ -7,6 +7,8 @@
   import FamilySheet from './FamilySheet.svelte';
   import MergeSheet from './MergeSheet.svelte';
   import AddPersonDialog from '../checkin/AddPersonDialog.svelte';
+  import FamilySuggest from './FamilySuggest.svelte';
+  import { suggestFamilies } from '../../../shared/families';
   import NamesCheck from './NamesCheck.svelte';
   import { callName } from '../../../shared/duplicates';
   import { findDuplicates, namesToCheck, pairKey, type DupPair } from '../../../shared/duplicates';
@@ -34,6 +36,23 @@
   const checks = $derived(namesToCheck(data.people.filter((p) => p.status !== 'deceased')));
   let checking = $state(false);
   let adding = $state(false);
+  // Families from surnames and the family tree, for someone to confirm.
+  const HIDE = 'hmmi:not-a-family';
+  let notFamilies = $state<string[]>(JSON.parse(localStorage.getItem(HIDE) ?? '[]'));
+  const suggested = $derived(suggestFamilies(data.people, data.families, new Set(notFamilies)));
+  let suggesting = $state(false);
+  function hideFamily(key: string) {
+    notFamilies = [...notFamilies, key];
+    localStorage.setItem(HIDE, JSON.stringify(notFamilies));
+  }
+  // Opened from the app's search: that person.
+  let wanted = sessionStorage.getItem('hmmi:open-person');
+  $effect(() => {
+    if (!wanted || !data.ready) return;
+    open = data.people.find((p) => p.id === wanted) ?? null;
+    wanted = null;
+    sessionStorage.removeItem('hmmi:open-person');
+  });
   // An Elder deciding whether two records from the list are one person.
   let mergePair = $state<DupPair[] | null>(null);
 
@@ -113,6 +132,9 @@
       Possible duplicates ({duplicates.length}) — review
     </button>
   {/if}
+  {#if data.ready && suggested.length}
+    <button class="dups" onclick={() => (suggesting = true)}>Families to suggest ({suggested.length}) — review</button>
+  {/if}
   {#if data.ready && checks.length}
     <button class="dups" onclick={() => (checking = true)}>Names to check ({checks.length}) — complete them</button>
   {/if}
@@ -187,10 +209,29 @@
 {#if adding}
   <AddPersonDialog
     {sync}
+    people={data.people}
+    onexisting={(id) => {
+      adding = false;
+      open = data.people.find((p) => p.id === id) ?? null;
+    }}
     onclose={(msg) => {
       adding = false;
       say(msg);
     }}
+  />
+{/if}
+
+{#if suggesting}
+  <FamilySuggest
+    {data}
+    {sync}
+    list={suggested}
+    onhide={hideFamily}
+    onopen={(id) => {
+      suggesting = false;
+      openFamily = id;
+    }}
+    onclose={() => (suggesting = false)}
   />
 {/if}
 

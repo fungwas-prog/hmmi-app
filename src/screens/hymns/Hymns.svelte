@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { AUTO_KEY, autoDownload } from '../../lib/content/background';
   import {
     bookEntries,
@@ -55,6 +56,12 @@
     prefs.opened(e.key);
     message = '';
   }
+  // Opened from the app's search: that hymn.
+  untrack(() => {
+    const e = byKey.get(sessionStorage.getItem('hmmi:open-hymn') ?? '');
+    sessionStorage.removeItem('hmmi:open-hymn');
+    if (e) show(e);
+  });
   function press(d: string) {
     if (digits.length < 3) digits += d;
     message = '';

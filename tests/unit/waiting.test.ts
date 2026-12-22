@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { careLines, expenseLines, newsLines, plannerLines, visitLines, type PlannedVisit } from '../../shared/waiting';
+import {
+  careLines,
+  expenseLines,
+  morningNotice,
+  newsLines,
+  plannerLines,
+  visitLines,
+  type PlannedVisit,
+} from '../../shared/waiting';
 import type { ExpenseRequest } from '../../shared/expenses';
 import type { CareRequest } from '../../shared/care';
 
@@ -134,5 +142,8 @@ describe('planner jobs on Home', () => {
       'Chairs (Crossover): in the next 7 days',
     ]);
     expect(plannerLines([], '2026-12-22')).toEqual([]);
+    expect(morningNotice(lines)).toMatchObject({ title: 'Good morning: 3 waiting for you', tab: 'home' });
+    expect(morningNotice([...lines, ...lines])!.body).toMatch(/and 2 more$/);
+    expect(morningNotice([])).toBeNull();
   });
 });

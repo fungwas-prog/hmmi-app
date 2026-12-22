@@ -15,10 +15,10 @@
     newsLines,
     plannerLines,
     visitLines,
-    type PlannerJob,
     type PlannedVisit,
   } from '../../../shared/waiting';
   import { addDays } from '../../../shared/attendance';
+  import type { MyJob } from '../../../shared/cards';
   import { kindsHandled, type CareRequest } from '../../../shared/care';
   import type { ExpenseRequest, RequestStatus } from '../../../shared/expenses';
   import { isCare, isElder, isTreasurer, type Role, type Tab } from '../../../shared/roles';
@@ -50,7 +50,7 @@
     })(),
   );
   // Their own cards in the Planner: read once the page itself is up.
-  let jobs = $state<PlannerJob[]>([]);
+  let jobs = $state<MyJob[]>([]);
   let later = $state(false);
   const soon = setTimeout(() => (later = true), 600);
   const stops: Unsubscribe[] = [];

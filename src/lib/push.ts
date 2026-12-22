@@ -92,7 +92,7 @@ export async function refreshPush() {
  * After an action, asks the server to tell those who should know. The record may still
  * be on its way from this phone's queue, so it tries a few times.
  */
-export function notifyOthers(kind: 'announcement' | 'expense' | 'care', id: string) {
+export function notifyOthers(kind: 'announcement' | 'expense' | 'care' | 'money', id: string) {
   void (async () => {
     const { httpsCallable } = await import('firebase/functions');
     const call = httpsCallable<unknown, { retry?: boolean }>(await getFns(), 'notify');

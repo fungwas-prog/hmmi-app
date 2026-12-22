@@ -1159,6 +1159,37 @@ export function answerOf(c: Card, personId: string): string | null {
   return p ? p.confirmed : null;
 }
 
+/** One of a person's own cards, as Home and the morning reminder show it. */
+export interface MyJob {
+  title: string;
+  plan: string;
+  /** Asked whether they will be there, and not yet answered. */
+  ask: boolean;
+  /** A date that has gone by ('' when none has). */
+  late: string;
+  /** Its next date, or the event's. */
+  next: string;
+}
+export function jobsOf(
+  tree: Tree,
+  plan: { title: string; kind: string; date: string },
+  personId: string,
+  today: string,
+): MyJob[] {
+  return tree.cards
+    .filter((c) => !c.done && tree.perm(c.id).see && namesOn(c).some((x) => x.personId === personId))
+    .map((c) => {
+      const said = answerOf(c, personId);
+      return {
+        title: hasPeople(c.type) ? c.title : (tree.path(c.id).at(-1)?.title ?? c.title),
+        plan: plan.title,
+        ask: said === '' || said === 'Awaiting reply',
+        late: overdueSince(c, tree, today),
+        next: liveDates(c, tree).find((x) => x.date >= today)?.date ?? (plan.kind === 'event' ? plan.date : ''),
+      };
+    });
+}
+
 export interface AskJob {
   id: string;
   /** What they are down for, with its time. */

@@ -9,6 +9,7 @@
     type PersonRequests,
     type Service,
   } from './actions';
+  import { alreadyOnRoll } from '../../../shared/duplicates';
   import Modal from '../../lib/Modal.svelte';
   import DetailsFields from '../../lib/forms/DetailsFields.svelte';
   import KnownAsField from '../../lib/forms/KnownAsField.svelte';
@@ -17,8 +18,21 @@
     sync,
     svc = null,
     canCheckIn = false,
+    people = [],
+    onexisting,
+    existingLabel = 'Open',
     onclose,
-  }: { sync: SyncEngine; svc?: Service | null; canCheckIn?: boolean; onclose: (msg?: string) => void } = $props();
+  }: {
+    sync: SyncEngine;
+    svc?: Service | null;
+    canCheckIn?: boolean;
+    /** The roll, to warn before someone is added twice. */
+    people?: readonly { id: string; name: string; phone: string | null; knownAs?: string | null }[];
+    /** It is someone already on the roll: use that record. */
+    onexisting?: (id: string) => void;
+    existingLabel?: string;
+    onclose: (msg?: string) => void;
+  } = $props();
 
   let p = $state<NewPerson>({ kind: 'visitor', first: '', last: '', gender: null, phone: '', knownAs: '' });
   let details = $state<PersonDetails>(emptyDetails());
@@ -28,13 +42,23 @@
   let error = $state('');
   let busy = $state(false);
 
+  // Perhaps on the roll already: shown as the name is typed; an exact match is asked about once.
+  const matches = $derived(alreadyOnRoll(people, `${p.first} ${p.last}`, p.phone));
+  let another = $state('');
+
   async function save(e: SubmitEvent) {
     e.preventDefault();
+    error = '';
     if (!p.first.trim() && !p.knownAs?.trim())
       return void (error = 'Enter the first name, or how they are known (e.g. Bana Ruth)');
     if (p.kind === 'member' && p.first.trim() && !p.last.trim()) return void (error = 'Enter the last name');
     if (details.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.email.trim()))
       return void (error = 'Check the email address, or leave it empty');
+    const same = matches.find((m) => m.sure)?.person;
+    if (same && another !== same.id) {
+      another = same.id;
+      return void (error = `${same.name} is on the roll already. If this is someone else, tap Save again.`);
+    }
     busy = true;
     const chk = canCheckIn && checkInNow;
     const { name, requests: passed } = await addPerson(sync, p, chk ? svc : null, details, requests);
@@ -65,6 +89,25 @@
       </label>
       <label>Phone <input bind:value={p.phone} type="tel" inputmode="tel" autocomplete="off" /></label>
     </div>
+    {#if matches.length}
+      <div class="already" role="status" data-testid="already">
+        <b>On the roll already?</b>
+        {#each matches as m (m.person.id)}
+          <div class="match">
+            <span>
+              {m.person.name}{m.person.knownAs ? ` · ${m.person.knownAs}` : ''}{m.person.phone
+                ? ` · ${m.person.phone}`
+                : ''}
+            </span>
+            {#if onexisting}
+              <button type="button" class="btn small" onclick={() => onexisting!(m.person.id)}>
+                {existingLabel}<span class="visually-hidden"> {m.person.name}</span>
+              </button>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
     <KnownAsField bind:value={p.knownAs!} />
     <p class="hint">
       Bana, Bashi, Br, Sr and Mrs are forms of respect: put them under “Known as”, and their own name above if you know
@@ -114,3 +157,21 @@
     </div>
   </form>
 </Modal>
+
+<style>
+  .already {
+    display: grid;
+    gap: 0.4rem;
+    margin: 0.75rem 0;
+    padding: 0.6rem 0.8rem;
+    border: 1px solid var(--c-wait);
+    border-radius: var(--radius);
+  }
+  .match {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+</style>

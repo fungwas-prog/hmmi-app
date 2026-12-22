@@ -1,4 +1,5 @@
 /** Home's "Waiting for you": what needs this person now, and news on their own requests. */
+import type { MyJob } from './cards.js';
 import { kindsHandled, type CareKind, type CareRequest } from './care.js';
 import { STATUS_LABEL, stepsFor, type ExpenseRequest, type RequestStatus } from './expenses.js';
 import { addDays } from './attendance.js';
@@ -159,23 +160,11 @@ export function visitLines(
   return out;
 }
 
-/** One of this person's own cards in the Planner. */
-export interface PlannerJob {
-  title: string;
-  plan: string;
-  /** Asked whether they will be there, and not yet answered. */
-  ask: boolean;
-  /** A date that has gone by ('' when none has). */
-  late: string;
-  /** Its next date, or the event's. */
-  next: string;
-}
-
 /** The person's own planner cards that need them: an answer, something overdue, or due within the week. */
-export function plannerLines(jobs: readonly PlannerJob[], today: string): WaitingLine[] {
+export function plannerLines(jobs: readonly MyJob[], today: string): WaitingLine[] {
   const week = addDays(today, 7);
   const out: WaitingLine[] = [];
-  const add = (key: string, icon: IconName, list: readonly PlannerJob[], one: string, many: string) => {
+  const add = (key: string, icon: IconName, list: readonly MyJob[], one: string, many: string) => {
     if (!list.length) return;
     const j = list[0]!;
     out.push({
@@ -192,4 +181,16 @@ export function plannerLines(jobs: readonly PlannerJob[], today: string): Waitin
   add('plan-ask', 'planner', ask, 'will you be there?', 'to answer: will you be there?');
   add('plan-soon', 'planner', soon, 'in the next 7 days', 'in the next 7 days');
   return out;
+}
+
+/** The morning reminder: what is waiting for one person, in one notification (null when nothing is). */
+export function morningNotice(lines: readonly WaitingLine[]): { title: string; body: string; tab: 'home' } | null {
+  if (!lines.length) return null;
+  const shown = lines.slice(0, 4).map((l) => l.text);
+  const more = lines.length - shown.length;
+  return {
+    title: `Good morning: ${lines.length} waiting for you`,
+    body: [...shown, ...(more ? [`and ${more} more`] : [])].join('\n'),
+    tab: 'home',
+  };
 }

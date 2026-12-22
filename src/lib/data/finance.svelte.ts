@@ -27,6 +27,7 @@ import { rollUsable } from './roll';
 import { refreshProject } from '../projects';
 import { refreshTreasury } from '../treasury';
 import type { Pledge } from '../../../shared/treasury';
+import { notifyOthers } from '../push';
 
 export interface Giver {
   id: string;
@@ -356,6 +357,7 @@ export class FinanceData {
       stamp: ['createdAt'],
       label: `Receipt ${id}`,
     });
+    notifyOthers('money', id);
     if (r.planId) void refreshProject(r.planId, `contributions/${id}`);
     void refreshTreasury();
     return id;
@@ -436,6 +438,7 @@ export class FinanceData {
       stamp: ['createdAt'],
       label: `Collection ${id}`,
     });
+    notifyOthers('money', id);
     if (c.planId) void refreshProject(c.planId, `contributions/${id}`);
     void refreshTreasury();
     return id;

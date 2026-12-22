@@ -24,6 +24,7 @@
     type Meeting,
   } from '../../../shared/attendance';
   import { asMeeting, toActivity, type Activity } from '../../../shared/activities';
+  import { missed } from '../../../shared/after';
   import { onRoll } from '../../../shared/people';
   import { TEMPLATES, dayWords, fill, messageId, whatsApp, type Audience } from '../../../shared/messages';
 
@@ -57,12 +58,22 @@
   let ready = $state(false);
   let meetings = $state<Meeting[]>(DEFAULT_MEETINGS);
   let activities = $state<Activity[]>([]);
-  let date = $state(today);
+  // Opened from Home's list after a service: that service, and who to write to.
+  const asked = (() => {
+    try {
+      const x = JSON.parse(sessionStorage.getItem('hmmi:messages-open') ?? 'null');
+      sessionStorage.removeItem('hmmi:messages-open');
+      return x as { date: string; slug: string; audience: Audience } | null;
+    } catch {
+      return null;
+    }
+  })();
+  let date = $state(asked?.date ?? today);
   // Opens on the last service with attendance, until the person chooses a date or a service.
-  let chosen = false;
+  let chosen = !!asked;
   let looking = $state(true);
-  let slug = $state('');
-  let audience = $state<Audience>('came');
+  let slug = $state(asked?.slug ?? '');
+  let audience = $state<Audience>(asked?.audience ?? 'came');
   let templates = $state<Record<Audience, string>>({
     came: keep('came'),
     missed: keep('missed'),
@@ -82,7 +93,7 @@
     audience === 'came'
       ? people.filter((p) => marks[p.id] === 'present')
       : // Members not checked in (those marked away gave a reason, so are left out).
-        people.filter((p) => p.kind === 'member' && p.status === 'active' && !marks[p.id]),
+        people.filter((p) => p.kind === 'member' && p.status === 'active' && missed(marks[p.id])),
   );
   const done = $derived(list.filter((p) => sent.has(p.id)).length);
   const withPhone = $derived(list.filter((p) => whatsApp(p.phone, '')).length);
@@ -172,6 +183,8 @@
   // Default to the meeting held that day.
   $effect(() => {
     const d = date;
+    // A programme's own service, until the list of programmes has arrived.
+    if (asked && d === asked.date && slug === asked.slug && !activities.length) return;
     if (!options.some((m) => m.slug === slug && heldOn(m, d)))
       slug = (serviceOn(meetings, d) ?? options[0])?.slug ?? '';
   });

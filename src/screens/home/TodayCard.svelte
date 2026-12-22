@@ -9,6 +9,8 @@
   import { churchDate, DEFAULT_MEETINGS, type Meeting } from '../../../shared/attendance';
   import { DUTY_ROLES, dutyList, myDuties, nextServices, type NextService } from '../../../shared/duties';
 
+  import { lookUpRota } from '../../lib/rota';
+
   let { uid, elder, name }: { uid: string; elder: boolean; name: string } = $props();
 
   const today = churchDate(Date.now());
@@ -63,6 +65,28 @@
     const cur = duties[s.id] ?? {};
     form = [...new Set([...DUTY_ROLES, ...Object.keys(cur)])].map((role) => ({ role, names: cur[role] ?? '' }));
     editing = s;
+    note = '';
+    // A new rota starts filled in, for the Elder to check.
+    if (!Object.keys(cur).length) void suggest(s);
+  }
+  let note = $state('');
+  let looking = $state(false);
+  /** Fills the empty duties from the department lists and the earlier rotas of this service. */
+  async function suggest(s: NextService) {
+    looking = true;
+    try {
+      const set = Object.fromEntries(form.map((f) => [f.role, f.names]));
+      const found = await lookUpRota(s.date, s.meeting.name, set);
+      if (editing?.id !== s.id) return;
+      form = form.map((f) => (f.names.trim() ? f : { ...f, names: found[f.role] ?? '' }));
+      note = Object.keys(found).length
+        ? 'Suggested from the department lists and earlier services, whoever served longest ago first. Check the names, then save.'
+        : 'No suggestions yet: they come from the department lists (Roles) and the rotas you save here.';
+    } catch {
+      note = 'Could not look up suggestions without the internet.';
+    } finally {
+      looking = false;
+    }
   }
   async function save(e: SubmitEvent) {
     e.preventDefault();
@@ -114,6 +138,7 @@
 {#if editing}
   <Modal title="On duty · {editing.meeting.name}, {when(editing.date)}" onclose={() => (editing = null)}>
     <form class="form" onsubmit={save}>
+      {#if note}<p class="muted" role="status">{note}</p>{/if}
       {#each form as f, i (i)}
         <label class="stack">
           {#if i < DUTY_ROLES.length}{f.role}{:else}<input
@@ -134,6 +159,11 @@
       <button type="button" class="link" onclick={() => (form = [...form, { role: '', names: '' }])}>
         + Another duty
       </button>
+      {#if form.some((f) => !f.names.trim())}
+        <button type="button" class="link" disabled={looking} onclick={() => suggest(editing!)}>
+          {looking ? 'Looking…' : 'Suggest names for the empty ones'}
+        </button>
+      {/if}
       <div class="actions">
         <button type="button" class="btn" onclick={() => (editing = null)}>Cancel</button>
         <button class="btn btn-primary">Save</button>

@@ -68,7 +68,7 @@ export const moneyToConfirm = onCall(options, async (req) => {
 });
 
 /** Never stops the list from opening: it is tried again the next time. */
-async function catchUp() {
+export async function catchUp() {
   try {
     const plans = await settleDoubles();
     await Promise.allSettled(plans.map((p) => refresh(p)));

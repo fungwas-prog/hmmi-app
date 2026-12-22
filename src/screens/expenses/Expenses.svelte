@@ -4,11 +4,12 @@
    * Anyone with a church role raises one; Elders and Treasurers see and decide them all;
    * everyone else sees their own. The Treasury pays an approved request (Finance › Payments).
    */
+  import { untrack } from 'svelte';
   import Icon from '../../lib/Icon.svelte';
   import { churchDate } from '../../../shared/attendance';
   import { kwacha, parseAmount } from '../../../shared/finance';
   import { expenseFunds, stepsFor, waitingFor, type ExpenseRequest, type Step } from '../../../shared/expenses';
-  import { routeFor, routeText, type ApprovalRules } from '../../../shared/approvals';
+  import { guessDepartment, guessKind, routeFor, routeText, type ApprovalRules } from '../../../shared/approvals';
   import type { ExpensesData } from '../../lib/data/expenses.svelte';
   import { isAdmin, isElder, isLeader, isTreasurer, type Tab } from '../../../shared/roles';
   import { checkRequest } from '../../../shared/projects';
@@ -22,7 +23,13 @@
 
   const today = churchDate(Date.now());
   const decider = $derived(isTreasurer(data.roles) || isElder(data.roles));
-  let open = $state('');
+  // Opened from the app's search: that request.
+  const wanted = sessionStorage.getItem('hmmi:open-request') ?? '';
+  sessionStorage.removeItem('hmmi:open-request');
+  let open = $state(wanted);
+  const showWanted = (el: HTMLElement, id: string) => {
+    if (wanted && id === wanted) el.scrollIntoView({ block: 'center' });
+  };
   let asking = $state(false);
   let toast = $state('');
   let error = $state('');
@@ -42,6 +49,16 @@
   // Declining the open request
   let declining = $state('');
   let reason = $state('');
+
+  // Filled in from what the money is for, until the person chooses for themselves.
+  let ownKind = $state(false);
+  let ownDept = $state(false);
+  $effect(() => {
+    if (!asking) return;
+    const [p, routine, depts, mine] = [purpose, data.rules.routine, data.departments, data.mine];
+    if (!untrack(() => ownKind)) category = guessKind(p, routine) || 'Other';
+    if (!untrack(() => ownDept)) department = guessDepartment(p, depts, mine);
+  });
 
   const funds = $derived(expenseFunds(data.funds));
   const free = $derived(data.summary.free);
@@ -88,6 +105,7 @@
     asking = false;
     purpose = amount = neededBy = department = fund = '';
     category = 'Other';
+    ownKind = ownDept = false;
     say(
       `${id}: ${x.route === 'direct' ? (amt <= free ? 'sent to the Treasury' : 'waiting for the money') : 'waiting for approval'}`,
     );
@@ -180,7 +198,11 @@
   {#each SECTIONS as [st, title] (st)}
     {@const rows = of(st)}
     {#if rows.length || (st === 'submitted' && (decider || data.requests.length))}
-      <details class="sec" open={st === 'submitted' || st === 'approved'} data-testid="section-{st}">
+      <details
+        class="sec"
+        open={st === 'submitted' || st === 'approved' || rows.some((r) => r.id === wanted)}
+        data-testid="section-{st}"
+      >
         <summary>
           <b>{title}: {rows.length}</b>{#if rows.length}<span class="muted"> · {kwacha(total(rows))}</span>{/if}
         </summary>
@@ -192,7 +214,7 @@
         {#each rows as r (r.id)}
           {@const steps = stepsFor(r, data.uid, data.roles)}
           {@const wait = waitingFor(r)}
-          <article class="req" data-testid="request">
+          <article class="req" data-testid="request" use:showWanted={r.id}>
             <button
               class="head"
               onclick={() => ((open = open === r.id ? '' : r.id), (error = ''))}
@@ -335,14 +357,24 @@
         </label>
         <label>
           Kind of expense
-          <select bind:value={category}>
+          <select bind:value={category} onchange={() => (ownKind = true)}>
             {#each data.rules.routine as c (c)}<option value={c}>{c} (routine)</option>{/each}
             <option value="Other">Other</option>
           </select>
         </label>
         <label>
           On behalf of (department or person)
-          <input bind:value={department} maxlength="80" autocomplete="off" placeholder="Deacons" />
+          <input
+            bind:value={department}
+            maxlength="80"
+            autocomplete="off"
+            placeholder="Deacons"
+            list="req-depts"
+            oninput={() => (ownDept = true)}
+          />
+          <datalist id="req-depts">
+            {#each data.departments as d (d)}<option value={d}></option>{/each}
+          </datalist>
         </label>
         <label>Needed by <input type="date" bind:value={neededBy} min={today} /></label>
         {#if funds.length}

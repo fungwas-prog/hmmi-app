@@ -58,6 +58,43 @@ export interface Routing {
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 export const isRoutine = (rules: ApprovalRules, category: string) => rules.routine.some((r) => same(r, category));
 
+/** Words that say what kind of expense it is. */
+const KINDS: [RegExp, RegExp][] = [
+  [/fuel/i, /\b(fuel|petrol|diesel)\b/i],
+  [/transport/i, /\b(transport|bus|buses|taxi|cab|fares?|lift)\b/i],
+  [/clean/i, /\b(clean\w*|soap|detergent|brooms?|mops?|bleach|tissues?|toilet (paper|rolls?))\b/i],
+  [/airtime|data/i, /\b(airtime|bundles?|internet|wi-?fi|talk ?time|data)\b/i],
+  [/stationery/i, /\b(stationery|pens?|pencils?|a4|envelopes?|toner|ink|notebooks?|staples?)\b/i],
+];
+/**
+ * The kind of expense its words suggest, from the church's routine list ('' when they say
+ * nothing, or could be more than one). Buying a thing for transport or cleaning is not it.
+ */
+export function guessKind(purpose: string, routine: readonly string[]): string {
+  if (/\b(repair|service|hire|build|install)\w*\b/i.test(purpose)) return '';
+  const hits = routine.filter(
+    (r) =>
+      KINDS.some(([name, words]) => name.test(r) && words.test(purpose)) ||
+      purpose.toLowerCase().includes(r.trim().toLowerCase()),
+  );
+  // Fuel for the bus is fuel.
+  const one = hits.some((r) => /fuel/i.test(r)) ? hits.filter((r) => !/transport/i.test(r)) : hits;
+  return one.length === 1 ? one[0]! : '';
+}
+/** The department a request is for: named in it, else the asker's own (when they have one only). */
+export function guessDepartment(purpose: string, departments: readonly string[], mine: readonly string[]): string {
+  const p = ` ${purpose.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+  const named = departments.filter((d) => {
+    const n = d
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+    return n.length > 2 && (p.includes(` ${n} `) || (n.endsWith('s') && p.includes(` ${n.slice(0, -1)} `)));
+  });
+  if (named.length) return named.length === 1 ? named[0]! : '';
+  return mine.length === 1 ? mine[0]! : '';
+}
+
 /** Where a request goes, from its amount, its kind of expense and who raises it. */
 export function routeFor(amount: number, category: string, byTreasurer: boolean, rules: ApprovalRules): Routing {
   if (amount > 0 && amount <= rules.threshold)

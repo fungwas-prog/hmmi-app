@@ -50,3 +50,27 @@ describe('who hears about what', () => {
     expect(pushPlan('care', 'c', { kind: 'visit', status: 'done' })).toEqual([]);
   });
 });
+
+describe('money to confirm', () => {
+  it('tells the Treasury, Elders and witnesses, never who gave, and not whoever recorded it', () => {
+    const d = {
+      kind: 'collection',
+      service: 'Sabbath Service',
+      amount: 174,
+      giverName: 'Secret Giver',
+      status: 'pending',
+      createdBy: 'u-tess',
+      witnessUids: ['u-wes'],
+    };
+    const [p] = pushPlan('money', 'C1', d);
+    expect(p).toMatchObject({
+      roles: ['treasurer', 'elder', 'admin'],
+      uids: ['u-wes'],
+      except: ['u-tess'],
+      tab: 'expenses',
+    });
+    expect(p!.body).toBe('K 174.00 · Sabbath Service');
+    expect(JSON.stringify(pushPlan('money', 'R1', { ...d, kind: 'receipt', fund: 'Tithe' }))).not.toContain('Secret');
+    expect(pushPlan('money', 'C1', { ...d, status: 'approved' })).toEqual([]);
+  });
+});

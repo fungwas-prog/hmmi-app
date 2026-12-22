@@ -35,7 +35,8 @@ test('on a slow phone, Check-In after Home never shows a partial roll', async ({
   await page.waitForTimeout(1500);
   await openTab(page, 'Check-In');
   const seen: number[] = [];
-  for (let i = 0; i < 40; i++) {
+  // For two seconds at least, and until the roll has come (a busy computer takes longer).
+  for (let i = 0; i < 40 || (i < 300 && !seen.at(-1)); i++) {
     seen.push(await page.getByTestId('row').count());
     await page.waitForTimeout(50);
   }

@@ -16,6 +16,7 @@
   import { checkIn, undoCheckIn, type Service } from './actions';
   import AwayDialog from './AwayDialog.svelte';
   import AddPersonDialog from './AddPersonDialog.svelte';
+  import AskPhone from './AskPhone.svelte';
   import PhonesDialog from './PhonesDialog.svelte';
   import { needsPhone } from '../../../shared/messages';
   import FamilyCheckIn from './FamilyCheckIn.svelte';
@@ -177,6 +178,8 @@
       p,
     );
   }
+  // Someone just checked in with no number: the message offers to add it.
+  let phoneFor = $state<Person | null>(null);
 
   /** Family members of p not yet checked in to this service. */
   function familyToCheck(p: Person): Person[] {
@@ -441,6 +444,19 @@
         Family ({familyToCheck(f).length})
       </button>
     {/if}
+    {#if toast.family && needsPhone(toast.family)}
+      {@const f = toast.family}
+      <button
+        class="btn small"
+        onclick={() => {
+          phoneFor = f;
+          toast = null;
+        }}
+        aria-label="Add a phone number for {f.name}"
+      >
+        <Icon name="phone" size={16} /> Add number
+      </button>
+    {/if}
     {#if toast.undo}<button class="btn small" onclick={toast.undo}>Undo</button>{/if}
   </div>
 {/if}
@@ -460,6 +476,17 @@
 
 {#if phones}<PhonesDialog {data} {sync} onclose={() => (phones = false)} />{/if}
 
+{#if phoneFor}
+  <AskPhone
+    {sync}
+    person={phoneFor}
+    onclose={(msg) => {
+      phoneFor = null;
+      if (msg) say(msg);
+    }}
+  />
+{/if}
+
 {#if familyFor}
   <FamilyCheckIn
     {sync}
@@ -478,6 +505,15 @@
     {sync}
     {svc}
     canCheckIn={open}
+    people={data.people}
+    onexisting={open
+      ? (id) => {
+          adding = false;
+          const p = data.people.find((x) => x.id === id);
+          if (p) void tapCheckIn(p);
+        }
+      : undefined}
+    existingLabel="Check in"
     onclose={(msg) => {
       adding = false;
       if (msg) say(msg);
@@ -486,6 +522,9 @@
 {/if}
 
 <style>
+  .toast .btn {
+    white-space: nowrap;
+  }
   .ask {
     display: grid;
     gap: 0.5rem;

@@ -7,6 +7,7 @@
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { catchUp } from './confirm.js';
 import { claimsFrom } from '../../shared/roles.js';
 import { pushPlan, type PushKind } from '../../shared/push.js';
 
@@ -41,14 +42,28 @@ export const notify = onCall({ region: 'africa-south1', maxInstances: 5 }, async
   if (!claimsFrom(req.auth.token as Record<string, unknown>)) throw new HttpsError('permission-denied', 'No access.');
   const kind = req.data?.kind as PushKind;
   const id = String(req.data?.id ?? '');
-  const col = { announcement: 'announcements', expense: 'expenseRequests', care: 'careRequests' }[kind];
+  const col = {
+    announcement: 'announcements',
+    expense: 'expenseRequests',
+    care: 'careRequests',
+    money: 'contributions',
+  }[kind];
   if (!col || !/^[\w-]{1,80}$/.test(id)) throw new HttpsError('invalid-argument', 'Nothing to notify.');
 
   const db = getFirestore();
+  // The same money entered by two people settles itself: then nobody needs telling.
+  if (kind === 'money') await catchUp();
   const snap = await db.doc(`${col}/${id}`).get();
   // Not arrived yet (sent from an offline queue): the app tries again.
   if (!snap.exists) return { retry: true };
-  const plan = pushPlan(kind, id, snap.data()!);
+  const record = snap.data()!;
+  if (kind === 'money') {
+    // Whoever counted or verified it may confirm it too.
+    const seen = [record.countedById, record.verifiedById].filter((x): x is string => typeof x === 'string' && !!x);
+    const users = seen.length ? await db.collection('users').where('personId', 'in', seen).get() : null;
+    record.witnessUids = users?.docs.map((u) => u.id) ?? [];
+  }
+  const plan = pushPlan(kind, id, record);
   if (!plan.length) return { sent: 0 };
 
   let sent = 0;

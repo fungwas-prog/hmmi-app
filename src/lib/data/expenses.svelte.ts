@@ -25,6 +25,7 @@ import { forgetRules, refreshTreasury, routing } from '../treasury';
 import { isElder, isTreasurer, type Role } from '../../../shared/roles';
 import type { SyncEngine } from '../sync/engine';
 import { notifyOthers } from '../push';
+import { departmentsFor } from '../rota';
 import { refreshProject } from '../projects';
 import { totalsFrom, type Totals } from '../../../shared/projects';
 
@@ -87,6 +88,9 @@ export class ExpensesData {
   /** The church's approval rules, and the Treasury summary (how much is free). */
   rules = $state<ApprovalRules>(DEFAULT_RULES);
   summary = $state<TreasurySummary>(EMPTY_SUMMARY);
+  /** The church's departments, and those this person serves in (to fill in a request). */
+  departments = $state<string[]>([]);
+  mine = $state<string[]>([]);
   private stops: Unsubscribe[] = [];
   // Bookkeeping only (never shown), so not reactive.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -106,6 +110,12 @@ export class ExpensesData {
     this.named = getDoc(doc(db, 'people', personId))
       .then((d) => {
         if (d.get('name')) this.myName = String(d.get('name'));
+      })
+      .catch(() => {});
+    void departmentsFor(personId)
+      .then((d) => {
+        this.departments = d.all;
+        this.mine = d.mine;
       })
       .catch(() => {});
     const all = isTreasurer(roles) || isElder(roles);

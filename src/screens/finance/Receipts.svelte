@@ -12,7 +12,18 @@
   let { data, uid }: { data: FinanceData; uid: string } = $props();
 
   const today = churchDate(Date.now());
-  let offset = $state(0);
+  // Opened from the app's search: that receipt, in its week.
+  const wanted = JSON.parse(sessionStorage.getItem('hmmi:open-receipt') ?? 'null') as {
+    id: string;
+    date: string;
+  } | null;
+  sessionStorage.removeItem('hmmi:open-receipt');
+  const showWanted = (el: HTMLElement, id: string) => {
+    if (id === wanted?.id) el.scrollIntoView({ block: 'center' });
+  };
+  let offset = $state(
+    wanted ? Math.round((Date.parse(weekStart(wanted.date)) - Date.parse(weekStart(today))) / (7 * 86_400_000)) : 0,
+  );
   const ws = $derived(addDays(weekStart(today), 7 * offset));
   const we = $derived(addDays(ws, 6));
   let showYear = $state(false);
@@ -107,7 +118,7 @@
 
 {#snippet row(e: Entry)}
   {@const link = e.kind === 'receipt' && e.status !== 'rejected' ? sendLink(e) : null}
-  <li class:void={e.status === 'rejected'} data-testid="entry">
+  <li class:void={e.status === 'rejected'} class:wanted={e.id === wanted?.id} data-testid="entry" use:showWanted={e.id}>
     <div class="main">
       <span class="who">
         {#if e.asFamily}<Icon name="team" size={16} />
@@ -326,6 +337,10 @@
 {#if toast}<div class="toast" role="status">{toast}</div>{/if}
 
 <style>
+  .wanted {
+    outline: 2px solid var(--c-brand);
+    outline-offset: 2px;
+  }
   .twin {
     margin: 0.3rem 0;
     padding: 0.45rem 0.6rem;

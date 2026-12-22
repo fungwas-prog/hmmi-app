@@ -5,6 +5,7 @@
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import { addDays, churchDate, DEFAULT_MEETINGS, type Meeting } from '../../../shared/attendance';
+  import AfterService from './AfterService.svelte';
   import WaitingCard from './WaitingCard.svelte';
   import { notifyOthers } from '../../lib/push';
   import TodayWord from './TodayWord.svelte';
@@ -323,6 +324,7 @@
   <WaitingCard {uid} {roles} {personId} {ongo} name={name || fallbackName} />
 
   {#if elder}
+    <AfterService {notes} {ongo} onnotes={(date, service) => edit('notes', null, { date, service })} />
     <div class="elder" role="group" aria-label="For Elders">
       <button class="btn" onclick={() => edit('notes')}>+ Service notes</button>
       {#if !nowAnnouncements.length}<button class="btn" onclick={() => edit('announcement')}>

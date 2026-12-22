@@ -1,7 +1,7 @@
 /** Who hears about what (push notifications). Pure, so it is tested without a phone. */
 import type { Role } from './roles.js';
 
-export type PushKind = 'announcement' | 'expense' | 'care';
+export type PushKind = 'announcement' | 'expense' | 'care' | 'money';
 
 export interface PushPlan {
   /** One notice per record and step. */
@@ -89,6 +89,23 @@ export function pushPlan(kind: PushKind, id: string, d: Record<string, unknown>)
       default:
         return [];
     }
+  }
+  if (kind === 'money') {
+    // Money received, to those who may confirm it: Elders, Treasurers and the witnesses. Who gave is not said.
+    if (d.status !== 'pending') return [];
+    const from = d.kind === 'collection' ? str(d.service) || 'Collection' : str(d.fund) || 'Receipt';
+    return [
+      {
+        ...base,
+        step: 'recorded',
+        title: '💵 Money received, to confirm',
+        body: `${kwacha(d.amount)} · ${clip(from, 60)}`,
+        tab: 'expenses',
+        roles: ['treasurer', 'elder', 'admin'],
+        uids: Array.isArray(d.witnessUids) ? (d.witnessUids as unknown[]).map(String) : [],
+        except: [str(d.createdBy)],
+      },
+    ];
   }
   // A new care request, to the team that handles it (confidential prayer: Elders only).
   if (d.status && d.status !== 'open') return [];

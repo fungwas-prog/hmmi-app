@@ -148,6 +148,13 @@
   let showOutbox = $state(false);
   // The “?”: help for the page open now.
   let showHelp = $state(false);
+  // One search for the whole app. What it finds opens its screen afresh, even the one open now.
+  let showFind = $state(false);
+  let jumps = $state(0);
+  function jump(tab: Tab) {
+    jumps++;
+    go(tab);
+  }
 
   let sureEverywhere = $state(false);
   async function everywhere() {
@@ -195,6 +202,9 @@
       <h1>{headerTitle}</h1>
     </div>
     <div class="head-tools">
+      <button class="help-btn" onclick={() => (showFind = true)} aria-label="Search the app" title="Search">
+        <Icon name="search" size={24} />
+      </button>
       <button class="help-btn" onclick={() => (showHelp = true)} aria-label="Help for this page" title="Help">
         <span class="q" aria-hidden="true">?</span>
       </button>
@@ -226,179 +236,203 @@
       </p>
     {/if}
     <TestCopyNotice />
-    {#if current === 'home'}
-      {#await import('./home/Home.svelte')}
-        {@render loading()}
-      {:then { default: Home }}
-        <Home
-          uid={user.uid}
-          elder={isElder(roles)}
-          personId={access.personId}
-          {roles}
-          roleLabels={roles.map((r) => ROLE_LABELS[r]).join(', ')}
-          fallbackName={user.displayName ?? user.email ?? ''}
-          ongo={go}
-          onbible={openBible}
-        />
-      {/await}
-    {:else if current === 'checkin'}
-      {#await import('./checkin/CheckInScreen.svelte')}
-        {@render loading()}
-      {:then { default: CheckInScreen }}
-        <CheckInScreen uid={user.uid} onregister={() => go('register')} />
-      {/await}
-    {:else if current === 'hymns'}
-      {#await import('./hymns/HymnsScreen.svelte')}
-        {@render loading()}
-      {:then { default: HymnsScreen }}
-        <HymnsScreen uid={user.uid} elder={isElder(roles)} />
-      {/await}
-    {:else if current === 'bible'}
-      {#await import('./bible/BibleScreen.svelte')}
-        {@render loading()}
-      {:then { default: BibleScreen }}
-        <BibleScreen open={bibleAt} />
-      {/await}
-    {:else if current === 'register'}
-      {#await import('./register/RegisterScreen.svelte')}
-        {@render loading()}
-      {:then { default: RegisterScreen }}
-        <RegisterScreen uid={user.uid} {roles} />
-      {/await}
-    {:else if current === 'people'}
-      {#await import('./people/PeopleScreen.svelte')}
-        {@render loading()}
-      {:then { default: PeopleScreen }}
-        <PeopleScreen uid={user.uid} elder={isElder(roles)} merger={canMerge(roles)} admin={roles.includes('admin')} />
-      {/await}
-    {:else if current === 'finance'}
-      {#await import('./finance/FinanceScreen.svelte')}
-        {@render loading()}
-      {:then { default: FinanceScreen }}
-        <FinanceScreen
-          uid={user.uid}
-          {roles}
-          personId={access.personId}
-          name={user.displayName ?? user.email ?? ''}
-          ongo={go}
-        />
-      {/await}
-    {:else if current === 'expenses'}
-      {#await import('./expenses/ExpensesScreen.svelte')}
-        {@render loading()}
-      {:then { default: ExpensesScreen }}
-        <ExpensesScreen
-          uid={user.uid}
-          {roles}
-          personId={access.personId}
-          name={user.displayName ?? user.email ?? ''}
-          ongo={go}
-        />
-      {/await}
-    {:else if current === 'care'}
-      {#await import('./care/CareScreen.svelte')}
-        {@render loading()}
-      {:then { default: CareScreen }}
-        <CareScreen uid={user.uid} {roles} personId={access.personId} name={user.displayName ?? user.email ?? ''} />
-      {/await}
-    {:else if current === 'deacons'}
-      {#await import('./deacons/Deacons.svelte')}
-        {@render loading()}
-      {:then { default: Deacons }}
-        <Deacons uid={user.uid} {roles} personId={access.personId} name={user.displayName ?? user.email ?? ''} />
-      {/await}
-    {:else if current === 'library'}
-      {#await import('./library/Library.svelte')}
-        {@render loading()}
-      {:then { default: Library }}
-        <Library uid={user.uid} {roles} onbible={openBible} name={churchName} />
-      {/await}
-    {:else if current === 'guide'}
-      {#await import('./guide/Guide.svelte')}
-        {@render loading()}
-      {:then { default: Guide }}
-        <Guide {roles} />
-      {/await}
-    {:else if current === 'planner'}
-      {#await import('./cards/CardsScreen.svelte')}
-        {@render loading()}
-      {:then { default: Planner }}
-        <Planner uid={user.uid} {roles} name={churchName} personId={access.personId} ongo={go} />
-      {/await}
-    {:else if current === 'roles'}
-      {#await import('./roles/Roles.svelte')}
-        {@render loading()}
-      {:then { default: Roles }}
-        <Roles uid={user.uid} admin={roles.includes('admin')} />
-      {/await}
-    {:else if current === 'messages'}
-      {#await import('./messages/Messages.svelte')}
-        {@render loading()}
-      {:then { default: Messages }}
-        <Messages uid={user.uid} />
-      {/await}
-    {:else if current === 'admin'}
-      {#await import('./admin/AdminScreen.svelte')}
-        {@render loading()}
-      {:then { default: AdminScreen }}
-        <AdminScreen uid={user.uid} admin={roles.includes('admin')} onviewas={setViewAs} />
-      {/await}
-    {:else if current === 'more'}
-      {#if extra.length}
-        <section class="card" aria-labelledby="more-screens">
-          <h2 id="more-screens">Also in the app</h2>
-          <div class="extra">
-            {#each extra as t (t)}
-              <button class="tile" onclick={() => go(t)}>
-                <span class="tile-icon"><Icon name={t} size={26} /></span>
-                {TAB_LABELS[t]}
-              </button>
-            {/each}
-          </div>
-        </section>
-      {/if}
-      {#if isElder(roles)}
-        {#await import('./Conflicts.svelte') then { default: Conflicts }}
-          <Conflicts uid={user.uid} />
+    {#key jumps}
+      {#if current === 'home'}
+        {#await import('./home/Home.svelte')}
+          {@render loading()}
+        {:then { default: Home }}
+          <Home
+            uid={user.uid}
+            elder={isElder(roles)}
+            personId={access.personId}
+            {roles}
+            roleLabels={roles.map((r) => ROLE_LABELS[r]).join(', ')}
+            fallbackName={user.displayName ?? user.email ?? ''}
+            ongo={go}
+            onbible={openBible}
+          />
         {/await}
-      {/if}
-      {#if pushSupported()}
-        <section class="card" aria-labelledby="push-title">
-          <h2 id="push-title" class="with-icon"><Icon name="bell" size={20} /> Notifications</h2>
-          <p class="muted">
-            Announcements, and anything waiting for you: requests for money, care requests, news on your own requests.
-          </p>
-          <button class="btn" class:btn-primary={!push} onclick={togglePush}>
-            {push ? 'Turn off on this phone' : 'Turn on notifications'}
+      {:else if current === 'checkin'}
+        {#await import('./checkin/CheckInScreen.svelte')}
+          {@render loading()}
+        {:then { default: CheckInScreen }}
+          <CheckInScreen uid={user.uid} onregister={() => go('register')} />
+        {/await}
+      {:else if current === 'hymns'}
+        {#await import('./hymns/HymnsScreen.svelte')}
+          {@render loading()}
+        {:then { default: HymnsScreen }}
+          <HymnsScreen uid={user.uid} elder={isElder(roles)} />
+        {/await}
+      {:else if current === 'bible'}
+        {#await import('./bible/BibleScreen.svelte')}
+          {@render loading()}
+        {:then { default: BibleScreen }}
+          <BibleScreen open={bibleAt} />
+        {/await}
+      {:else if current === 'register'}
+        {#await import('./register/RegisterScreen.svelte')}
+          {@render loading()}
+        {:then { default: RegisterScreen }}
+          <RegisterScreen uid={user.uid} {roles} />
+        {/await}
+      {:else if current === 'people'}
+        {#await import('./people/PeopleScreen.svelte')}
+          {@render loading()}
+        {:then { default: PeopleScreen }}
+          <PeopleScreen
+            uid={user.uid}
+            elder={isElder(roles)}
+            merger={canMerge(roles)}
+            admin={roles.includes('admin')}
+          />
+        {/await}
+      {:else if current === 'finance'}
+        {#await import('./finance/FinanceScreen.svelte')}
+          {@render loading()}
+        {:then { default: FinanceScreen }}
+          <FinanceScreen
+            uid={user.uid}
+            {roles}
+            personId={access.personId}
+            name={user.displayName ?? user.email ?? ''}
+            ongo={go}
+          />
+        {/await}
+      {:else if current === 'expenses'}
+        {#await import('./expenses/ExpensesScreen.svelte')}
+          {@render loading()}
+        {:then { default: ExpensesScreen }}
+          <ExpensesScreen
+            uid={user.uid}
+            {roles}
+            personId={access.personId}
+            name={user.displayName ?? user.email ?? ''}
+            ongo={go}
+          />
+        {/await}
+      {:else if current === 'care'}
+        {#await import('./care/CareScreen.svelte')}
+          {@render loading()}
+        {:then { default: CareScreen }}
+          <CareScreen uid={user.uid} {roles} personId={access.personId} name={user.displayName ?? user.email ?? ''} />
+        {/await}
+      {:else if current === 'deacons'}
+        {#await import('./deacons/Deacons.svelte')}
+          {@render loading()}
+        {:then { default: Deacons }}
+          <Deacons uid={user.uid} {roles} personId={access.personId} name={user.displayName ?? user.email ?? ''} />
+        {/await}
+      {:else if current === 'library'}
+        {#await import('./library/Library.svelte')}
+          {@render loading()}
+        {:then { default: Library }}
+          <Library uid={user.uid} {roles} onbible={openBible} name={churchName} />
+        {/await}
+      {:else if current === 'guide'}
+        {#await import('./guide/Guide.svelte')}
+          {@render loading()}
+        {:then { default: Guide }}
+          <Guide {roles} />
+        {/await}
+      {:else if current === 'planner'}
+        {#await import('./cards/CardsScreen.svelte')}
+          {@render loading()}
+        {:then { default: Planner }}
+          <Planner uid={user.uid} {roles} name={churchName} personId={access.personId} ongo={go} />
+        {/await}
+      {:else if current === 'roles'}
+        {#await import('./roles/Roles.svelte')}
+          {@render loading()}
+        {:then { default: Roles }}
+          <Roles uid={user.uid} admin={roles.includes('admin')} />
+        {/await}
+      {:else if current === 'messages'}
+        {#await import('./messages/Messages.svelte')}
+          {@render loading()}
+        {:then { default: Messages }}
+          <Messages uid={user.uid} />
+        {/await}
+      {:else if current === 'admin'}
+        {#await import('./admin/AdminScreen.svelte')}
+          {@render loading()}
+        {:then { default: AdminScreen }}
+          <AdminScreen uid={user.uid} admin={roles.includes('admin')} onviewas={setViewAs} />
+        {/await}
+      {:else if current === 'more'}
+        {#if extra.length}
+          <section class="card" aria-labelledby="more-screens">
+            <h2 id="more-screens">Also in the app</h2>
+            <div class="extra">
+              {#each extra as t (t)}
+                <button class="tile" onclick={() => go(t)}>
+                  <span class="tile-icon"><Icon name={t} size={26} /></span>
+                  {TAB_LABELS[t]}
+                </button>
+              {/each}
+            </div>
+          </section>
+        {/if}
+        {#if isElder(roles)}
+          {#await import('./Conflicts.svelte') then { default: Conflicts }}
+            <Conflicts uid={user.uid} />
+          {/await}
+        {/if}
+        {#if pushSupported()}
+          <section class="card" aria-labelledby="push-title">
+            <h2 id="push-title" class="with-icon"><Icon name="bell" size={20} /> Notifications</h2>
+            <p class="muted">
+              Announcements, and anything waiting for you: requests for money, care requests, news on your own requests.
+            </p>
+            <button class="btn" class:btn-primary={!push} onclick={togglePush}>
+              {push ? 'Turn off on this phone' : 'Turn on notifications'}
+            </button>
+            {#if pushMsg}<p role="status">{pushMsg}</p>{/if}
+          </section>
+        {/if}
+        <section class="card">
+          <h2>Account</h2>
+          {#if warnUnsent}
+            <p class="warn" role="alert">
+              {connection.pending} change{connection.pending === 1 ? ' is' : 's are'} still waiting to be sent. Connect to
+              the internet first, or tap Sign out again to sign out anyway and lose them.
+            </p>
+          {/if}
+          <button class="btn" onclick={signOut} disabled={signingOut}>
+            {signingOut ? 'Signing out…' : 'Sign out and remove my data from this phone'}
           </button>
-          {#if pushMsg}<p role="status">{pushMsg}</p>{/if}
+          <p class="muted">
+            Lost a phone? Sign out on every phone; each removes your data the next time it is online.
+            <button class="btn" onclick={everywhere} disabled={signingOut}>
+              {sureEverywhere ? 'Sure? Sign out everywhere' : 'Sign out on all my phones'}
+            </button>
+          </p>
+        </section>
+      {:else}
+        <section class="card">
+          <h2>{TAB_LABELS[current]}</h2>
+          <p>This screen arrives in a later phase of 2.0.</p>
         </section>
       {/if}
-      <section class="card">
-        <h2>Account</h2>
-        {#if warnUnsent}
-          <p class="warn" role="alert">
-            {connection.pending} change{connection.pending === 1 ? ' is' : 's are'} still waiting to be sent. Connect to the
-            internet first, or tap Sign out again to sign out anyway and lose them.
-          </p>
-        {/if}
-        <button class="btn" onclick={signOut} disabled={signingOut}>
-          {signingOut ? 'Signing out…' : 'Sign out and remove my data from this phone'}
-        </button>
-        <p class="muted">
-          Lost a phone? Sign out on every phone; each removes your data the next time it is online.
-          <button class="btn" onclick={everywhere} disabled={signingOut}>
-            {sureEverywhere ? 'Sure? Sign out everywhere' : 'Sign out on all my phones'}
-          </button>
-        </p>
-      </section>
-    {:else}
-      <section class="card">
-        <h2>{TAB_LABELS[current]}</h2>
-        <p>This screen arrives in a later phase of 2.0.</p>
-      </section>
-    {/if}
+    {/key}
   </main>
+
+  {#if showFind}
+    {#await import('../lib/Find.svelte') then { default: Find }}
+      <Find
+        uid={user.uid}
+        {roles}
+        personId={access.personId}
+        labels={TAB_LABELS}
+        onjump={jump}
+        onbible={(ref) => {
+          bibleAt = ref;
+          go('bible');
+        }}
+        onclose={() => (showFind = false)}
+      />
+    {/await}
+  {/if}
 
   {#if peek}
     <BiblePeek at={peek} onclose={closeLayer} onopen={openFull} />
