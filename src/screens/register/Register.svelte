@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { flushSync, onDestroy } from 'svelte';
   import Icon from '../../lib/Icon.svelte';
   import type { RegisterData } from '../../lib/data/register.svelte';
   import { addDays, AWAY_ICONS, weekNum, weekStart } from '../../../shared/attendance';
@@ -93,6 +94,13 @@
   );
   let hover = $state<number | null>(null);
 
+  const narrowQuery = matchMedia('(max-width: 640px)');
+  let narrow = $state(narrowQuery.matches);
+  let insights = $state(false);
+  const onNarrow = () => (narrow = narrowQuery.matches);
+  narrowQuery.addEventListener('change', onNarrow);
+  onDestroy(() => narrowQuery.removeEventListener('change', onNarrow));
+
   async function ask(p: RegisterPerson) {
     await data.askVisit(p, missedNote(p.name, meeting.name, 3, lastSeen(p.id)));
     toast = `Sent to the visitation team: ${p.name}`;
@@ -141,50 +149,7 @@
   </tr>
 {/snippet}
 
-<section class="register" aria-labelledby="reg-title">
-  <h2 id="reg-title" class="visually-hidden">Register</h2>
-
-  <div class="controls no-print">
-    <label>
-      <span class="visually-hidden">Meeting</span>
-      <select value={meeting.slug} onchange={(e) => (slug = e.currentTarget.value)}>
-        <optgroup label="Meetings">
-          {#each data.meetings as m (m.slug)}<option value={m.slug}>{m.name}</option>{/each}
-        </optgroup>
-        {#if data.activities.length}
-          <optgroup label="Activities">
-            {#each data.activities.filter((a) => !data.meetings.some((m) => m.slug === a.slug)) as a (a.slug)}
-              <option value={a.slug}>{a.name}</option>
-            {/each}
-          </optgroup>
-        {/if}
-      </select>
-    </label>
-    <label>
-      Weeks
-      <select bind:value={n}>
-        {#each WEEK_CHOICES as c (c)}<option value={c}>{c}</option>{/each}
-      </select>
-    </label>
-    <div class="nav">
-      <button class="btn" onclick={() => (offset -= n)} aria-label="Earlier weeks">◀</button>
-      <button class="btn" onclick={() => (offset = 0)} disabled={offset === 0}>This week</button>
-      <button
-        class="btn"
-        onclick={() => (offset = Math.min(0, offset + n))}
-        disabled={offset === 0}
-        aria-label="Later weeks"
-      >
-        ▶
-      </button>
-    </div>
-    <button class="btn" onclick={() => window.print()}>Print or save as PDF</button>
-  </div>
-
-  <h3 class="print-only">
-    {meeting.name} register, weeks of {fmt(weeks[0])} to {fmt(addDays(weeks[weeks.length - 1], 6))}
-  </h3>
-
+{#snippet notices()}
   {#if data.ready && totals.length > 1}
     {@const avgY = 84 - (avg / chartMax) * 72}
     <figure class="chart" aria-labelledby="chart-title">
@@ -283,6 +248,70 @@
         .join(', ')}: those weeks count against nobody.
     </p>
   {/if}
+{/snippet}
+
+<svelte:window onbeforeprint={() => flushSync(() => (insights = true))} />
+
+<section class="register" aria-labelledby="reg-title">
+  <h2 id="reg-title" class="visually-hidden">Register</h2>
+
+  <div class="controls no-print">
+    <label>
+      <span class="visually-hidden">Meeting</span>
+      <select value={meeting.slug} onchange={(e) => (slug = e.currentTarget.value)}>
+        <optgroup label="Meetings">
+          {#each data.meetings as m (m.slug)}<option value={m.slug}>{m.name}</option>{/each}
+        </optgroup>
+        {#if data.activities.length}
+          <optgroup label="Activities">
+            {#each data.activities.filter((a) => !data.meetings.some((m) => m.slug === a.slug)) as a (a.slug)}
+              <option value={a.slug}>{a.name}</option>
+            {/each}
+          </optgroup>
+        {/if}
+      </select>
+    </label>
+    <label>
+      Weeks
+      <select bind:value={n}>
+        {#each WEEK_CHOICES as c (c)}<option value={c}>{c}</option>{/each}
+      </select>
+    </label>
+    <div class="nav">
+      <button class="btn" onclick={() => (offset -= n)} aria-label="Earlier weeks">◀</button>
+      <button class="btn" onclick={() => (offset = 0)} disabled={offset === 0}>This week</button>
+      <button
+        class="btn"
+        onclick={() => (offset = Math.min(0, offset + n))}
+        disabled={offset === 0}
+        aria-label="Later weeks"
+      >
+        ▶
+      </button>
+    </div>
+    <button class="btn" onclick={() => window.print()} aria-label="Print or save as PDF">
+      {narrow ? 'Print' : 'Print or save as PDF'}
+    </button>
+  </div>
+
+  <h3 class="print-only">
+    {meeting.name} register, weeks of {fmt(weeks[0])} to {fmt(addDays(weeks[weeks.length - 1], 6))}
+  </h3>
+
+  {#if narrow && data.ready}
+    <!-- On a phone the names come first: the chart and the notices open with a tap. -->
+    <details class="insights" bind:open={insights}>
+      <summary>
+        <span>
+          {missed.length ? `Chart · ${missed.length} missed 3 weeks` : 'Chart'}
+        </span>
+        {#if avg > 0}<span class="stat-pill">Avg {avg}/{activeMembers.length}</span>{/if}
+      </summary>
+      {@render notices()}
+    </details>
+  {:else}
+    {@render notices()}
+  {/if}
 
   <div class="toolbar no-print">
     <div class="seg" role="tablist" aria-label="Order">
@@ -379,6 +408,31 @@
 {#if toast}<div class="toast" role="status">{toast}</div>{/if}
 
 <style>
+  .insights {
+    margin-bottom: 0.6rem;
+  }
+  .insights summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0 0.75rem;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .insights summary > span:first-child::before {
+    content: '▸ ';
+  }
+  .insights[open] summary > span:first-child::before {
+    content: '▾ ';
+  }
+  .insights[open] summary {
+    margin-bottom: 0.6rem;
+  }
   .known {
     font-weight: 500;
     color: var(--c-muted);
@@ -640,7 +694,11 @@
   }
   @media (max-width: 560px) {
     .search {
+      flex-basis: 8rem;
       max-width: none;
+    }
+    .insights .stat-pill {
+      white-space: nowrap;
     }
     .legend {
       justify-content: flex-start;

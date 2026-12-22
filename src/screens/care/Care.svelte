@@ -258,7 +258,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
-    flex: 1;
+    flex: 1 1 18rem;
   }
   .bar .chips button {
     min-height: var(--tap);

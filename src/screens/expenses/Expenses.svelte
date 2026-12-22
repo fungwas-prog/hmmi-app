@@ -173,9 +173,13 @@
     <p class="muted" aria-busy="true">Loading requests…</p>
   {/if}
 
+  {#if data.ready && !decider && !data.requests.length}
+    <p class="muted none" data-testid="no-requests">You have no money requests. Any you make will show here.</p>
+  {/if}
+
   {#each SECTIONS as [st, title] (st)}
     {@const rows = of(st)}
-    {#if rows.length || st === 'submitted'}
+    {#if rows.length || (st === 'submitted' && (decider || data.requests.length))}
       <details class="sec" open={st === 'submitted' || st === 'approved'} data-testid="section-{st}">
         <summary>
           <b>{title}: {rows.length}</b>{#if rows.length}<span class="muted"> · {kwacha(total(rows))}</span>{/if}
@@ -301,13 +305,18 @@
     {/if}
   {/each}
 
-  <p class="muted foot">
-    At or below {kwacha(data.rules.threshold)}, or a routine expense ({data.rules.routine.join(', ')}), a request goes
-    straight to the Treasury. A Treasurer's own request needs another Treasurer; anything else needs {data.rules
-      .eldersNeeded}
-    {data.rules.eldersNeeded === 1 ? 'Elder' : 'Elders'}. Nobody approves their own request, and nothing is approved
-    before the money is there.
-  </p>
+  {#if data.requests.length || isLeader(data.roles)}
+    <details class="how">
+      <summary>Who approves what</summary>
+      <p class="muted foot">
+        At or below {kwacha(data.rules.threshold)}, or a routine expense ({data.rules.routine.join(', ')}), a request
+        goes straight to the Treasury. A Treasurer's own request needs another Treasurer; anything else needs {data
+          .rules.eldersNeeded}
+        {data.rules.eldersNeeded === 1 ? 'Elder' : 'Elders'}. Nobody approves their own request, and nothing is approved
+        before the money is there.
+      </p>
+    </details>
+  {/if}
   {#if isAdmin(data.roles)}
     <button class="btn small" onclick={openRules}>Approval rules…</button>
   {/if}
@@ -389,8 +398,7 @@
         <label>From <input type="date" bind:value={editRules.openingDate} /></label>
       </div>
       <p class="muted">
-        Cash in hand is this, plus the receipts and collections a second Treasurer approved since that date, less what
-        has been paid out.
+        Cash in hand is this, plus the receipts and collections confirmed since that date, less what has been paid out.
       </p>
       <div class="actions">
         <button type="button" class="btn" onclick={() => (editRules = null)}>Cancel</button>
@@ -464,6 +472,17 @@
     align-items: center;
     gap: 0.3rem;
     cursor: pointer;
+  }
+  .how summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .none {
+    margin: 0.5rem 0;
+    text-align: center;
   }
   .empty {
     margin: 0.3rem 0;

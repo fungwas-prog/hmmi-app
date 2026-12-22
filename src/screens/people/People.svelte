@@ -2,6 +2,7 @@
   import type { SyncEngine } from '../../lib/sync/engine';
   import type { PeopleData, RollEntry } from '../../lib/data/people.svelte';
   import { FAMILY_ROLE_LABEL, STATUS_LABEL, byFamilyRole, matchesName } from '../../../shared/people';
+  import { needsPhone } from '../../../shared/messages';
   import PersonSheet from './PersonSheet.svelte';
   import FamilySheet from './FamilySheet.svelte';
   import MergeSheet from './MergeSheet.svelte';
@@ -20,7 +21,7 @@
 
   let view = $state<'people' | 'families'>('people');
   let q = $state('');
-  let filter = $state<'all' | 'members' | 'visitors' | 'left'>('all');
+  let filter = $state<'all' | 'members' | 'visitors' | 'left' | 'nophone'>('all');
   let open = $state<RollEntry | null>(null);
   let openFamily = $state<string | null>(null);
   let newFamily = $state('');
@@ -40,10 +41,13 @@
       if (needle && !matchesName(p, needle) && !(p.phone ?? '').includes(needle)) return false;
       if (filter === 'members') return p.kind === 'member' && p.status === 'active';
       if (filter === 'visitors') return p.kind === 'visitor';
+      if (filter === 'nophone') return p.status === 'active' && needsPhone(p);
       if (filter === 'left') return p.status !== 'active';
       return true;
     });
   });
+
+  const noPhone = $derived(data.people.filter((p) => p.status === 'active' && needsPhone(p)).length);
 
   const families = $derived(
     [...data.families.values()]
@@ -113,7 +117,7 @@
     <p class="muted" aria-busy="true">Opening People…</p>
   {:else if view === 'people'}
     <div class="filters" role="radiogroup" aria-label="Show">
-      {#each [['all', 'Everyone'], ['members', 'Active members'], ['visitors', 'Visitors'], ['left', 'Inactive or left']] as [key, label] (key)}
+      {#each [['all', 'Everyone'], ['members', 'Active members'], ['visitors', 'Visitors'], ['left', 'Inactive or left'], ['nophone', `No phone number (${noPhone})`]] as [key, label] (key)}
         <label class:on={filter === key}>
           <input type="radio" bind:group={filter} value={key} />
           {label}

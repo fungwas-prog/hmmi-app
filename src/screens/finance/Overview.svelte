@@ -94,8 +94,8 @@
 {/if}
 <p class="muted">
   Cash in hand is the cash held at the start{money.rules.openingDate ? ` (${money.rules.openingDate})` : ''}, plus
-  receipts and collections a second Treasurer approved, less what has been paid out. The Admin sets the starting cash
-  under Approvals › Approval rules.
+  receipts and collections that have been confirmed, less what has been paid out. The Admin sets the starting cash under
+  Approvals › Approval rules.
 </p>
 
 <style>

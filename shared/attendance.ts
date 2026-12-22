@@ -79,6 +79,29 @@ export function heldOn(meeting: Meeting, date: string): boolean {
 }
 
 /**
+ * The regular service on a date, or null. One held every week comes before one held
+ * only on some of those days (Holy Communion, "1st" Saturday).
+ */
+export function serviceOn<M extends Pick<Meeting, 'days' | 'label'>>(meetings: M[], date: string): M | null {
+  const held = meetings.filter((m) => m.days.includes(weekday(date)));
+  return held.find((m) => !m.label) ?? held[0] ?? null;
+}
+
+/** The next regular service after a date (+1), or the last one before it (-1). */
+export function serviceNear<M extends Pick<Meeting, 'days' | 'label'>>(
+  meetings: M[],
+  date: string,
+  step: 1 | -1,
+): { meeting: M; date: string } | null {
+  for (let i = 1; i <= 7; i++) {
+    const d = addDays(date, i * step);
+    const meeting = serviceOn(meetings, d);
+    if (meeting) return { meeting, date: d };
+  }
+  return null;
+}
+
+/**
  * Ushers record attendance from the start of the day before the service until
  * the end of the day after it (church time). Elders can change it at any time.
  */

@@ -255,6 +255,11 @@ test('an Elder, or a witness named on it, confirms a collection from last week; 
   const collect = async (amount: string) => {
     await page.getByRole('button', { name: '+ Collection' }).click();
     const col = page.getByRole('dialog', { name: 'New collection (counted offering)' });
+    // The service follows the date entered, not today.
+    await col.getByLabel('Date').fill('2026-12-09');
+    await expect(col.getByLabel('Service')).toHaveValue('Midweek Service');
+    await col.getByLabel('Date').fill('2026-12-05');
+    await expect(col.getByLabel('Service')).toHaveValue('Sabbath Service');
     await col.getByLabel('Date').fill(lastWeek);
     await col.getByLabel('Amount (K)').fill(amount);
     await col.getByLabel('Counted by').fill('Ruth Annan');

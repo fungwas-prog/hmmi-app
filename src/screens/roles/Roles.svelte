@@ -320,6 +320,7 @@
       personId={giving.personId}
       familyId={giving.familyId}
       email={giving.email}
+      name={giving.name}
       {admin}
       want={[giving.need]}
       startOpen

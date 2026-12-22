@@ -125,6 +125,23 @@ export async function savePerson(
   return count;
 }
 
+/** Fills in one person's phone number (Check-In, Phone numbers missing), with history. */
+export async function setPhone(
+  sync: SyncEngine,
+  person: { id: string; name: string; phone: string | null },
+  phone: string,
+) {
+  await sync.submit({
+    path: `people/${person.id}`,
+    data: { phone },
+    merge: true,
+    byFields: ['updatedBy'],
+    stamp: ['updatedAt'],
+    label: `Phone number for ${person.name}`,
+  });
+  await record(sync, person.id, person.name, 'phone', person.phone, phone);
+}
+
 /** Creates a family; its id is made on the phone so members can join it offline. */
 export async function createFamily(sync: SyncEngine, name: string): Promise<string> {
   const id = `f-${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`;

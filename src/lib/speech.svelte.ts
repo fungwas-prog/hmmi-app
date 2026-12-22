@@ -52,7 +52,9 @@ function rebuild() {
     label: voiceLabel(v),
     group: 'This browser',
   }));
-  speech.options = [...piper, ...phone, ...web];
+  // Some phones and browsers list the same voice twice; each is offered once.
+  const all = [...piper, ...phone, ...web];
+  speech.options = all.filter((o, i) => all.findIndex((x) => x.key === o.key) === i);
 }
 
 /** Refreshes the downloaded voices (after one is added or removed). */

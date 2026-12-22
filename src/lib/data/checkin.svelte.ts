@@ -23,6 +23,7 @@ export interface Person {
   knownAs: string | null;
   kind: 'member' | 'visitor';
   familyId: string | null;
+  familyRole: string | null;
   phone: string | null;
   gender: 'Male' | 'Female' | null;
 }
@@ -42,6 +43,8 @@ export class CheckInData {
   marks = $state<Map<string, Mark>>(new Map());
   /** Latest date each person was present before this week (for the colour flags). */
   lastSeen = $state<Map<string, string>>(new Map());
+  /** The last service before today with attendance: what it was and how many came. */
+  lastService = $state<{ name: string; date: string; came: number } | null>(null);
   meetings = $state<Meeting[]>(DEFAULT_MEETINGS);
   /** Activities from yesterday on (ushers' own and Planner events). */
   activities = $state<Activity[]>([]);
@@ -85,6 +88,7 @@ export class CheckInData {
             knownAs: (d.get('knownAs') as string) || null,
             kind: d.get('kind') === 'visitor' ? 'visitor' : 'member',
             familyId: d.get('familyId') ?? null,
+            familyRole: d.get('familyRole') ?? null,
             phone: d.get('phone') ?? null,
             gender: d.get('gender') ?? null,
           }))
@@ -120,6 +124,17 @@ export class CheckInData {
           .filter((d) => d.get('state') === 'present')
           .map((d) => ({ personId: String(d.get('personId')), date: String(d.get('serviceDate')) }));
         this.rebuildSeen();
+        const held = new Map<string, { name: string; date: string; came: number }>();
+        for (const d of snap.docs) {
+          const date = String(d.get('serviceDate'));
+          if (d.get('state') !== 'present' || date >= today) continue;
+          const id = String(d.get('serviceId'));
+          const s = held.get(id) ?? { name: String(d.get('meeting') ?? 'Service'), date, came: 0 };
+          s.came++;
+          held.set(id, s);
+        }
+        this.lastService =
+          [...held.values()].sort((a, b) => b.date.localeCompare(a.date) || b.came - a.came)[0] ?? null;
       }),
     );
   }

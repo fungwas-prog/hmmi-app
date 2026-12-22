@@ -9,12 +9,15 @@
     flagFor,
     heldOn,
     serviceId,
+    serviceNear,
     type Flag,
     type Meeting,
   } from '../../../shared/attendance';
   import { checkIn, undoCheckIn, type Service } from './actions';
   import AwayDialog from './AwayDialog.svelte';
   import AddPersonDialog from './AddPersonDialog.svelte';
+  import PhonesDialog from './PhonesDialog.svelte';
+  import { needsPhone } from '../../../shared/messages';
   import FamilyCheckIn from './FamilyCheckIn.svelte';
   import { matchesName } from '../../../shared/people';
   import Modal from '../../lib/Modal.svelte';
@@ -27,7 +30,12 @@
     type Activity,
   } from '../../../shared/activities';
 
-  let { data, sync, today }: { data: CheckInData; sync: SyncEngine; today: string } = $props();
+  let {
+    data,
+    sync,
+    today,
+    onregister,
+  }: { data: CheckInData; sync: SyncEngine; today: string; onregister?: () => void } = $props();
 
   const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const DAY_LONG = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
@@ -59,6 +67,17 @@
   $effect(() => {
     if (picked === null && !todays.length && acts.length) picked = `act:${acts[0]!.id}`;
   });
+  // A day with no service: what comes next.
+  const next = $derived(serviceNear(data.meetings, today, 1));
+  const noPhone = $derived(data.people.filter(needsPhone).length);
+  let phones = $state(false);
+  const longDay = (d: string) =>
+    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      timeZone: 'UTC',
+    });
   const open = $derived(activity ? true : heldOn(meeting, today));
   // An activity's attendance is kept on its own date (an overnight's, on the night it began).
   const svcDate = $derived(activity?.date ?? today);
@@ -220,9 +239,16 @@
       </select>
     </label>
     <div class="chips" aria-live="polite">
-      <span class="chip"><strong data-testid="here-count">{hereCount}</strong> here today</span>
+      {#if open}<span class="chip"><strong data-testid="here-count">{hereCount}</strong> here today</span>{/if}
       <span class="chip"><strong>{memberCount}</strong> members</span>
     </div>
+    {#if data.ready && noPhone}
+      <button class="btn small phones" onclick={() => (phones = true)}>
+        <Icon name="phone" size={16} />
+        {noPhone}
+        {noPhone === 1 ? 'number' : 'numbers'} missing
+      </button>
+    {/if}
   </div>
 
   {#if newAct}
@@ -260,6 +286,26 @@
         {meeting.name} is held on {meeting.days.map((d) => DAY_LONG[d]).join(' and ')}, so nobody can be checked in to
         it today.
       </p>
+      {#if !todays.length && (next || data.lastService)}
+        <dl class="near">
+          {#if next}
+            <div data-testid="next-service">
+              <dt>Next service</dt>
+              <dd><b>{next.meeting.name}</b><br />{longDay(next.date)}</dd>
+            </div>
+          {/if}
+          {#if data.lastService}
+            <div data-testid="last-service">
+              <dt>Last service</dt>
+              <dd>
+                <b>{data.lastService.name}</b><br />{longDay(data.lastService.date)} · {data.lastService.came} came
+              </dd>
+              {#if onregister}<button class="btn small" onclick={onregister}>See the Register</button>{/if}
+            </div>
+          {/if}
+        </dl>
+        <p class="muted">Something else on today? Choose “+ Add an activity…” in the list above.</p>
+      {/if}
       {#if todays.length || anyDay.length}
         <p>Today's meetings:</p>
         <div class="pick">
@@ -387,6 +433,8 @@
   />
 {/if}
 
+{#if phones}<PhonesDialog {data} {sync} onclose={() => (phones = false)} />{/if}
+
 {#if familyFor}
   <FamilyCheckIn
     {sync}
@@ -489,6 +537,30 @@
   }
   .error {
     color: var(--c-bad);
+  }
+  .phones {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .near {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 0.6rem;
+    margin: 0.75rem 0;
+  }
+  .near > div {
+    padding: 0.75rem 0.9rem;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-bg);
+  }
+  .near dt {
+    font-size: var(--text-sm);
+    color: var(--c-muted);
+  }
+  .near dd {
+    margin: 0.15rem 0 0.5rem;
   }
   .closed h3 {
     margin: 0 0 0.5rem;

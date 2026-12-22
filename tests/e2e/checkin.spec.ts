@@ -298,3 +298,57 @@ test('an usher adds someone known only as Bana Ruth, without checking her in, an
     .map((p) => p.id);
   expect((await readAll('attendance')).filter((a) => ids.includes(String(a.data.personId)))).toEqual([]);
 });
+
+test('an usher fills in a missing phone number at the door', async ({ page }) => {
+  await openCheckIn(page);
+  await page.getByRole('button', { name: /numbers missing/ }).click();
+  const list = page.getByRole('dialog', { name: /Phone numbers missing/ });
+  await list.getByLabel('Search name').fill('Joseph Banda 1');
+  await expect(list.getByTestId('phone-row')).toHaveCount(1);
+  await list.getByLabel('Phone number for Joseph Banda 1').fill('0977');
+  await list.getByRole('button', { name: "Save Joseph Banda 1's number" }).click();
+  await expect(list.getByRole('alert')).toContainText('too short');
+  await list.getByLabel('Phone number for Joseph Banda 1').fill('0977 555666');
+  await list.getByRole('button', { name: "Save Joseph Banda 1's number" }).click();
+  await expect(list.getByText('✓ 0977 555666')).toBeVisible();
+  await expect
+    .poll(async () => (await readAll('people')).find((p) => p.id === 'p001')!.data.phone, { timeout: 15_000 })
+    .toBe('0977 555666');
+  const history = await readAll('people/p001/history');
+  expect(history.map((h) => h.data)).toContainEqual(expect.objectContaining({ field: 'phone', to: '0977 555666' }));
+});
+
+test('on a day with no service, Check-In shows the next service and the last one', async ({ page }) => {
+  const now = Date.now() + 2 * 3_600_000;
+  const day = (n: number) => new Date(now + n * 86_400_000).toISOString().slice(0, 10);
+  const last = `${day(-1)}~sabbath-service`;
+  await seedPeople(
+    { 'p-admin': 'Pat Admin', 'p-usher': 'Uma Usher' },
+    {
+      'config/meetings': {
+        meetings: [
+          { name: 'Sabbath Service', slug: 'sabbath-service', days: [new Date(`${day(-1)}T12:00:00Z`).getUTCDay()] },
+        ],
+      },
+      [`attendance/${last}_p-admin`]: {
+        serviceId: last,
+        serviceDate: day(-1),
+        meeting: 'Sabbath Service',
+        personId: 'p-admin',
+        state: 'present',
+      },
+    },
+  );
+  await makeAdmin('pat@example.com', 'p-admin');
+  await grant('pat@example.com', 'uma@example.com', 'p-usher', ['usher']);
+  await page.goto('/');
+  await page.waitForFunction(() => '__hmmiTestSignIn' in window);
+  await page.evaluate(() =>
+    (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('uma@example.com'),
+  );
+  await openTab(page, 'Check-In');
+  await expect(page.getByTestId('next-service')).toContainText('Sabbath Service');
+  await expect(page.getByTestId('last-service')).toContainText('1 came');
+  await page.getByRole('button', { name: 'See the Register' }).click();
+  await expect(page.getByRole('heading', { name: 'Register' })).toBeVisible();
+});

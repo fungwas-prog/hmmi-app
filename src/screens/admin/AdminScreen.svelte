@@ -7,6 +7,7 @@
   import { syncFor } from '../../lib/sync/index.svelte';
   import type { SyncEngine } from '../../lib/sync/engine';
   import { DEFAULT_MEETINGS, slugify, type Meeting } from '../../../shared/attendance';
+  import { invite, testCopy } from '../../lib/invite';
   import { DEFAULT_FUNDS, type Fund } from '../../../shared/finance';
 
   let {
@@ -28,6 +29,7 @@
     name: string;
     roles: string[];
     signedIn: boolean;
+    phone: string | null;
   }
 
   const ROLE: Record<string, string> = {
@@ -42,6 +44,7 @@
   const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
   let names = $state<Record<string, string>>({});
+  let phones = $state<Record<string, string | null>>({});
   let users = $state<{ id: string; email: string; personId: string | null; roles: string[] }[]>([]);
   let pending = $state<{ email: string; personId: string; roles: string[] }[]>([]);
   let meetings = $state<Meeting[]>([]);
@@ -68,6 +71,7 @@
           name: (u.personId && names[u.personId]) || '—',
           roles: u.roles,
           signedIn: true,
+          phone: (u.personId && phones[u.personId]) || null,
         })),
       ...pending
         .filter((p) => !users.some((u) => u.email === p.email && u.roles.length))
@@ -77,17 +81,15 @@
           name: names[p.personId] ?? '—',
           roles: p.roles,
           signedIn: false,
+          phone: phones[p.personId] ?? null,
         })),
-    ].sort((a, b) => a.name.localeCompare(b.name)),
+    ].sort((a, b) => Number(a.signedIn) - Number(b.signedIn) || a.name.localeCompare(b.name)),
   );
+  const waiting = $derived(accounts.filter((a) => !a.signedIn).length);
   const meetingsChanged = $derived(JSON.stringify(meetings) !== savedMeetings);
   const fundsChanged = $derived(JSON.stringify(funds) !== savedFunds);
 
-  /** Signs an account out on every phone (a lost or stolen phone). */
   // Test copy only: become another account to see the app as they do.
-  const testCopy =
-    import.meta.env.VITE_FIREBASE_PROJECT_ID === 'hmmi-activity-book-test' ||
-    import.meta.env.VITE_USE_EMULATORS === 'true';
   let becoming = $state('');
   async function becomeThem(a: Account) {
     becoming = a.key;
@@ -100,6 +102,7 @@
     }
   }
 
+  /** Signs an account out on every phone (a lost or stolen phone). */
   async function signOutEverywhere(a: Account) {
     if (signingOut !== a.key) {
       signingOut = a.key;
@@ -135,6 +138,7 @@
     stops.push(
       onSnapshot(collection(db, 'people'), (s) => {
         names = Object.fromEntries(s.docs.map((d) => [d.id, String(d.get('name') ?? d.id)]));
+        phones = Object.fromEntries(s.docs.map((d) => [d.id, (d.get('phone') as string | null) ?? null]));
       }),
       onSnapshot(
         collection(db, 'users'),
@@ -273,11 +277,17 @@
   <section class="panel" aria-labelledby="acc-title">
     <h3 id="acc-title">Who has access ({accounts.length})</h3>
     <p class="muted">To change someone's roles, open their page in People, then App access.</p>
+    {#if waiting}
+      <p class="waiting" data-testid="waiting-count">
+        <b>{waiting} {waiting === 1 ? 'person has' : 'people have'} not signed in yet.</b> Tap Invite: WhatsApp opens with
+        the link and the steps ready, for you to send.
+      </p>
+    {/if}
     <div class="scroll">
-      <table>
+      <table class="accounts">
         <thead>
           <tr>
-            <th>Name</th><th>Roles</th><th>Account</th>{#if admin}<th></th>{/if}
+            <th>Name</th><th>Roles</th><th>Account</th><th></th>
           </tr>
         </thead>
         <tbody>
@@ -289,20 +299,28 @@
               </td>
               <td>{a.roles.map((r) => ROLE[r] ?? r).join(', ')}</td>
               <td>{a.signedIn ? 'Signed in' : 'Waiting for first sign-in'}</td>
-              {#if admin}
-                <td>
-                  {#if a.signedIn && a.key !== uid && testCopy}
-                    <button class="btn small btn-primary" onclick={() => becomeThem(a)} disabled={!!becoming}>
-                      {#if becoming === a.key}Signing in…{:else}<Icon name="flask" size={18} /> Sign in as{/if}
-                    </button>
-                  {/if}
-                  {#if a.signedIn && a.key !== uid}
-                    <button class="btn small" onclick={() => signOutEverywhere(a)}>
-                      {signingOut === a.key ? 'Sure? Sign out' : 'Sign out phones'}
-                    </button>
-                  {/if}
-                </td>
-              {/if}
+              <td class="acts">
+                {#if !a.signedIn}
+                  <a
+                    class="btn small btn-primary"
+                    href={invite(a.name === '—' ? '' : a.name, a.phone, a.email)}
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    Invite ↗
+                  </a>
+                {/if}
+                {#if admin && a.signedIn && a.key !== uid && testCopy}
+                  <button class="btn small btn-primary" onclick={() => becomeThem(a)} disabled={!!becoming}>
+                    {#if becoming === a.key}Signing in…{:else}<Icon name="flask" size={18} /> Sign in as{/if}
+                  </button>
+                {/if}
+                {#if admin && a.signedIn && a.key !== uid}
+                  <button class="btn small" onclick={() => signOutEverywhere(a)}>
+                    {signingOut === a.key ? 'Sure? Sign out' : 'Sign out phones'}
+                  </button>
+                {/if}
+              </td>
             </tr>
           {/each}
         </tbody>
@@ -446,6 +464,42 @@
     padding: 0.4rem 0.5rem;
     border-bottom: 1px solid var(--c-border);
     vertical-align: top;
+  }
+  .acts a {
+    text-decoration: none;
+  }
+  .waiting {
+    margin: 0.5rem 0;
+    padding: 0.6rem 0.75rem;
+    border-radius: var(--radius);
+    background: var(--c-band);
+  }
+  /* On a phone each account is a card, so its buttons are always in view. */
+  @media (max-width: 640px) {
+    .accounts,
+    .accounts tbody,
+    .accounts tr,
+    .accounts td {
+      display: block;
+    }
+    .accounts thead {
+      display: none;
+    }
+    .accounts tr {
+      padding: 0.6rem 0;
+      border-bottom: 1px solid var(--c-border);
+    }
+    .accounts td {
+      padding: 0.1rem 0;
+      border: 0;
+      overflow-wrap: anywhere;
+    }
+    .accounts .acts:not(:empty) {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      padding-top: 0.4rem;
+    }
   }
   .row {
     display: flex;

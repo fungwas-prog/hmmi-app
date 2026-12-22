@@ -99,8 +99,8 @@
     </article>
   {/each}
   <p class="muted">
-    A receipt counts towards a pledge when it is recorded against it (in the receipt’s form) and a second Treasurer
-    approves it. Close a pledge when no more is expected.
+    A receipt counts towards a pledge when it is recorded against it (in the receipt’s form) and confirmed by someone
+    else. Close a pledge when no more is expected.
   </p>
 </section>
 

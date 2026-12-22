@@ -311,7 +311,7 @@
   }
   .modes {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, auto);
     margin: 0.75rem 0;
     border: 1px solid var(--c-border);
     border-radius: var(--radius);
@@ -324,6 +324,7 @@
     font-weight: 600;
     color: var(--c-muted);
     padding: 0 0.25rem;
+    white-space: nowrap;
   }
   .modes button[aria-selected='true'] {
     background: var(--c-brand);

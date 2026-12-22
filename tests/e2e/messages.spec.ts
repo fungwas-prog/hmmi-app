@@ -34,8 +34,9 @@ test('an Elder thanks those who came and checks on members who missed, on WhatsA
   );
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'More' }).click();
   await page.getByRole('button', { name: 'Messages', exact: true }).click();
-  await page.getByLabel('Date', { exact: true }).fill(DAY);
-  await page.getByRole('combobox', { name: 'Service' }).selectOption({ label: 'Sabbath Service' });
+  // It opens on the last service with attendance.
+  await expect(page.getByLabel('Date', { exact: true })).toHaveValue(DAY);
+  await expect(page.getByRole('combobox', { name: 'Service' })).toHaveValue('sabbath-service');
 
   const ann = page.getByTestId('msg-row').filter({ hasText: 'Ann Banda' });
   await expect(page.getByTestId('msg-row')).toHaveCount(1);

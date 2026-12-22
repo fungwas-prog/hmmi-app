@@ -6,7 +6,7 @@
   import { churchDate } from '../../../shared/attendance';
   import CheckIn from './CheckIn.svelte';
 
-  let { uid }: { uid: string } = $props();
+  let { uid, onregister }: { uid: string; onregister?: () => void } = $props();
 
   const today = churchDate(Date.now());
   let data: CheckInData | null = null;
@@ -24,7 +24,7 @@
 {#await ready}
   <p class="muted" aria-busy="true">Opening the roll…</p>
 {:then { data, sync }}
-  <CheckIn {data} {sync} {today} />
+  <CheckIn {data} {sync} {today} {onregister} />
 {:catch}
   <p role="alert">Check-In could not open. Close the app and open it again.</p>
 {/await}

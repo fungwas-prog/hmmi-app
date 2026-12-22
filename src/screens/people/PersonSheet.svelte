@@ -176,7 +176,14 @@
     {/if}
 
     {#if elder && loaded}
-      <AccessSection personId={person.id} familyId={roll.familyId} email={details.email} {admin} />
+      <AccessSection
+        personId={person.id}
+        familyId={roll.familyId}
+        email={details.email}
+        name={roll.name}
+        phone={roll.phone}
+        {admin}
+      />
     {/if}
 
     <button type="button" class="btn" onclick={() => (tree = true)}><Icon name="tree" size={18} /> Family tree</button>

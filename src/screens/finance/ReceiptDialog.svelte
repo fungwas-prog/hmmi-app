@@ -14,8 +14,7 @@
   const saved = recall();
   const funds = $derived(incomeFunds(data.funds));
   // Starting values; the person changes them from here.
-  const start = untrack(() => ({ today, service: serviceFor(data.meetings, today) }));
-  let date = $state(start.today);
+  let date = $state(untrack(() => today));
   let fund = $state(saved.fund ?? 'Tithes');
   let asFamily = $state((saved.familyFunds ?? []).includes(saved.fund ?? 'Tithes'));
   let familyId = $state('');
@@ -23,7 +22,9 @@
   let amount = $state('');
   let method = $state(saved.method ?? 'Cash');
   let reference = $state('');
-  let service = $state(start.service);
+  // The service held on the date entered, until the person picks one.
+  let picked = $state('');
+  const service = $derived(picked || serviceFor(data.meetings, date));
   let note = $state('');
   let pledgeId = $state('');
   const openPledges = $derived(data.pledges.filter((p) => p.status === 'open'));
@@ -158,7 +159,7 @@
       <label>Reference (mobile money / bank) <input bind:value={reference} autocomplete="off" maxlength="60" /></label>
       <label>
         Service
-        <select bind:value={service}>
+        <select value={service} onchange={(e) => (picked = e.currentTarget.value)}>
           {#each data.meetings as m (m.slug)}<option>{m.name}</option>{/each}
         </select>
       </label>

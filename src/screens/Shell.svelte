@@ -245,7 +245,7 @@
       {#await import('./checkin/CheckInScreen.svelte')}
         {@render loading()}
       {:then { default: CheckInScreen }}
-        <CheckInScreen uid={user.uid} />
+        <CheckInScreen uid={user.uid} onregister={() => go('register')} />
       {/await}
     {:else if current === 'hymns'}
       {#await import('./hymns/HymnsScreen.svelte')}

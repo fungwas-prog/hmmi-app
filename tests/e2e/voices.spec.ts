@@ -260,3 +260,14 @@ test('the player stays in reach down a long chapter, and reads from the verse in
   await player.getByRole('button', { name: '■ Stop' }).click();
   await expect(player.getByRole('button', { name: 'Read aloud' })).toBeVisible();
 });
+
+test('a phone that lists the same voice twice still opens the Bible, with each voice once', async ({ page }) => {
+  await page.addInitScript(() => {
+    const twin = { voiceURI: 'same', name: 'British voice', lang: 'en-GB', default: false, localService: true };
+    speechSynthesis.getVoices = () => [twin, { ...twin }] as SpeechSynthesisVoice[];
+  });
+  await openBible(page);
+  await page.getByRole('button', { name: 'Voices', exact: true }).first().click();
+  const voices = page.getByRole('dialog').getByRole('combobox', { name: 'Voice', exact: true });
+  await expect(voices.locator('option')).toHaveText(['The best voice here', 'British voice (en-GB)']);
+});

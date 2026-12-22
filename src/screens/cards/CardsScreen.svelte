@@ -362,12 +362,7 @@
           <button type="button" class="btn sm" onclick={() => (whole = false)}>← My jobs</button>
         {/if}
         <div class="find">
-          <input
-            type="search"
-            bind:value={q}
-            placeholder="Search cards, people, suppliers"
-            aria-label="Search the planner"
-          />
+          <input type="search" bind:value={q} placeholder="Search cards, people…" aria-label="Search the planner" />
           <button type="button" class="btn" aria-expanded={more} aria-controls="pl-more" onclick={() => (more = !more)}>
             Options {more ? '▴' : '▾'}
           </button>

@@ -2,7 +2,13 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { grant, makeAdmin, readAll, seedPeople } from './helpers';
 
 test.beforeAll(async () => {
-  await seedPeople({ 'p-admin': 'Pat Admin', 'p-una': 'Una Usher' });
+  await seedPeople(
+    { 'p-admin': 'Pat Admin', 'p-una': 'Una Usher' },
+    {
+      'people/p-ivy': { name: 'Ivy Phiri', kind: 'member', status: 'active', phone: '0977 123456' },
+      'pendingAccess/ivy@example.com': { personId: 'p-ivy', familyId: null, roles: ['member'] },
+    },
+  );
   await makeAdmin('pat@example.com', 'p-admin');
   await grant('pat@example.com', 'una@example.com', 'p-una', ['usher']);
 });
@@ -73,4 +79,15 @@ test('on the test copy an Admin signs in as someone else to see the app as they 
   await expect(pat.getByRole('button', { name: 'Admin' })).toHaveCount(0);
   const log = await readAll('impersonations');
   expect(log.at(-1)!.data).toMatchObject({ email: 'una@example.com' });
+});
+
+test('an Admin invites someone who has not signed in yet, on WhatsApp', async ({ browser }, info) => {
+  const pat = await as(browser, info.project.use.baseURL, 'pat@example.com');
+  await openAdmin(pat);
+  await expect(pat.getByTestId('waiting-count')).toContainText('1 person has not signed in yet');
+  const invite = pat.getByRole('link', { name: 'Invite' });
+  await expect(invite).toHaveAttribute('href', /^https:\/\/wa\.me\/260977123456\?text=Dear%20Ivy.*ivy%40example\.com/);
+  // On a phone every button is in view, with nothing to scroll sideways.
+  const box = (await invite.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(pat.viewportSize()!.width);
 });

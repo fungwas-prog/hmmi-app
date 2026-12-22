@@ -150,6 +150,8 @@ export const GUIDE: GuideTopic[] = [
     steps: [
       'Choose the meeting, search the name and tap to check them in. Tap again within 10 seconds to undo.',
       'Something not in the list (a brick piling, a clean-up)? Choose “+ Add an activity…”, give its name and times, and take attendance for it. Planner events appear on their day by themselves.',
+      'Phone numbers: “… numbers missing” at the top lists who still needs one, with those here now first. Ask, type it and tap Save.',
+      'On a day with no service, Check-In shows the next service and the last one, with how many came.',
       'Family: after one person, tap Family to check in the rest of the household.',
       'Away: mark someone away with the reason (sick, travelling, funeral…).',
       '+ Member / Visitor adds someone new, with their details. “Known as” keeps how the church addresses them (Bana Ruth, Bashi Joel, Sr Mirriam) beside their own name, and search finds either. Untick “Check them in…” when you are only adding names.',
@@ -163,7 +165,7 @@ export const GUIDE: GuideTopic[] = [
     for: ['usher', 'deacon', 'elder'],
     steps: [
       'Each column is a week; ✓ came, an icon means away with a reason. Choose the meeting and how many weeks.',
-      'The chart shows how many came each week and the trend. By family groups the household together.',
+      'The chart shows how many came each week and the trend (on a phone, tap Chart to open it). By family groups the household together.',
       '“Missed the last 3 weeks”: tap Ask visitation team to send a visit request.',
       'Print or save as PDF for a paper copy.',
     ],
@@ -178,7 +180,8 @@ export const GUIDE: GuideTopic[] = [
       'Names to check: a title alone (“Bana”), one name only (“Kalenga”) or “Bana / Bashi X” (the mother or father of X), each with who it might be. Open it and give the full name; if it is someone already on the roll, merge the two (Same person?). Ushers and Elders merge: the ushers keep the register.',
       'Families: create a family, add its members and their roles (head, spouse, child…).',
       '🌳 Family tree: add father, mother, husband or wife and children, across households. “Fill in the family tree from these roles” links a household in one tap.',
-      'Elders: 📱 App access on a person gives them the app: their Google email and roles.',
+      'Elders: 📱 App access on a person gives them the app: their Google email and roles. Then tap Invite on WhatsApp to send them the link and the steps.',
+      'No phone number: this choice above the list shows everyone who still needs one.',
     ],
   },
   {
@@ -228,8 +231,8 @@ export const GUIDE: GuideTopic[] = [
     title: 'Messages after a service',
     for: ['elder'],
     steps: [
-      'Choose the service and “Thank those who came” or “Check on members who missed”.',
-      'Edit the message; {name} becomes each person’s first name.',
+      'It opens on the last service with attendance. Choose another date or service if you need to, then “Thank those who came” or “Check on members who missed”.',
+      'Edit the message; {name} becomes each person’s first name, and {day} “today” or “on Saturday”.',
       'Tap WhatsApp beside each name: it opens with the message ready. A ✓ shows who has had it.',
     ],
   },
@@ -252,6 +255,7 @@ export const GUIDE: GuideTopic[] = [
     for: ['admin'],
     steps: [
       'Who has access: everyone with the app and their roles. Sign out phones: for a lost phone.',
+      'Invite, beside anyone who has not signed in yet: WhatsApp opens with the link and the steps, for you to send.',
       'View as: see the app as a role sees it.',
       'On the test copy only: 🧪 Sign in as someone, to test as them (e.g. how the Treasurer approves).',
       'Error log: problems on members’ phones. Meetings and finance categories are set here.',

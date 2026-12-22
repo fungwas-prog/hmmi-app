@@ -1,3 +1,5 @@
+import { serviceNear, serviceOn } from '../../../shared/attendance';
+
 /** Small choices the Treasurer makes again and again, kept on this phone (as in Version 55). */
 const KEY = 'hmmi:finance';
 
@@ -21,8 +23,7 @@ export function remember(change: Remembered) {
   localStorage.setItem(KEY, JSON.stringify({ ...recall(), ...change }));
 }
 
-/** The service held on this day, as the default for a new entry. */
-export function serviceFor(meetings: { name: string; days: number[] }[], date: string): string {
-  const day = new Date(`${date}T12:00:00Z`).getUTCDay();
-  return meetings.find((m) => m.days.includes(day))?.name ?? meetings[0]?.name ?? '';
+/** The service held on this day (or the last one before it), as the default for a new entry. */
+export function serviceFor(meetings: { name: string; days: number[]; label?: string }[], date: string): string {
+  return (serviceOn(meetings, date) ?? serviceNear(meetings, date, -1)?.meeting ?? meetings[0])?.name ?? '';
 }

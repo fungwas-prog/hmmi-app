@@ -2,6 +2,7 @@
   import Icon from '../../lib/Icon.svelte';
   import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
   import { getDb, getFns } from '../../lib/firebase';
+  import { invite } from '../../lib/invite';
   import { ELDER_GRANTABLE, ROLES, type Role } from '../../../shared/roles';
 
   /** App access for one person: Elders grant Member, Usher, Deacon, Care; Admins any role. */
@@ -9,6 +10,8 @@
     personId,
     familyId,
     email: defaultEmail,
+    name = '',
+    phone = null,
     admin,
     want = [],
     onsaved,
@@ -17,6 +20,9 @@
     personId: string;
     familyId: string | null;
     email: string;
+    /** For the invitation: who they are and their number, if we have it. */
+    name?: string;
+    phone?: string | null;
     admin: boolean;
     /** Roles to tick already (from Roles: the role their department needs). */
     want?: Role[];
@@ -116,6 +122,14 @@
       <span class="chev" aria-hidden="true">{open ? '▴' : '▾'}</span>
     </button>
   </h3>
+  {#if status === 'waiting'}
+    <p class="invite">
+      <a class="btn btn-primary" href={invite(name, phone, email)} target="_blank" rel="noopener">
+        Invite on WhatsApp ↗
+      </a>
+      <span class="hint">Opens with the link and the steps ready, for you to send.</span>
+    </p>
+  {/if}
   {#if open && status !== 'loading'}
     {#if status === 'none'}<p class="hint">Enter their Google (Gmail) address and choose their roles.</p>{/if}
     <label class="stack">
@@ -181,6 +195,16 @@
     font-weight: 700;
     text-align: left;
     cursor: pointer;
+  }
+  .invite a {
+    text-decoration: none;
+  }
+  .invite {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.75rem;
+    margin: 0.5rem 0 0;
   }
   .chev {
     margin-left: auto;

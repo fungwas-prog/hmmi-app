@@ -10,9 +10,10 @@
 
   const funds = $derived(incomeFunds(data.funds));
   // Starting values; the person changes them from here.
-  const start = untrack(() => ({ today, service: serviceFor(data.meetings, today) }));
-  let date = $state(start.today);
-  let service = $state(start.service);
+  let date = $state(untrack(() => today));
+  // The service held on the date entered, until the person picks one.
+  let picked = $state('');
+  const service = $derived(picked || serviceFor(data.meetings, date));
   let fund = $state('General Offering');
   let amount = $state('');
   let method = $state('Cash');
@@ -73,7 +74,7 @@
     <div class="grid">
       <label>
         Service
-        <select bind:value={service}>
+        <select value={service} onchange={(e) => (picked = e.currentTarget.value)}>
           {#each data.meetings as m (m.slug)}<option>{m.name}</option>{/each}
         </select>
       </label>

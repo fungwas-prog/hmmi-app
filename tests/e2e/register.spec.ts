@@ -88,6 +88,9 @@ test('the Register shows weeks, totals, away reasons and who missed the last thr
   await expect(row('Ruth Mwale').getByRole('cell').nth(8)).toHaveAttribute('title', /Sick/);
   // Only weeks with a register count: four of the ten.
   await expect(row('Joseph Mwale').getByRole('cell').nth(10)).toHaveText('2/4');
+  // On a phone the names come first; the chart and the notices open with a tap.
+  await expect(page.getByTestId('unrecorded')).toBeHidden();
+  await page.getByText(/Chart · 4 missed 3 weeks/).click();
   await expect(page.getByTestId('unrecorded')).toContainText('No register for');
   // Joseph came in the later weeks only: coming more.
   await expect(row('Joseph Mwale').getByRole('cell').last()).toHaveText('↗');

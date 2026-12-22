@@ -1,12 +1,22 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { collection, doc, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
+  import {
+    collection,
+    doc,
+    getDocs,
+    limit,
+    onSnapshot,
+    orderBy,
+    query,
+    where,
+    type Unsubscribe,
+  } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import { rollUsable } from '../../lib/data/roll';
-  import { churchDate, DEFAULT_MEETINGS, heldOn, serviceId, type Meeting } from '../../../shared/attendance';
+  import { churchDate, DEFAULT_MEETINGS, heldOn, serviceId, serviceOn, type Meeting } from '../../../shared/attendance';
   import { onRoll } from '../../../shared/people';
-  import { TEMPLATES, fill, messageId, whatsApp, type Audience } from '../../../shared/messages';
+  import { TEMPLATES, dayWords, fill, messageId, whatsApp, type Audience } from '../../../shared/messages';
 
   let { uid }: { uid: string } = $props();
 
@@ -28,15 +38,24 @@
     }
   })();
 
+  // Their own wording is kept; the church's old wording (always "today") gives way to the new.
+  const keep = (a: Audience) => {
+    const mine = saved[a];
+    return !mine || mine === TEMPLATES[a].replace('{day}', 'today') ? TEMPLATES[a] : mine;
+  };
+
   let people = $state<Person[]>([]);
   let ready = $state(false);
   let meetings = $state<Meeting[]>(DEFAULT_MEETINGS);
   let date = $state(today);
+  // Opens on the last service with attendance, until the person chooses a date or a service.
+  let chosen = false;
+  let looking = $state(true);
   let slug = $state('');
   let audience = $state<Audience>('came');
   let templates = $state<Record<Audience, string>>({
-    came: saved.came ?? TEMPLATES.came,
-    missed: saved.missed ?? TEMPLATES.missed,
+    came: keep('came'),
+    missed: keep('missed'),
   });
   let marks = $state<Record<string, string>>({});
   let sent = $state<Set<string>>(new Set());
@@ -45,6 +64,7 @@
 
   const meeting = $derived(meetings.find((m) => m.slug === slug) ?? meetings[0]!);
   const svc = $derived(serviceId(date, meeting.slug));
+  const day = $derived(dayWords(date, today));
   const list = $derived(
     audience === 'came'
       ? people.filter((p) => marks[p.id] === 'present')
@@ -53,7 +73,7 @@
   );
   const done = $derived(list.filter((p) => sent.has(p.id)).length);
   const withPhone = $derived(list.filter((p) => whatsApp(p.phone, '')).length);
-  const preview = $derived(fill(templates[audience], list[0]?.name ?? 'Mwansa Banda', meeting.name));
+  const preview = $derived(fill(templates[audience], list[0]?.name ?? 'Mwansa Banda', meeting.name, day));
 
   async function start() {
     const db = await getDb();
@@ -84,6 +104,29 @@
   }
   void start();
 
+  async function lastService() {
+    try {
+      const last = await getDocs(
+        query(
+          collection(await getDb(), 'attendance'),
+          where('serviceDate', '<=', today),
+          orderBy('serviceDate', 'desc'),
+          limit(30),
+        ),
+      );
+      const id = last.docs.find((d) => d.get('state') === 'present')?.get('serviceId') as string | undefined;
+      const [d, s] = id?.split('~') ?? [];
+      if (d && !chosen) {
+        date = d;
+        if (s) slug = s;
+      }
+    } catch {
+      // No connection yet: it stays on today.
+    }
+    looking = false;
+  }
+  void lastService();
+
   // The chosen service's attendance and messages already sent.
   $effect(() => {
     const id = svc;
@@ -112,7 +155,7 @@
   $effect(() => {
     const d = date;
     if (!meetings.some((m) => m.slug === slug && heldOn(m, d)))
-      slug = (meetings.find((m) => m.days.length && heldOn(m, d)) ?? meetings[0])?.slug ?? '';
+      slug = (serviceOn(meetings, d) ?? meetings[0])?.slug ?? '';
   });
 
   onDestroy(() => [...stops, ...serviceStops].forEach((s) => s()));
@@ -141,10 +184,10 @@
 <section class="messages" aria-labelledby="msg-title">
   <h2 id="msg-title" class="visually-hidden">Messages</h2>
   <div class="bar">
-    <label>Date <input type="date" bind:value={date} max={today} /></label>
+    <label>Date <input type="date" bind:value={date} max={today} oninput={() => (chosen = true)} /></label>
     <label>
       Service
-      <select bind:value={slug}>
+      <select bind:value={slug} onchange={() => (chosen = true)}>
         {#each meetings as m (m.slug)}<option value={m.slug}>{m.name}</option>{/each}
       </select>
     </label>
@@ -172,7 +215,8 @@
     <h3 id="tpl-title">Message</h3>
     <textarea bind:value={templates[audience]} oninput={saveTemplate} rows="3" aria-label="Message"></textarea>
     <p class="muted">
-      <b>{'{name}'}</b> becomes each person's first name, <b>{'{service}'}</b> the service, <b>{'{church}'}</b> HMMI.
+      <b>{'{name}'}</b> becomes each person's first name, <b>{'{service}'}</b> the service, <b>{'{day}'}</b>
+      “today” or “on Saturday”, <b>{'{church}'}</b> HMMI.
       <button class="link" onclick={reset}>Reset</button>
     </p>
     <p><b>Preview:</b> {preview}</p>
@@ -186,7 +230,7 @@
       Tap WhatsApp beside each name: it opens with the message ready from your own WhatsApp; tap send, then come back. A
       ✓ shows who has had it, so nobody gets it twice.
     </p>
-    {#if !ready}
+    {#if !ready || looking}
       <p class="muted" aria-busy="true">Reading the roll…</p>
     {:else if !list.length}
       <p class="muted">
@@ -196,7 +240,7 @@
       </p>
     {/if}
     {#each list as p (p.id)}
-      {@const link = whatsApp(p.phone, fill(templates[audience], p.name, meeting.name))}
+      {@const link = whatsApp(p.phone, fill(templates[audience], p.name, meeting.name, day))}
       <div class="row" data-testid="msg-row">
         <div>
           <b>{p.name}</b>
