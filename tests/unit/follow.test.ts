@@ -10,7 +10,7 @@ import {
   syllables,
   tappedNote,
 } from '../../src/lib/music/follow';
-import { readTune, type Note, type Tune } from '../../src/lib/music/synth';
+import { once, polyphony, readTune, type Note, type Tune } from '../../src/lib/music/synth';
 import { bookEntries, type Hymnal } from '../../shared/hymns';
 
 /** A made-up tune: one melody note per syllable, a long note (a breath) at the end of each line. */
@@ -144,5 +144,24 @@ describe('following the words', () => {
     expect(tappedNote(tune, seg, 2, [a])).toBe(a + 1);
     // A tap right at the start still leaves line 1 its own note.
     expect(tappedNote(tune, seg, 0, [0])).toBe(1);
+  });
+});
+
+describe('reading a tune', () => {
+  const read = (path: string) => {
+    const file = readFileSync(path);
+    return readTune(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+  };
+  it('plays each note once, though the SDA Hymnal files carry every voice three times', () => {
+    const tune = read('content/tunes/sdah/314.mid');
+    expect(polyphony(tune)).toBeLessThanOrEqual(6);
+    const key = (n: Note) => `${Math.round(n.time * 200)}:${n.midi}`;
+    expect(new Set(tune.notes.map(key)).size).toBe(tune.notes.length);
+    // Nothing of the music is lost: copies only.
+    expect(once([...tune.notes, ...tune.notes])).toHaveLength(tune.notes.length);
+    expect(tune.length).toBeGreaterThan(60);
+  });
+  it('leaves a single-line tune as it is', () => {
+    expect(read('content/tunes/cis/213.mid').notes).toHaveLength(60);
   });
 });

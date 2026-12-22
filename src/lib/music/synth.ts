@@ -32,12 +32,34 @@ export interface PlayOptions {
 
 export function readTune(buf: ArrayBuffer): Tune {
   const midi = new Midi(buf);
-  const notes = midi.tracks
-    .flatMap((t) => t.notes)
-    .map((n) => ({ time: n.time, duration: n.duration, midi: n.midi, velocity: n.velocity }))
-    .sort((a, b) => a.time - b.time);
+  const notes = once(
+    midi.tracks
+      .flatMap((t) => t.notes)
+      .map((n) => ({ time: n.time, duration: n.duration, midi: n.midi, velocity: n.velocity })),
+  );
   const length = notes.reduce((m, n) => Math.max(m, n.time + n.duration), 0);
   return { notes, length };
+}
+
+/**
+ * Each note once. The SDA Hymnal files carry every voice two or three times (one copy for each
+ * instrument of the original recording): played as written, a phone sounds three times the
+ * notes for the same music, and its sound engine falls behind and crackles.
+ */
+export function once(notes: Note[]): Note[] {
+  // (For reading only: built and thrown away here.)
+  const seen: Record<string, Note> = {};
+  for (const n of notes) {
+    // The same pitch starting within a 200th of a second is the same note.
+    const k = `${Math.round(n.time * 200)}:${n.midi}`;
+    const had = seen[k];
+    if (!had) seen[k] = { ...n };
+    else {
+      had.duration = Math.max(had.duration, n.duration);
+      had.velocity = Math.max(had.velocity, n.velocity);
+    }
+  }
+  return Object.values(seen).sort((a, b) => a.time - b.time || a.midi - b.midi);
 }
 
 const freq = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
