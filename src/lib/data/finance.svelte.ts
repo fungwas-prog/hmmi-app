@@ -16,7 +16,8 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { DEFAULT_MEETINGS, type Meeting } from '../../../shared/attendance';
-import { DEFAULT_FUNDS, entryNumber, type Entry, type Fund } from '../../../shared/finance';
+import { DEFAULT_FUNDS, entryNumber, twinsOf, type Entry, type Fund } from '../../../shared/finance';
+import { confirmMoney } from '../confirm';
 import { onRoll } from '../../../shared/people';
 import type { SyncEngine } from '../sync/engine';
 import { toRequest } from './expenses.svelte';
@@ -46,6 +47,7 @@ export interface NewReceipt {
   familyId: string | null;
   asFamily: boolean;
   planId: string | null;
+  separate?: boolean;
   /** Paid towards a pledge, if any. */
   pledgeId?: string | null;
 }
@@ -92,6 +94,8 @@ export interface NewCollection {
   countedById: string | null;
   verifiedById: string | null;
   planId: string | null;
+  /** Different money from an entry that looks the same. */
+  separate?: boolean;
 }
 
 const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
@@ -117,6 +121,7 @@ export class FinanceData {
 
   private stops: Unsubscribe[] = [];
   private years = new Map<string, Unsubscribe>();
+  private justAdded: Entry[] = [];
 
   constructor(
     private readonly db: Firestore,
@@ -316,26 +321,29 @@ export class FinanceData {
 
   async addReceipt(r: NewReceipt): Promise<string> {
     const id = entryNumber('receipt', r.date);
+    const data = {
+      kind: 'receipt',
+      date: r.date,
+      fund: r.fund,
+      amount: r.amount,
+      currency: 'ZMW',
+      method: r.method,
+      reference: clean(r.reference),
+      service: clean(r.service),
+      note: clean(r.note),
+      personId: r.personId,
+      giverName: clean(r.giverName),
+      familyId: r.asFamily ? r.familyId : null,
+      asFamily: r.asFamily,
+      ...(r.planId ? { planId: r.planId } : {}),
+      ...(r.separate ? { separate: true } : {}),
+      ...(r.pledgeId ? { pledgeId: r.pledgeId } : {}),
+      status: 'pending',
+    };
+    this.justAdded.push(toEntry(id, data));
     await this.sync.submit({
       path: `contributions/${id}`,
-      data: {
-        kind: 'receipt',
-        date: r.date,
-        fund: r.fund,
-        amount: r.amount,
-        currency: 'ZMW',
-        method: r.method,
-        reference: clean(r.reference),
-        service: clean(r.service),
-        note: clean(r.note),
-        personId: r.personId,
-        giverName: clean(r.giverName),
-        familyId: r.asFamily ? r.familyId : null,
-        asFamily: r.asFamily,
-        ...(r.planId ? { planId: r.planId } : {}),
-        ...(r.pledgeId ? { pledgeId: r.pledgeId } : {}),
-        status: 'pending',
-      },
+      data,
       byFields: ['createdBy'],
       stamp: ['createdAt'],
       label: `Receipt ${id}`,
@@ -394,25 +402,28 @@ export class FinanceData {
 
   async addCollection(c: NewCollection): Promise<string> {
     const id = entryNumber('collection', c.date);
+    const data = {
+      kind: 'collection',
+      date: c.date,
+      fund: c.fund,
+      amount: c.amount,
+      currency: 'ZMW',
+      method: c.method,
+      reference: clean(c.reference),
+      service: clean(c.service),
+      note: clean(c.note),
+      countedBy: clean(c.countedBy),
+      verifiedBy: clean(c.verifiedBy),
+      ...(c.countedById ? { countedById: c.countedById } : {}),
+      ...(c.verifiedById ? { verifiedById: c.verifiedById } : {}),
+      ...(c.planId ? { planId: c.planId } : {}),
+      ...(c.separate ? { separate: true } : {}),
+      status: 'pending',
+    };
+    this.justAdded.push(toEntry(id, data));
     await this.sync.submit({
       path: `contributions/${id}`,
-      data: {
-        kind: 'collection',
-        date: c.date,
-        fund: c.fund,
-        amount: c.amount,
-        currency: 'ZMW',
-        method: c.method,
-        reference: clean(c.reference),
-        service: clean(c.service),
-        note: clean(c.note),
-        countedBy: clean(c.countedBy),
-        verifiedBy: clean(c.verifiedBy),
-        ...(c.countedById ? { countedById: c.countedById } : {}),
-        ...(c.verifiedById ? { verifiedById: c.verifiedById } : {}),
-        ...(c.planId ? { planId: c.planId } : {}),
-        status: 'pending',
-      },
+      data,
       byFields: ['createdBy'],
       stamp: ['createdAt'],
       label: `Collection ${id}`,
@@ -422,11 +433,27 @@ export class FinanceData {
     return id;
   }
 
+  /** An entry already here (not voided) for the same money, if any: another's first. */
+  sameAs(e: Omit<Parameters<typeof twinsOf>[0], 'id'>, uid: string): Entry | null {
+    const known = [...this.pending, ...[...this.byYear.values()].flat()];
+    // What was entered a moment ago may not be in the lists yet.
+    const fresh = this.justAdded.filter((x) => !known.some((k) => k.id === x.id));
+    const all = [...known, ...fresh.map((x) => ({ ...x, createdBy: uid }))];
+    // The project is chosen last, so it is not compared.
+    const same = all.filter((x) => twinsOf({ ...e, id: '', planId: x.planId }, [x]).length);
+    return same.find((x) => x.createdBy !== uid) ?? same[0] ?? null;
+  }
+
+  /** Approves an entry on the server, which also puts right a service not held that day. */
+  async approve(e: Entry, doubles: string[] = []) {
+    await confirmMoney(e.id, e.amount, doubles);
+  }
+
   /**
-   * A second Treasurer approves or voids an entry. Online only, and the database
+   * A second Treasurer voids an entry. Online only, and the database
    * checks they signed in within the last 10 minutes.
    */
-  async review(id: string, uid: string, status: 'approved' | 'rejected', note = '') {
+  async review(id: string, uid: string, status: 'rejected', note = '') {
     await updateDoc(doc(this.db, 'contributions', id), {
       status,
       reviewedBy: uid,

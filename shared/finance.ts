@@ -87,6 +87,10 @@ export interface ToConfirm {
   verifiedBy: string | null;
   /** Entries that look the same: perhaps it was entered twice. */
   twins: string[];
+  /** Those of them already confirmed. */
+  confirmed: string[];
+  /** The service it is put right to when confirmed, if the one written is not held that day. */
+  serviceFix: string | null;
 }
 
 /**
@@ -120,6 +124,29 @@ export function twinsOf(e: Alike, all: readonly Alike[]): string[] {
     ]);
   const k = key(e);
   return all.filter((x) => x.id !== e.id && x.status !== 'rejected' && key(x) === k).map((x) => x.id);
+}
+
+type Counted = {
+  [k in 'id' | 'createdBy' | 'countedBy' | 'verifiedBy' | 'separate']?: unknown;
+};
+/**
+ * Whether two entries that look the same (twinsOf) are one amount recorded by two people:
+ * different accounts, the same two names on a collection, and nobody said it is different
+ * money. The second then counts as the approval of the first (functions/src/doubles.ts).
+ */
+export function isSecondCount(a: Counted, b: Counted): boolean {
+  const names = (e: Counted) =>
+    [e.countedBy, e.verifiedBy]
+      .map((n) =>
+        String(n ?? '')
+          .trim()
+          .toLowerCase(),
+      )
+      .sort()
+      .join('|');
+  return (
+    !!a.createdBy && !!b.createdBy && a.createdBy !== b.createdBy && !a.separate && !b.separate && names(a) === names(b)
+  );
 }
 
 /** Kwacha, as Version 55 shows it: K 1,234.50. */

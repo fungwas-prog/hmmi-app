@@ -378,7 +378,9 @@ service cloud.firestore {
         && data().keys().hasOnly(['kind', 'date', 'fund', 'amount', 'currency', 'method', 'reference', 'service',
                                   'note', 'personId', 'giverName', 'familyId', 'asFamily', 'countedBy',
                                   'verifiedBy', 'countedById', 'verifiedById', 'status', 'createdBy', 'createdAt', 'planId', 'pledgeId',
-                                  'opId', 'device', 'tapAt'])
+                                  'separate', 'opId', 'device', 'tapAt'])
+        // Said to be different money from an entry that looks the same.
+        && data().get('separate', true) == true
         && optStr('pledgeId', 64)
         && isDate(data().date)
         // For a project (a plan of kind 'project'), set when it is recorded and never changed.

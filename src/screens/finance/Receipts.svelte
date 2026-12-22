@@ -48,6 +48,8 @@
   const elsewhere = $derived(data.pending.filter((e) => e.date < ws || e.date > we));
   const twins = (e: Entry) => twinsOf(e, [...data.pending, ...[...data.byYear.values()].flat()].filter(once));
   const once = (e: Entry, i: number, all: Entry[]) => all.findIndex((x) => x.id === e.id) === i;
+  /** Those alike that this Treasurer may set aside when approving (not their own). */
+  const doubles = (e: Entry) => twins(e).filter((id) => data.pending.some((x) => x.id === id && x.createdBy !== uid));
   let sure = $state('');
   async function approve(e: Entry) {
     if (twins(e).length && sure !== e.id) return void (sure = e.id);
@@ -64,7 +66,7 @@
   }
 
   /** Approving money needs the internet and a sign-in within the last 10 minutes. */
-  async function review(e: Entry, status: 'approved' | 'rejected', note = '') {
+  async function review(e: Entry, status: 'approved' | 'rejected', note = '', doubles: string[] = []) {
     reviewError = '';
     if (!navigator.onLine) {
       reviewError = 'Approving needs the internet. Try again when you are online.';
@@ -76,7 +78,8 @@
         say('Choose your Google account to confirm it is you.');
         await confirmIdentity();
       }
-      await data.review(e.id, uid, status, note);
+      if (status === 'approved') await data.approve(e, doubles);
+      else await data.review(e.id, uid, status, note);
       say(status === 'approved' ? `${e.id} approved` : `${e.id} voided`);
       return true;
     } catch (err) {
@@ -121,7 +124,7 @@
     </div>
     {#if e.status === 'pending' && twins(e).length}
       <p class="twin" role="note">
-        Looks the same as {twins(e).join(', ')}. Check it was not entered twice; if it was, void one.
+        Looks the same as {twins(e).join(', ')}. If it is one amount entered twice, it is counted once.
       </p>
     {/if}
     <div class="state">
@@ -137,6 +140,15 @@
         <span class="tag wait">Waiting to be confirmed</span>
       {:else}
         <span class="tag wait">Waiting for you</span>
+        {#if doubles(e).length}
+          <button
+            class="btn small btn-primary"
+            disabled={!!reviewing}
+            onclick={() => review(e, 'approved', '', doubles(e))}
+          >
+            ✓ One amount entered twice: approve it once
+          </button>
+        {/if}
         <button class="btn small" disabled={reviewing === e.id} onclick={() => approve(e)}>
           {sure === e.id ? 'Not a double: approve it' : '✓ Approve'}
         </button>
@@ -280,10 +292,11 @@
 </section>
 
 {#if form === 'receipt'}
-  <ReceiptDialog {data} {today} onclose={() => ((form = ''), (offset = 0))} />
+  <ReceiptDialog {data} {uid} {today} onclose={() => ((form = ''), (offset = 0))} />
 {:else if form === 'collection'}
   <CollectionDialog
     {data}
+    {uid}
     {today}
     onclose={(msg) => {
       form = '';

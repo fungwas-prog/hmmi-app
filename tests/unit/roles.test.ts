@@ -75,6 +75,17 @@ describe('tabsFor', () => {
     expect(tabsFor(['member', 'deacon'])).toContain('checkin');
   });
 
+  it('keeps Check-In to the ushers and deacons, so an Elder checks nobody in by accident', () => {
+    for (const roles of [
+      ['member', 'elder'],
+      ['member', 'elder', 'admin'],
+    ] as const) {
+      expect(screensFor(roles)).not.toContain('checkin');
+      expect(tabsFor(roles)).toEqual(expect.arrayContaining(['register', 'people']));
+    }
+    expect(screensFor(['member', 'elder', 'usher'])).toContain('checkin');
+  });
+
   it('gives the Treasury Finance but not People', () => {
     expect(tabsFor(['member', 'treasurer'])).toContain('finance');
     expect(tabsFor(['member', 'treasurer'])).not.toContain('people');

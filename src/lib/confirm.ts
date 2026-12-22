@@ -14,7 +14,8 @@ export async function moneyToConfirm(): Promise<ToConfirm[] | null> {
   }
 }
 
-export async function confirmMoney(id: string, amount: number): Promise<void> {
+/** `doubles`: the same money entered again, set aside in the same step. */
+export async function confirmMoney(id: string, amount: number, doubles: string[] = []): Promise<void> {
   const { httpsCallable } = await import('firebase/functions');
-  await httpsCallable(await getFns(), 'confirmMoney')({ id, amount });
+  await httpsCallable(await getFns(), 'confirmMoney')({ id, amount, doubles });
 }

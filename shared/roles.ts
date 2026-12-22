@@ -46,6 +46,12 @@ export const isAdmin = (roles: readonly Role[]) => has(roles, 'admin');
 export const isElder = (roles: readonly Role[]) => has(roles, 'elder') || isAdmin(roles);
 /** Ushers and deacons check people in (as in Version 55). */
 export const isUsher = (roles: readonly Role[]) => has(roles, 'usher') || has(roles, 'deacon') || isElder(roles);
+/**
+ * Who has the Check-In screen: the ushers and deacons. Elders see the Register, but not
+ * Check-In, so nobody is checked in by accident; an Elder who serves at the door is also
+ * given the Usher role.
+ */
+export const servesAtDoor = (roles: readonly Role[]) => has(roles, 'usher') || has(roles, 'deacon');
 export const isCare = (roles: readonly Role[]) => has(roles, 'care') || isElder(roles);
 export const isTreasurer = (roles: readonly Role[]) => has(roles, 'treasurer') || isAdmin(roles);
 
@@ -99,7 +105,8 @@ export const isLeader = (roles: readonly Role[]) => roles.some((r) => r !== 'mem
 /** Every screen this person can use, in order of importance. */
 export function screensFor(roles: readonly Role[]): Tab[] {
   const wanted: Tab[] = ['home'];
-  if (isUsher(roles)) wanted.push('checkin', 'register', 'people');
+  if (servesAtDoor(roles)) wanted.push('checkin');
+  if (isUsher(roles)) wanted.push('register', 'people');
   if (isTreasurer(roles)) wanted.push('finance', 'expenses');
   if (isCare(roles)) wanted.push('care');
   wanted.push('hymns', 'bible');

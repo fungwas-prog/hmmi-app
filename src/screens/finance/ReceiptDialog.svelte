@@ -4,12 +4,14 @@
   import Modal from '../../lib/Modal.svelte';
   import { METHODS, incomeFunds, kwacha, parseAmount, receiptText, type Entry } from '../../../shared/finance';
   import type { FinanceData } from '../../lib/data/finance.svelte';
+  import Double from './Double.svelte';
+  import ServiceHint from './ServiceHint.svelte';
   import ProjectPick from './ProjectPick.svelte';
   import PersonSearch from '../../lib/PersonSearch.svelte';
   import { recall, remember, serviceFor } from './remember';
   import { whatsApp } from '../../../shared/messages';
 
-  let { data, today, onclose }: { data: FinanceData; today: string; onclose: () => void } = $props();
+  let { data, uid, today, onclose }: { data: FinanceData; uid: string; today: string; onclose: () => void } = $props();
 
   const saved = recall();
   const funds = $derived(incomeFunds(data.funds));
@@ -31,6 +33,18 @@
   let error = $state('');
   let busy = $state(false);
   let project: ProjectPick;
+  // The same money already entered, and whether this person said it is different money.
+  let found = $state<Entry | null>(null);
+  let separate = false;
+  let checked = false;
+  let form: HTMLFormElement;
+  function saveAnyway(different: boolean) {
+    found = null;
+    checked = true;
+    separate = different;
+    form.requestSubmit();
+  }
+  let approved = $state('');
   let last = $state<{ id: string; who: string; amount: number; link: string | null } | null>(null);
 
   // The giver, from the address book (or a visitor's name).
@@ -61,6 +75,25 @@
       return;
     }
     if (amt === null) return void (error = 'Enter the amount in kwacha, e.g. 150 or 150.50');
+    if (!checked) {
+      found = data.sameAs(
+        {
+          kind: 'receipt',
+          date,
+          fund,
+          amount: amt,
+          method,
+          service,
+          reference: reference.trim(),
+          personId: person?.id,
+          giverName: person ? person.name : who.trim(),
+          familyId: asFamily ? familyId : null,
+        },
+        uid,
+      );
+      if (found) return;
+    }
+    checked = false;
     busy = true;
     const proj = await project.resolve();
     if ('error' in proj) {
@@ -83,14 +116,22 @@
       familyId: asFamily ? familyId : null,
       asFamily,
       planId: proj.planId,
+      separate,
       pledgeId: pledgeId || null,
     });
     const shown = asFamily ? (data.familyName(familyId) ?? 'Family') : (person?.name ?? who.trim());
     const phone =
       person?.phone ?? (asFamily ? data.people.find((p) => p.familyId === familyId && p.phone)?.phone : null);
     const entry = { id, date, fund, amount: amt, method, reference: reference.trim() || null, asFamily } as Entry;
+    approved = '';
     last = { id, who: shown, amount: amt, link: whatsApp(phone ?? null, receiptText(entry, shown)) };
-    // Ready for the next person.
+    nextPerson();
+  }
+
+  /** Ready for the next person. */
+  function nextPerson() {
+    found = null;
+    separate = false;
     giver.clear();
     amount = '';
     reference = '';
@@ -103,7 +144,8 @@
 </script>
 
 <Modal title="New receipt" {onclose}>
-  <form class="form" onsubmit={save}>
+  <form class="form" onsubmit={save} bind:this={form} oninput={() => (found = null)}>
+    {#if approved}<p class="saved" role="status">✓ {approved}</p>{/if}
     {#if last}
       <p class="saved" role="status">
         Receipt <b>{last.id}</b> for {last.who} saved · {kwacha(last.amount)}. Write the number on the envelope.
@@ -164,6 +206,7 @@
         </select>
       </label>
       <label>Date <input type="date" bind:value={date} max={today} required /></label>
+      <ServiceHint meetings={data.meetings} {service} {date} onuse={(x) => (picked = x)} />
     </div>
     <ProjectPick bind:this={project} {data} {fund} {today} />
     {#if openPledges.length}
@@ -178,6 +221,14 @@
       </label>
     {/if}
     <label class="stack">Notes <input bind:value={note} autocomplete="off" maxlength="500" /></label>
+    {#if found}<Double
+        {data}
+        {uid}
+        {found}
+        onapproved={(m) => ((last = null), (approved = m), nextPerson())}
+        onsave={saveAnyway}
+        ondrop={nextPerson}
+      />{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="actions">
       <button type="button" class="btn" onclick={onclose}>Done</button>

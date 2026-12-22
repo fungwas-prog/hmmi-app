@@ -146,7 +146,7 @@ export const GUIDE: GuideTopic[] = [
     id: 'checkin',
     icon: 'checkin',
     title: 'Check-In (ushers)',
-    for: ['usher', 'deacon', 'elder'],
+    for: ['usher', 'deacon'],
     steps: [
       'Choose the meeting, search the name and tap to check them in. Tap again within 10 seconds to undo.',
       'Something not in the list (a brick piling, a clean-up)? Choose “+ Add an activity…”, give its name and times, and take attendance for it. Planner events appear on their day by themselves.',
@@ -176,6 +176,7 @@ export const GUIDE: GuideTopic[] = [
     title: 'People and families',
     for: ['usher', 'deacon', 'elder'],
     steps: [
+      '+ Member / Visitor adds someone new.',
       'Open a person to edit their details, photo and status. History shows every change.',
       'Names to check: a title alone (“Bana”), one name only (“Kalenga”) or “Bana / Bashi X” (the mother or father of X), each with who it might be. Open it and give the full name; if it is someone already on the roll, merge the two (Same person?). Ushers and Elders merge: the ushers keep the register.',
       'Families: create a family, add its members and their roles (head, spouse, child…).',
@@ -192,7 +193,8 @@ export const GUIDE: GuideTopic[] = [
     steps: [
       'Finance has four views: Overview, Receipts, Payments and Pledges. Overview shows what came in, what is still promised, what was paid out, cash in hand and what is free to approve.',
       'Receipts: record each gift (member or giver, fund, amount, method). The app numbers receipts; send one on WhatsApp. Record the service collection by fund, with who counted and who checked it: choose both names from the list.',
-      'Every amount is confirmed by someone who did not record it: a second Treasurer here, or an Elder or either person named on the collection (Approvals › Money received, to confirm). Entries from other weeks that still wait are listed at the top of Receipts. If two entries look the same, the app says so: void the double.',
+      'Every amount is confirmed by someone who did not record it: a second Treasurer here, or an Elder or either person named on the collection (Approvals › Money received, to confirm). Entries from other weeks that still wait are listed at the top of Receipts. If you enter an amount that is already recorded, the app stops you: approve the other Treasurer’s entry instead. Two Treasurers who each entered the same collection with no signal are paired when the phones are back online: the second entry counts as the approval, and the amount is counted once.',
+      'The service follows the date you enter. If you choose one that is not held that day, the app says so and offers the right one.',
       'Payments: requests that are approved and waiting to be paid. Pay one only when the cash is there, with the method and reference. You never pay your own request.',
       'Pledges: + Pledge records a promise to give. A receipt recorded “Towards a pledge” counts against it once the receipt is confirmed.',
       'A gift for a project: choose it under “For a project”, or start a new one there (with its Project lead). Once the gift is confirmed, the project shows it.',

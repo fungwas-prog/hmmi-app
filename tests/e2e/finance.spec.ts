@@ -269,15 +269,29 @@ test('an Elder, or a witness named on it, confirms a collection from last week; 
     await expect(col).toHaveCount(0);
   };
   await collect('174');
-  await collect('174');
+  // The same again: the app stops her, and she says it is different money.
+  await page.getByRole('button', { name: '+ Collection' }).click();
+  const again = page.getByRole('dialog', { name: 'New collection (counted offering)' });
+  await again.getByLabel('Date').fill(lastWeek);
+  await again.getByLabel('Amount (K)').fill('174');
+  await again.getByLabel('Counted by').fill('Ruth Annan');
+  await again.getByLabel('Verified by').fill('Someone Else');
+  await press(again.getByRole('button', { name: 'Save collection' }));
+  await expect(again.getByTestId('double')).toContainText('recorded by you');
+  await expect(again.getByRole('button', { name: 'It is different money: save it' })).toBeInViewport({ ratio: 1 });
+  await expect(again.getByTestId('double')).toContainText('It needs someone else to approve it');
+  if (shots) await page.screenshot({ path: `${shots}/double-mine.png`, scale: 'css' });
+  await again.getByRole('button', { name: 'It is different money: save it' }).click();
+  await expect(again).toHaveCount(0);
   await collect('88');
+  await collect('91');
   // From another week, yet in sight at once; her own, so nothing to approve.
   const old = page.getByTestId('waiting-elsewhere');
-  await expect(old.getByTestId('entry')).toHaveCount(3);
+  await expect(old.getByTestId('entry')).toHaveCount(4);
   await expect(old.getByRole('button', { name: '✓ Approve' })).toHaveCount(0);
   await expect
     .poll(async () => (await readAll('contributions')).filter((d) => d.data.date === lastWeek).length)
-    .toBe(3);
+    .toBe(4);
 
   const open = async (email: string) => {
     const ctx = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: 390, height: 844 } });
@@ -289,7 +303,7 @@ test('an Elder, or a witness named on it, confirms a collection from last week; 
   const ruth = await open('ruth@example.com');
   await ruth
     .getByTestId('waiting')
-    .getByRole('button', { name: /3 amounts received to confirm/ })
+    .getByRole('button', { name: /4 amounts received to confirm/ })
     .click();
   const cards = ruth.getByTestId('to-confirm');
   await expect(cards).toHaveCount(3);
@@ -298,34 +312,54 @@ test('an Elder, or a witness named on it, confirms a collection from last week; 
   await expect(ruth.getByTestId('money-in').getByRole('status')).toContainText('confirmed: K 88.00');
   await expect(cards).toHaveCount(2);
 
-  // The Elder: the two alike are pointed out, and take a second tap. No giver's name anywhere.
+  // The Elder: the two alike are one card, confirmed once. No giver's name anywhere.
   const eli = await open('eli@example.com');
   await openTab(eli, 'Approvals');
   const box = eli.getByTestId('money-in');
   const alike = box.getByTestId('to-confirm').filter({ hasText: 'K 174.00' });
-  await expect(alike).toHaveCount(2);
-  await expect(alike.first()).toContainText('Looks the same as C');
+  await expect(alike).toHaveCount(1);
+  await expect(alike).toContainText('The same amount is entered twice');
   await expect(box).not.toContainText(/Ann Banda|Banda family|Visiting|Bwalya/);
   if (shots) await eli.screenshot({ path: `${shots}/eli.png`, fullPage: true });
-  await alike.first().getByRole('button', { name: '✓ Confirm the amount' }).click();
-  await alike.first().getByRole('button', { name: 'Not a double: confirm it' }).click();
-  await expect(alike).toHaveCount(1);
+  await alike.getByRole('button', { name: '✓ Yes: confirm it once' }).click();
+  await expect(box.getByRole('status')).toContainText('confirmed: K 174.00, counted once');
+  await expect(alike).toHaveCount(0);
 
-  // The second Treasurer finds the double at the top of Receipts, and voids it.
+  // The second Treasurer enters what is already there: asked to approve it instead.
   const pat = await open('pat@example.com');
   await openTab(pat, 'Finance');
   await view(pat, 'Receipts');
-  const left = pat.getByTestId('waiting-elsewhere').getByTestId('entry');
-  await expect(left).toHaveCount(1);
-  await expect(left).toContainText('Looks the same as C');
-  if (shots) await pat.screenshot({ path: `${shots}/pat.png` });
-  await left.getByRole('button', { name: 'Void…' }).click();
-  const v = pat.getByRole('dialog', { name: /^Void C/ });
-  await v.getByRole('textbox').fill('Entered twice');
-  await press(v.getByRole('button', { name: 'Void it' }));
+  await expect(pat.getByTestId('waiting-elsewhere').getByTestId('entry')).toHaveCount(1);
+  await pat.getByRole('button', { name: '+ Collection' }).click();
+  const col = pat.getByRole('dialog', { name: 'New collection (counted offering)' });
+  await col.getByLabel('Date').fill('2026-12-05');
+  await col.getByLabel('Service').selectOption('Midweek Service');
+  await expect(col.getByTestId('service-hint')).toContainText('that day is the Sabbath Service');
+  await expect(col.getByTestId('service-hint')).toBeInViewport({ ratio: 1 });
+  if (shots) await pat.screenshot({ path: `${shots}/hint.png`, scale: 'css' });
+  await col.getByRole('button', { name: 'Use Sabbath Service' }).click();
+  await expect(col.getByLabel('Service')).toHaveValue('Sabbath Service');
+  await pat.keyboard.press('Escape');
+  await pat.getByRole('button', { name: '+ Collection' }).click();
+  await col.getByLabel('Date').fill(lastWeek);
+  await col.getByLabel('Amount (K)').fill('91');
+  await col.getByLabel('Counted by').fill('Ruth Annan');
+  await col.getByLabel('Verified by').fill('Pat Admin');
+  await press(col.getByRole('button', { name: 'Save collection' }));
+  await expect(col.getByRole('button', { name: '✓ Approve theirs' })).toBeInViewport({ ratio: 1 });
+  await expect(col.getByTestId('service-hint')).toHaveCount(0);
+  await expect(col.getByTestId('double')).toContainText('recorded by another Treasurer');
+  if (shots) await pat.screenshot({ path: `${shots}/double.png`, scale: 'css' });
+  await col.getByRole('button', { name: '✓ Approve theirs' }).click();
+  await expect(col).toHaveCount(0);
   await expect(pat.getByTestId('waiting-elsewhere')).toHaveCount(0);
   const kept = (await readAll('contributions')).filter((d) => d.data.date === lastWeek).map((d) => d.data);
   expect(
     kept.map((d) => `${d.amount} ${d.status} ${d.reviewedAs ?? ''} ${d.reviewedName ?? ''}`.trim()).sort(),
-  ).toEqual(['174 approved elder Eli Elder', '174 rejected', '88 approved witness Ruth Annan']);
+  ).toEqual([
+    '174 approved elder Eli Elder',
+    '174 rejected  Eli Elder',
+    '88 approved witness Ruth Annan',
+    '91 approved treasurer Pat Admin',
+  ]);
 });

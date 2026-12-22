@@ -7,6 +7,7 @@
  */
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { settleDoubles } from './doubles.js';
 import { claimsFrom } from '../../shared/roles.js';
 import { rulesFrom } from '../../shared/approvals.js';
 import { treasurySummary, type Pledge } from '../../shared/treasury.js';
@@ -57,6 +58,8 @@ export async function recomputeTreasury() {
 export const refreshTreasury = onCall({ region: 'africa-south1', maxInstances: 5 }, async (req) => {
   if (!req.auth) throw new HttpsError('unauthenticated', 'Please sign in.');
   if (!claimsFrom(req.auth.token as Record<string, unknown>)) throw new HttpsError('permission-denied', 'No access.');
+  // An entry sent late from a phone may be the second count of one already here.
+  await settleDoubles().catch((e: unknown) => console.warn('Doubles not settled', e));
   const summary = await recomputeTreasury();
   return { ok: true, summary };
 });

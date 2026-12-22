@@ -6,6 +6,7 @@
   import PersonSheet from './PersonSheet.svelte';
   import FamilySheet from './FamilySheet.svelte';
   import MergeSheet from './MergeSheet.svelte';
+  import AddPersonDialog from '../checkin/AddPersonDialog.svelte';
   import NamesCheck from './NamesCheck.svelte';
   import { callName } from '../../../shared/duplicates';
   import { findDuplicates, namesToCheck, pairKey, type DupPair } from '../../../shared/duplicates';
@@ -32,6 +33,7 @@
   // Names to check (a title alone, one name, Bana / Bashi), for the ushers to complete.
   const checks = $derived(namesToCheck(data.people.filter((p) => p.status !== 'deceased')));
   let checking = $state(false);
+  let adding = $state(false);
   // An Elder deciding whether two records from the list are one person.
   let mergePair = $state<DupPair[] | null>(null);
 
@@ -104,6 +106,8 @@
     />
   </label>
 
+  <button class="btn add" onclick={() => (adding = true)}>+ Member / Visitor</button>
+
   {#if merger && duplicates.length}
     <button class="dups" onclick={() => (reviewing = true)}>
       Possible duplicates ({duplicates.length}) — review
@@ -175,6 +179,16 @@
     person={open}
     onclose={(msg) => {
       open = null;
+      say(msg);
+    }}
+  />
+{/if}
+
+{#if adding}
+  <AddPersonDialog
+    {sync}
+    onclose={(msg) => {
+      adding = false;
       say(msg);
     }}
   />
@@ -270,6 +284,9 @@
     border: 1px solid var(--c-border);
     border-radius: var(--radius);
     background: var(--c-surface);
+  }
+  .add {
+    margin-top: 0.75rem;
   }
   .dups {
     width: 100%;

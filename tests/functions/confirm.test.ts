@@ -29,7 +29,8 @@ async function phone(name: string) {
     uid: auth.currentUser!.uid,
     call: httpsCallable(fns, 'setAccess'),
     list: async () => (await httpsCallable<unknown, { entries: ToConfirm[] }>(fns, 'moneyToConfirm')({})).data.entries,
-    confirm: (id: string, amount: number) => httpsCallable(fns, 'confirmMoney')({ id, amount }),
+    confirm: (id: string, amount: number, doubles?: string[]) =>
+      httpsCallable(fns, 'confirmMoney')({ id, amount, ...(doubles ? { doubles } : {}) }),
   };
 }
 type Phone = Awaited<ReturnType<typeof phone>>;
@@ -131,5 +132,70 @@ describe('confirming money received', () => {
     await at.eli!.confirm('R2026-AAAA5', 500);
     expect(await read('contributions/R2026-AAAA5')).toMatchObject({ status: 'approved', reviewedAs: 'elder' });
     expect(await read('treasury/summary')).toMatchObject({ received: 674, unconfirmed: 234 });
+  });
+});
+
+describe('one amount entered twice', () => {
+  const counted = { kind: 'collection', countedBy: 'Ann One', verifiedBy: 'Ben Two' };
+
+  it('is confirmed once: the double is set aside and the service put right', async () => {
+    const e = { ...base, ...counted, amount: 80, service: 'Midweek Service', createdBy: at.tom!.uid };
+    await seed('contributions/C2026-BBBB2', e);
+    await seed('contributions/C2026-BBBB3', e);
+    await seed('contributions/C2026-BBBB4', { ...e, amount: 81 });
+    const mine = (await at.eli!.list()).find((x) => x.id === 'C2026-BBBB2');
+    // 19 December 2026 was a Saturday.
+    expect(mine).toMatchObject({ twins: ['C2026-BBBB3'], confirmed: [], serviceFix: 'Sabbath Service' });
+    // Only what is truly the same may be set aside, and not by whoever recorded it.
+    await expect(at.eli!.confirm('C2026-BBBB2', 80, ['C2026-BBBB4'])).rejects.toMatchObject({
+      code: 'functions/failed-precondition',
+    });
+    await expect(at.tom!.confirm('C2026-BBBB2', 80, ['C2026-BBBB3'])).rejects.toMatchObject({
+      code: 'functions/permission-denied',
+    });
+    await at.eli!.confirm('C2026-BBBB2', 80, ['C2026-BBBB3']);
+    expect(await read('contributions/C2026-BBBB2')).toMatchObject({
+      status: 'approved',
+      service: 'Sabbath Service',
+      reviewedAs: 'elder',
+    });
+    expect(await read('contributions/C2026-BBBB3')).toMatchObject({
+      status: 'rejected',
+      doubleOf: 'C2026-BBBB2',
+      reviewNote: 'Entered twice: the same as C2026-BBBB2',
+    });
+  });
+
+  it('by two Treasurers: the second entry is the approval of the first', async () => {
+    const e = { ...base, ...counted, amount: 90, service: 'Sabbath Service' };
+    await seed('contributions/C2026-CCCC2', { ...e, createdBy: at.tom!.uid, tapAt: new Date(1000) });
+    await seed('contributions/C2026-CCCC3', {
+      ...e,
+      createdBy: at.admin!.uid,
+      countedBy: 'ben two ',
+      verifiedBy: 'Ann One',
+      tapAt: new Date(2000),
+    });
+    // Said to be different money, by the same person, or with other names: left alone.
+    const f = { ...e, amount: 91 };
+    await seed('contributions/C2026-DDDD2', { ...f, createdBy: at.tom!.uid });
+    await seed('contributions/C2026-DDDD3', { ...f, createdBy: at.admin!.uid, separate: true });
+    const g = { ...e, amount: 92 };
+    await seed('contributions/C2026-EEEE2', { ...g, createdBy: at.tom!.uid });
+    await seed('contributions/C2026-EEEE3', { ...g, createdBy: at.tom!.uid });
+    const h = { ...e, amount: 93 };
+    await seed('contributions/C2026-FFFF2', { ...h, createdBy: at.tom!.uid });
+    await seed('contributions/C2026-FFFF3', { ...h, createdBy: at.admin!.uid, countedBy: 'Someone Else' });
+
+    const left = (await at.eli!.list()).map((x) => x.id);
+    expect(left).not.toContain('C2026-CCCC2');
+    expect(left).toEqual(expect.arrayContaining(['C2026-DDDD2', 'C2026-EEEE2', 'C2026-EEEE3', 'C2026-FFFF2']));
+    expect(await read('contributions/C2026-CCCC2')).toMatchObject({
+      status: 'approved',
+      reviewedBy: at.admin!.uid,
+      reviewedName: 'admin Person',
+      reviewedAs: 'treasurer',
+    });
+    expect(await read('contributions/C2026-CCCC3')).toMatchObject({ status: 'rejected', doubleOf: 'C2026-CCCC2' });
   });
 });

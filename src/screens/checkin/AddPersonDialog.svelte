@@ -15,10 +15,10 @@
 
   let {
     sync,
-    svc,
-    canCheckIn,
+    svc = null,
+    canCheckIn = false,
     onclose,
-  }: { sync: SyncEngine; svc: Service; canCheckIn: boolean; onclose: (msg?: string) => void } = $props();
+  }: { sync: SyncEngine; svc?: Service | null; canCheckIn?: boolean; onclose: (msg?: string) => void } = $props();
 
   let p = $state<NewPerson>({ kind: 'visitor', first: '', last: '', gender: null, phone: '', knownAs: '' });
   let details = $state<PersonDetails>(emptyDetails());
@@ -102,7 +102,7 @@
       </fieldset>
     </details>
 
-    {#if canCheckIn}
+    {#if canCheckIn && svc}
       <label class="check">
         <input type="checkbox" bind:checked={checkInNow} /> Check them in to today's {svc.meeting.name}
       </label>

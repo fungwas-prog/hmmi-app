@@ -749,6 +749,11 @@ describe('finance', () => {
   });
 
   it('refuses a second write to the same number, so a retried receipt is not counted twice', async () => {
+    // Different money from an entry that looks the same: only ever said, never denied.
+    const sep = (id: string, separate: unknown) =>
+      setDoc(doc(treasurer(), `contributions/${id}`), contribution('u-tr1', id, { separate }));
+    await assertSucceeds(sep('R2026-SEPA2', true));
+    await assertFails(sep('R2026-SEPA3', 'yes'));
     await assertSucceeds(setDoc(doc(treasurer(), 'contributions/R2026-TWICE'), contribution('u-tr1', 'R2026-TWICE')));
     await assertFails(setDoc(doc(treasurer(), 'contributions/R2026-TWICE'), contribution('u-tr1', 'R2026-TWICE')));
   });

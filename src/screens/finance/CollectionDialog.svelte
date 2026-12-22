@@ -1,12 +1,19 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import Modal from '../../lib/Modal.svelte';
-  import { METHODS, incomeFunds, kwacha, parseAmount } from '../../../shared/finance';
+  import { METHODS, incomeFunds, kwacha, parseAmount, type Entry } from '../../../shared/finance';
   import type { FinanceData } from '../../lib/data/finance.svelte';
+  import Double from './Double.svelte';
+  import ServiceHint from './ServiceHint.svelte';
   import ProjectPick from './ProjectPick.svelte';
   import { recall, remember, serviceFor } from './remember';
 
-  let { data, today, onclose }: { data: FinanceData; today: string; onclose: (msg?: string) => void } = $props();
+  let {
+    data,
+    uid,
+    today,
+    onclose,
+  }: { data: FinanceData; uid: string; today: string; onclose: (msg?: string) => void } = $props();
 
   const funds = $derived(incomeFunds(data.funds));
   // Starting values; the person changes them from here.
@@ -24,6 +31,17 @@
   let error = $state('');
   let busy = $state(false);
   let project: ProjectPick;
+  // The same money already entered, and whether this person said it is different money.
+  let found = $state<Entry | null>(null);
+  let separate = false;
+  let checked = false;
+  let form: HTMLFormElement;
+  function saveAnyway(different: boolean) {
+    found = null;
+    checked = true;
+    separate = different;
+    form.requestSubmit();
+  }
 
   // Chosen from the roll, they may confirm the amount in the app (one name, one person).
   const onRollId = (name: string) => {
@@ -42,6 +60,14 @@
       return void (error = 'Two people count the offering: enter both names');
     if (countedBy.trim().toLowerCase() === verifiedBy.trim().toLowerCase())
       return void (error = 'The person who verifies should not be the one who counted');
+    if (!checked) {
+      found = data.sameAs(
+        { kind: 'collection', date, fund, amount: amt, method, service, reference: reference.trim() },
+        uid,
+      );
+      if (found) return;
+    }
+    checked = false;
     busy = true;
     // The names may still be arriving (Finance just opened): the two are matched to the roll.
     for (let i = 0; i < 50 && !data.ready && navigator.onLine; i++) await new Promise((r) => setTimeout(r, 100));
@@ -64,13 +90,14 @@
       countedById: onRollId(countedBy),
       verifiedById: onRollId(verifiedBy),
       planId: proj.planId,
+      separate,
     });
-    onclose(`Collection ${id} saved · ${kwacha(amt)}`);
+    onclose(`Collection ${id} saved · ${kwacha(amt)}. Someone else now confirms it.`);
   }
 </script>
 
 <Modal title="New collection (counted offering)" onclose={() => onclose()}>
-  <form class="form" onsubmit={save}>
+  <form class="form" onsubmit={save} bind:this={form} oninput={() => (found = null)}>
     <div class="grid">
       <label>
         Service
@@ -79,6 +106,7 @@
         </select>
       </label>
       <label>Date <input type="date" bind:value={date} max={today} required /></label>
+      <ServiceHint meetings={data.meetings} {service} {date} onuse={(x) => (picked = x)} />
       <label>
         Category
         <select bind:value={fund}>
@@ -110,6 +138,14 @@
         Not found on the roll as one person: {unknown.join(', ')}. They will not be able to confirm it in the app.
       </p>
     {/if}
+    {#if found}<Double
+        {data}
+        {uid}
+        {found}
+        onapproved={(m) => onclose(m)}
+        onsave={saveAnyway}
+        ondrop={() => onclose()}
+      />{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="actions">
       <button type="button" class="btn" onclick={() => onclose()}>Cancel</button>

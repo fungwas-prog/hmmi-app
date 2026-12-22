@@ -96,6 +96,20 @@ export function serviceOn<M extends Pick<Meeting, 'days' | 'label'>>(meetings: M
   return held.find((m) => !m.label) ?? held[0] ?? null;
 }
 
+/**
+ * The right service for a date when the one written down is not held that day (Midweek
+ * Service on a Saturday: the Sabbath Service). Null when it is right, or there is no telling.
+ */
+export function serviceFix<M extends Pick<Meeting, 'name' | 'days' | 'label' | 'attendance'>>(
+  meetings: M[],
+  service: string | null | undefined,
+  date: string,
+): string | null {
+  const m = meetings.find((x) => x.name === service);
+  if (!m || !m.days.length || m.days.includes(weekday(date))) return null;
+  return serviceOn(meetings.filter(takesAttendance), date)?.name ?? null;
+}
+
 /** The next regular service after a date (+1), or the last one before it (-1). */
 export function serviceNear<M extends Pick<Meeting, 'days' | 'label'>>(
   meetings: M[],
