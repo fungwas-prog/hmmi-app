@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { here } from '../../lib/device';
   import Icon from '../../lib/Icon.svelte';
   import type { SyncEngine } from '../../lib/sync/engine';
   import type { Mark, Person } from '../../lib/data/checkin.svelte';
@@ -19,7 +20,7 @@
   // svelte-ignore state_referenced_locally
   let note = $state(mark?.state === 'away' ? (mark.note ?? '') : '');
   let error = $state('');
-  const saved = () => (navigator.onLine ? '' : ' — saved on this phone');
+  const saved = () => (navigator.onLine ? '' : ` — saved on ${here}`);
 
   async function save() {
     if (!reason) {

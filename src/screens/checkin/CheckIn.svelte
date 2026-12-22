@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { here as thisDevice } from '../../lib/device';
   import Loading from '../../lib/Loading.svelte';
   import Icon from '../../lib/Icon.svelte';
   import { onDestroy } from 'svelte';
@@ -176,7 +177,7 @@
     await checkIn(sync, svc, p.id, p.name);
     const offline = !navigator.onLine;
     say(
-      offline ? `${p.name} saved on this phone — sent when the signal returns` : `✓ ${p.name} checked in`,
+      offline ? `${p.name} saved on ${thisDevice} — sent when the signal returns` : `✓ ${p.name} checked in`,
       () => undo(p),
       p,
     );
@@ -209,7 +210,7 @@
   async function undo(p: Person) {
     toast = null;
     await undoCheckIn(sync, svc, p.id, p.name);
-    say(navigator.onLine ? 'Check-in removed' : 'Check-in removed — saved on this phone');
+    say(navigator.onLine ? 'Check-in removed' : `Check-in removed — saved on ${thisDevice}`);
   }
 
   let awayFor = $state<Person | null>(null);
@@ -295,7 +296,7 @@
 
   {#if data.fromCache && data.ready}
     <p class="offline" role="status">
-      Working offline. Anything you do here is kept on this phone and sent when the signal returns.
+      Working offline. Anything you do here is kept on {thisDevice} and sent when the signal returns.
     </p>
   {/if}
 

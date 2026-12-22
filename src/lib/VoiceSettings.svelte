@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { here } from './device';
   /**
    * The reading voice (Bible and Study share it), and the voices to download (web app).
    * A downloaded voice is the most natural and works with no signal; it is large, so it is
@@ -74,7 +75,7 @@
   async function remove(id: string) {
     await removeVoice(id);
     await refreshDownloaded();
-    message = 'Removed from this phone.';
+    message = `Removed from ${here}.`;
   }
 
   let trying: Reading | null = null;
@@ -127,7 +128,7 @@
           <b>Character voices</b> — the narrator, Jesus, God and each person who speaks, in their own voice (KJV and
           BSB).
           {#if !native && !hasCast && speech.offered.some((v) => v.cast)}
-            Download “Character voices” below for 109 natural voices; until then, this phone’s voices are used.
+            Download “Character voices” below for 109 natural voices; until then, {here}’s own voices are used.
           {/if}
         </span>
       </label>
@@ -138,8 +139,7 @@
 
   {#if native}
     <p class="hint">
-      The app uses this phone’s own voices. More natural ones can be added in the phone’s settings (Text-to-speech
-      output).
+      The app uses {here}’s own voices. More natural ones can be added in the phone’s settings (Text-to-speech output).
     </p>
   {:else if speech.offered.length}
     <h3>Voices to download</h3>

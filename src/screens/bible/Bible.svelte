@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { here } from '../../lib/device';
   import { immerse, readingMode } from '../../lib/reading.svelte';
   import Icon from '../../lib/Icon.svelte';
   import { onDestroy, tick, untrack } from 'svelte';
@@ -328,7 +329,7 @@
         ? 'Connect to the internet to save for offline'
         : failed > 0
           ? `Saved, except ${failed} that could not be downloaded`
-          : 'Saved on this phone for offline use';
+          : `Saved on ${here} for offline use`;
   }
 </script>
 
@@ -419,7 +420,7 @@
     <p class="hint" aria-busy="true">Opening {BOOKS[bookNo - 1]} {chapter}…</p>
   {:else if missing}
     <p class="hint" role="alert">
-      No internet, and this book is not saved on this phone. Tap “Save the {tr} for offline” below next time you are online.
+      No internet, and this book is not saved on {here}. Tap “Save the {tr} for offline” below next time you are online.
     </p>
   {:else}
     <!-- A swipe is a second way: the arrows above do the same by tap or keyboard. -->
@@ -456,7 +457,7 @@
 
   <details class="offline">
     <summary>
-      On this phone: {bibleContent.saved[tr] ?? 0} of {total?.books ?? 66} books ({tr})
+      On {here}: {bibleContent.saved[tr] ?? 0} of {total?.books ?? 66} books ({tr})
     </summary>
     {#if bibleContent.saving}
       <p aria-live="polite">Saving… {bibleContent.saving.done} / {bibleContent.saving.total}</p>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { here } from './device';
   /**
    * A service's notes as a study to read: a full-screen page over Home or the Library,
    * with sections to jump to, Bible references that open the passage, a text size that
@@ -506,7 +507,7 @@
 
         <section class="part journal" data-part="journal" aria-labelledby="journal-title">
           <h3 id="journal-title">My reflections</h3>
-          <p class="private">Kept only on this phone, and removed when you sign out.</p>
+          <p class="private">Kept only on {here}, and removed when you sign out.</p>
           {#each study.takeaways as t, i (i)}
             <label class="stack">
               <span>{plain(t)} — how will I live this out?</span>

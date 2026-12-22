@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { here } from '../../lib/device';
   import Icon from '../../lib/Icon.svelte';
   import { onDestroy } from 'svelte';
   import { BOOK_TAG, FROM_PRINT, tunePath, type Entry } from '../../../shared/hymns';
@@ -123,7 +124,7 @@
     if (!buf) {
       error = navigator.onLine
         ? 'Could not download the music. Check the internet.'
-        : 'No internet, and this tune is not saved on this phone yet. Tap “Save all tunes” next time you are online.';
+        : `No internet, and this tune is not saved on ${here} yet. Tap “Save all tunes” next time you are online.`;
       return;
     }
     try {

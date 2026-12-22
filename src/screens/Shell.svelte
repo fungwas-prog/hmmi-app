@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { device, here } from '../lib/device';
   import { THEMES, theme } from '../lib/theme.svelte';
   import TestCopyNotice from '../lib/TestCopyNotice.svelte';
   import type { User } from 'firebase/auth';
@@ -112,7 +113,7 @@
     if (push) {
       await disablePush();
       push = false;
-      pushMsg = 'Notifications are off for this phone.';
+      pushMsg = `Notifications are off for ${here}.`;
     } else {
       pushMsg = 'Turning on…';
       pushMsg = await enablePush();
@@ -216,7 +217,7 @@
       <button class="help-btn" onclick={() => (showHelp = true)} aria-label="Help for this page" title="Help">
         <span class="q" aria-hidden="true">?</span>
       </button>
-      <button class="dot" onclick={() => (showOutbox = true)} aria-label="Changes on this phone">
+      <button class="dot" onclick={() => (showOutbox = true)} aria-label="Changes on {here}">
         <SyncDot />{#if connection.pending > 0}<span class="count">{connection.pending}</span>{/if}
       </button>
     </div>
@@ -388,7 +389,7 @@
         {/if}
         <section class="card" aria-labelledby="look-title">
           <h2 id="look-title">Look</h2>
-          <p class="muted">Choose how the app looks on this phone. It changes at once.</p>
+          <p class="muted">Choose how the app looks on {here}. It changes at once.</p>
           <div class="looks" role="radiogroup" aria-label="Look">
             {#each THEMES as t (t.id)}
               <button
@@ -412,7 +413,7 @@
               Announcements, and anything waiting for you: requests for money, care requests, news on your own requests.
             </p>
             <button class="btn" class:btn-primary={!push} onclick={togglePush}>
-              {push ? 'Turn off on this phone' : 'Turn on notifications'}
+              {push ? `Turn off on ${here}` : 'Turn on notifications'}
             </button>
             {#if pushMsg}<p role="status">{pushMsg}</p>{/if}
           </section>
@@ -430,11 +431,15 @@
             <button class="btn" onclick={signOut} disabled={signingOut}>
               {signingOut ? 'Signing out…' : 'Sign out'}
             </button>
-            <p class="muted">Signing out removes your data from this phone or computer.</p>
+            <p class="muted">Signing out removes your data from {here}.</p>
           </div>
           <div class="acct">
             <button class="btn" onclick={everywhere} disabled={signingOut}>
-              {sureEverywhere ? 'Sure? Sign out everywhere' : 'Sign out on all my phones'}
+              {sureEverywhere
+                ? 'Sure? Sign out everywhere'
+                : device === 'phone'
+                  ? 'Sign out on all my phones'
+                  : 'Sign out everywhere'}
             </button>
             <p class="muted">Lost a phone? Each phone removes your data the next time it is online.</p>
           </div>

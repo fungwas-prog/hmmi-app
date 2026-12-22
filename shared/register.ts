@@ -17,8 +17,8 @@ export function trendOf(came: readonly boolean[]): Trend | null {
 }
 
 export const TREND_LABEL: Record<Trend, string> = {
-  up: '↗ coming more',
-  down: '↘ coming less',
+  up: '↗ coming more often',
+  down: '↘ coming less often',
   steady: '→ steady',
 };
 

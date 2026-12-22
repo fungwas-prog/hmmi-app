@@ -197,7 +197,7 @@
       <p class="muted">{CARE_KINDS[kind].team}.</p>
       <label class="stack">
         Details
-        <textarea bind:value={body} rows="4" maxlength="2000"></textarea>
+        <textarea bind:value={body} rows="4" maxlength="2000" oninput={() => (askError = '')}></textarea>
       </label>
       {#if kind === 'prayer'}
         <label class="check"><input type="checkbox" bind:checked={confidential} /> Confidential (Elders only)</label>

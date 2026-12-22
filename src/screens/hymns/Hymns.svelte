@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { here } from '../../lib/device';
   import { untrack } from 'svelte';
   import { AUTO_KEY, autoDownload } from '../../lib/content/background';
   import {
@@ -96,7 +97,7 @@
         ? 'Connect to the internet (with Data Saver off) to save the music.'
         : failed > 0
           ? `Saved, except ${failed} that could not be downloaded.`
-          : 'Saved on this phone for offline use.';
+          : `Saved on ${here} for offline use.`;
   }
   const totalTunes = $derived(
     hymnsContent.manifest
@@ -272,11 +273,11 @@
     {/if}
 
     <details class="offline">
-      <summary>Music on this phone: {Math.min(hymnsContent.tunesSaved, totalTunes)} of {totalTunes} tunes</summary>
+      <summary>Music on {here}: {Math.min(hymnsContent.tunesSaved, totalTunes)} of {totalTunes} tunes</summary>
       <p>
-        The words of every hymn are already on this phone. Tunes are kept once played; save them all now to play any
-        hymn without internet (about {hymnsContent.manifest ? Math.round(hymnsContent.manifest.tunes.bytes / 1e6) : 14} MB,
-        favourites first). Best done on Wi-Fi.
+        The words of every hymn are already on {here}. Tunes are kept once played; save them all now to play any hymn
+        without internet (about {hymnsContent.manifest ? Math.round(hymnsContent.manifest.tunes.bytes / 1e6) : 14} MB, favourites
+        first). Best done on Wi-Fi.
       </p>
       {#if hymnsContent.saving}
         <p aria-live="polite">Saving… {hymnsContent.saving.done} / {hymnsContent.saving.total}</p>

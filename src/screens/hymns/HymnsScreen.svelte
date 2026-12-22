@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { here } from '../../lib/device';
   import Loading from '../../lib/Loading.svelte';
   import { onDestroy } from 'svelte';
   import { getDb } from '../../lib/firebase';
@@ -33,7 +34,7 @@
     <Loading label="Opening the hymnal…" />
   {:else if hymnsContent.status === 'not-on-phone'}
     <p class="muted" role="alert">
-      No internet, and the hymnal is not on this phone yet. Open Hymns once where there is a signal.
+      No internet, and the hymnal is not on {here} yet. Open Hymns once where there is a signal.
     </p>
   {:else if hymnsContent.status === 'error' || !hymnsContent.hymnal}
     <p class="muted" role="alert">Could not open the hymnal. Check the internet and try again.</p>

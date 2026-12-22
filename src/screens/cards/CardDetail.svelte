@@ -682,7 +682,7 @@
     <div class="foot">
       <MoveCard {data} {plan} {tree} card={c} {nav} />
       {#if !sure}
-        <button type="button" class="btn danger" onclick={() => (sure = true)}>Delete card</button>
+        <button type="button" class="btn small danger" onclick={() => (sure = true)}>Delete card</button>
       {:else}
         {@const n = tree.walk(id).length}
         <span>

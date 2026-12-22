@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { here } from './device';
   import { onMount } from 'svelte';
   import type { Op } from './sync/outbox';
   import { syncFor } from './sync/index.svelte';
@@ -26,12 +27,12 @@
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="outbox-title" {onclose}>
-  <h2 id="outbox-title">Changes on this phone</h2>
+  <h2 id="outbox-title">Changes on {here}</h2>
   <p class="state">
     {#if connection.sync === 'attention'}
       Something needs your attention below.
     {:else if !connection.online}
-      You are offline. Changes are kept on this phone and sent when the signal returns.
+      You are offline. Changes are kept on {here} and sent when the signal returns.
     {:else if connection.sync === 'waiting'}
       Sending changes…
     {:else}

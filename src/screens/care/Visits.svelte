@@ -197,9 +197,9 @@
     </section>
   {/if}
 
-  <section class="panel" aria-labelledby="plan-title">
+  <section class="panel" class:quiet={!coming.length} aria-labelledby="plan-title">
     <h3 id="plan-title">Planned ({coming.length})</h3>
-    {#each coming as v (v.id)}{@render visitCard(v, false)}{:else}<p class="muted">Nothing planned.</p>{/each}
+    {#each coming as v (v.id)}{@render visitCard(v, false)}{/each}
   </section>
 
   <section class="panel" aria-labelledby="who-title">
@@ -409,6 +409,18 @@
     border: 1px solid var(--c-border);
     border-radius: var(--radius);
     padding: 0.75rem 1rem;
+  }
+  /* (Nothing in it: one quiet line, so the list with work in it leads.) */
+  .panel.quiet {
+    padding-block: 0.4rem;
+    background: none;
+    border-style: dashed;
+  }
+  .panel.quiet h3 {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--c-muted);
   }
   .panel.warn {
     border-color: var(--c-bad);

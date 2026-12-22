@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { here } from './device';
   import { connection } from './connection.svelte';
 
   const label = $derived(
     connection.sync === 'attention'
       ? 'Something needs attention'
       : !connection.online
-        ? 'Offline: changes are saved on this phone and sent later'
+        ? `Offline: changes are saved on ${here} and sent later`
         : connection.sync === 'waiting'
           ? 'Sending changes'
           : 'Up to date',

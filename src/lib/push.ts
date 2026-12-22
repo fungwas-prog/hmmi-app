@@ -1,3 +1,4 @@
+import { here } from './device';
 // Push notifications on this phone: turn on (asks the phone's permission), keep the
 // token up to date, and ask the server to notify others after an action.
 import { Capacitor } from '@capacitor/core';
@@ -51,7 +52,7 @@ export async function enablePush(): Promise<string> {
     }
     await save(await token());
     localStorage.setItem(KEY, 'on');
-    return 'Notifications are on for this phone.';
+    return `Notifications are on for ${here}.`;
   } catch (e) {
     return navigator.onLine
       ? `Could not turn on notifications: ${(e as Error).message}`

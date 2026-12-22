@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { here } from '../../lib/device';
   import Loading from '../../lib/Loading.svelte';
   import Icon from '../../lib/Icon.svelte';
   /**
@@ -423,7 +424,7 @@
     <div class="bar no-print">
       <button class="btn" onclick={close}>‹ Workspace</button>
       <span class="state" role="status">
-        {saving === 'saving' ? 'Saving…' : saving === 'waiting' ? 'Saved on this phone · sends when online' : '✓ Saved'}
+        {saving === 'saving' ? 'Saving…' : saving === 'waiting' ? `Saved on ${here} · sends when online` : '✓ Saved'}
       </span>
       <span class="grow"></span>
       <button class="btn small" onclick={() => void saveVersion().then(() => (notice = 'Version saved.'))}>

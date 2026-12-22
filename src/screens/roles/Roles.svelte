@@ -277,7 +277,11 @@
         {#each d.entries as e (e.id)}{@render entry(e, false)}{/each}
       </section>
     {:else}
-      <p class="muted">Nobody on the roster yet.</p>
+      <p class="muted">
+        {roster.length
+          ? 'Every role on file has ended. Tick “Show ended roles” to see them.'
+          : 'Nobody on the roster yet.'}
+      </p>
     {/each}
   {:else}
     <section class="panel" aria-labelledby="soon-title">
