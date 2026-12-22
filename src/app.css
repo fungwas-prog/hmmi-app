@@ -189,6 +189,39 @@ textarea:focus {
   white-space: nowrap;
 }
 
+/* A table wider than the screen: a soft shadow at the edge says there is more to scroll to. */
+.hscroll {
+  overflow-x: auto;
+  background:
+    linear-gradient(to right, var(--c-surface) 40%, transparent) left / 2rem 100% no-repeat local,
+    linear-gradient(to left, var(--c-surface) 40%, transparent) right / 2rem 100% no-repeat local,
+    linear-gradient(to right, rgb(15 23 42 / 0.16), transparent) left / 0.7rem 100% no-repeat scroll,
+    linear-gradient(to left, rgb(15 23 42 / 0.16), transparent) right / 0.7rem 100% no-repeat scroll;
+}
+
+/* Still loading: a soft grey bar where the figure or line will be (never a made-up 0). */
+.skel {
+  display: inline-block;
+  min-width: 4.5rem;
+  height: 1em;
+  border-radius: 6px;
+  vertical-align: middle;
+  color: transparent;
+  background: linear-gradient(
+      90deg,
+      transparent 20%,
+      color-mix(in srgb, var(--c-surface) 70%, transparent) 50%,
+      transparent 80%
+    )
+    0 0 / 200% 100% color-mix(in srgb, var(--c-muted) 22%, var(--c-surface));
+  animation: skel 1.3s linear infinite;
+}
+@keyframes skel {
+  to {
+    background-position: -200% 0;
+  }
+}
+
 /* Forms (Add a member or visitor, the person page). */
 .form .chips {
   display: flex;

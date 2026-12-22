@@ -213,7 +213,7 @@
         </select>
       </h3>
       {#if giving.length}
-        <div class="scroll">
+        <div class="scroll hscroll">
           <table>
             <thead>
               <tr>
@@ -255,7 +255,7 @@
   <section class="panel">
     <h3>By category</h3>
     {#if sum.byFund.length}
-      <div class="scroll">
+      <div class="scroll hscroll">
         <table>
           <thead>
             <tr><th>Category</th><th class="r">Receipts</th><th class="r">Collections</th><th class="r">Total</th></tr>
@@ -412,6 +412,15 @@
     border-bottom: 1px solid var(--c-border);
     text-align: left;
     white-space: nowrap;
+  }
+  @media (max-width: 480px) {
+    table {
+      font-size: var(--text-sm);
+    }
+    th,
+    td {
+      padding: 0.4rem 0.3rem;
+    }
   }
   .r {
     text-align: right;

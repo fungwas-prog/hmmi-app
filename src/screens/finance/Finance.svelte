@@ -68,8 +68,7 @@
     gap: 0.75rem;
   }
   .views {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    display: flex;
     border: 1px solid var(--c-border);
     border-radius: var(--radius);
     overflow: hidden;
@@ -88,6 +87,11 @@
     align-items: center;
     justify-content: center;
     gap: 0.3rem;
+    /* Each as wide as its words need, sharing what is left: none slides under its neighbour. */
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 0.45rem;
+    white-space: nowrap;
   }
   .views button.on {
     background: var(--c-brand);

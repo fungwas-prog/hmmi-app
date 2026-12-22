@@ -37,7 +37,10 @@
 
 <div class="tiles">
   {#each tiles as [label, n, id] (id)}
-    <div class="tile" data-testid="tile-{id}"><span>{label}</span><b class:neg={n < 0}>{kwacha(n)}</b></div>
+    <div class="tile" data-testid="tile-{id}">
+      <span>{label}</span>
+      {#if money.summaryReady}<b class:neg={n < 0}>{kwacha(n)}</b>{:else}<b class="skel" aria-busy="true">K</b>{/if}
+    </div>
   {/each}
 </div>
 
@@ -73,7 +76,7 @@
 {#if projects.length}
   <section class="panel">
     <h3>By project</h3>
-    <div class="scroll">
+    <div class="scroll hscroll">
       <table>
         <thead>
           <tr><th>Project</th><th class="r">Money in</th><th class="r">Paid out</th><th class="r">Approved</th></tr>

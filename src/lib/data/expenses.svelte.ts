@@ -88,6 +88,8 @@ export class ExpensesData {
   /** The church's approval rules, and the Treasury summary (how much is free). */
   rules = $state<ApprovalRules>(DEFAULT_RULES);
   summary = $state<TreasurySummary>(EMPTY_SUMMARY);
+  /** The summary has come (until then its figures are not shown as 0). */
+  summaryReady = $state(false);
   /** The church's departments, and those this person serves in (to fill in a request). */
   departments = $state<string[]>([]);
   mine = $state<string[]>([]);
@@ -144,8 +146,11 @@ export class ExpensesData {
       ),
       onSnapshot(
         doc(db, 'treasury', 'summary'),
-        (snap) => (this.summary = summaryFrom(snap.data())),
-        () => {},
+        (snap) => {
+          this.summary = summaryFrom(snap.data());
+          this.summaryReady = true;
+        },
+        () => (this.summaryReady = true),
       ),
       onSnapshot(
         doc(db, 'config', 'finance'),

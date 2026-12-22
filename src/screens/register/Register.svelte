@@ -25,6 +25,12 @@
   );
   const thisWeek = $derived(weekStart(today));
   const endWeek = $derived(addDays(thisWeek, 7 * offset));
+  /** Opens on the latest weeks (they are at the right), each time the weeks shown change. */
+  function latest(el: HTMLElement, _weeks: string[]) {
+    const go = () => requestAnimationFrame(() => (el.scrollLeft = el.scrollWidth));
+    go();
+    return { update: go };
+  }
   const weeks = $derived(Array.from({ length: n }, (_, i) => addDays(endWeek, -7 * (n - 1 - i))));
 
   $effect(() => {
@@ -345,7 +351,7 @@
   {#if !data.ready}
     <p class="hint" aria-busy="true">Opening the Register…</p>
   {:else}
-    <div class="scroll" tabindex="-1">
+    <div class="scroll" tabindex="-1" use:latest={weeks}>
       <table>
         <caption class="visually-hidden">
           {meeting.name} attendance by week. ✓ came; an icon means away with that reason.

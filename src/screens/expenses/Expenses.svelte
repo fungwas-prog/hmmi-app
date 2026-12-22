@@ -177,10 +177,17 @@
     {#if decider}
       <div class="tiles">
         <div class="tile" data-testid="free">
-          <span>Free to approve</span><b class:neg={free < 0}>{kwacha(free)}</b>
+          <span>Free to approve</span>
+          {#if data.summaryReady}<b class:neg={free < 0}>{kwacha(free)}</b>{:else}<b class="skel">K</b>{/if}
         </div>
-        <div class="tile"><span>Approved, not yet paid</span><b>{kwacha(data.summary.held)}</b></div>
-        <div class="tile"><span>Cash in hand</span><b>{kwacha(data.summary.cash)}</b></div>
+        <div class="tile">
+          <span>Approved, not yet paid</span>
+          {#if data.summaryReady}<b>{kwacha(data.summary.held)}</b>{:else}<b class="skel">K</b>{/if}
+        </div>
+        <div class="tile">
+          <span>Cash in hand</span>
+          {#if data.summaryReady}<b>{kwacha(data.summary.cash)}</b>{:else}<b class="skel">K</b>{/if}
+        </div>
       </div>
     {/if}
   </header>
