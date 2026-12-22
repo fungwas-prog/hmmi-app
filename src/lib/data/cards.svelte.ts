@@ -315,8 +315,9 @@ export class CardsData {
       merge: true,
       label: label ?? `${p.title}: ${after.title}`,
     });
-    // The first person on a card leads its team unless a lead was chosen: kept in step.
-    if (after.team && !after.team.leadId && before.people[0]?.personId !== after.people[0]?.personId)
+    // The first person on a card leads its team unless a lead was chosen, and without a team is
+    // the one who may change the card and those in it: kept in step when that person changes.
+    if (!after.team?.leadId && before.people[0]?.personId !== after.people[0]?.personId)
       await this.syncEditors(p, after.id);
   }
 

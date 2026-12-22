@@ -191,4 +191,14 @@ test('the person responsible for a card adds cards to it', async ({ browser }, i
   // It reached the church's copy, and she is not let into cards that are not hers.
   await expect(pat.getByTestId('card').filter({ hasText: 'Opening hymn' }).last()).toBeVisible({ timeout: 15_000 });
   await expect(bw.getByTestId('card').filter({ hasText: 'Sound' })).toHaveCount(0);
+  // Given another card later, she can add to that one too (no need to open the Planner again).
+  await pat.getByRole('button', { name: '← Back to planner' }).click();
+  const sound = pat.getByTestId('card').filter({ hasText: 'Sound' }).first();
+  await sound.getByRole('button', { name: /^Sound/ }).click();
+  await sound.getByLabel('Who is responsible?').fill('Bwalya Member');
+  await sound.getByLabel('Who is responsible?').press('Enter');
+  const hers = bw.getByTestId('card').filter({ hasText: 'Sound' }).first();
+  await expect(hers).toBeVisible({ timeout: 15_000 });
+  await hers.getByRole('button', { name: /^Sound/ }).click();
+  await expect(hers.getByRole('button', { name: '+ Add to Sound' })).toBeVisible({ timeout: 15_000 });
 });
