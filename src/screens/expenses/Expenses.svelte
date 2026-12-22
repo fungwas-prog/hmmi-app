@@ -91,8 +91,11 @@
     askError = '';
     if (!purpose.trim()) return void (askError = 'Say what the money is for');
     if (!(amt > 0)) return void (askError = 'Enter the amount in kwacha, e.g. 450 or 450.50');
-    const x = routeFor(amt, category, isTreasurer(data.roles), data.rules);
     busy = true;
+    // The Treasury's figures may still be on their way (the page was only just opened): what is
+    // free decides where the request goes, so wait for them a moment before deciding.
+    for (let i = 0; i < 40 && !data.summaryReady; i++) await new Promise((ok) => setTimeout(ok, 100));
+    const x = routeFor(amt, category, isTreasurer(data.roles), data.rules);
     const id = await data.ask({
       purpose,
       amount: amt,

@@ -152,7 +152,8 @@ test('a deacon asks; two Elders approve once the money is in; the Treasurer pays
   await expect(fuel.getByTestId('route-preview')).toContainText('Goes straight to the Treasury');
   await fuel.getByRole('button', { name: 'Raise request' }).click();
   await expect(dan.getByRole('status')).toContainText('sent to the Treasury');
-  await expect(dan.getByTestId('section-approved')).toContainText('Fuel for the genset');
+  // (The server decides the route: allow it its round trip.)
+  await expect(dan.getByTestId('section-approved')).toContainText('Fuel for the genset', { timeout: 20_000 });
   const chairs = await raise(dan, 'New chairs', '900');
   await chairs.getByRole('button', { name: 'Raise request' }).click();
   await expect(dan.getByTestId('section-submitted')).toContainText('New chairs');
