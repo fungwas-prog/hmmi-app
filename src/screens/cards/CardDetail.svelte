@@ -189,6 +189,7 @@
 
 <div class="page" data-testid="card-page">
   {#if hasPeople(c.type)}
+    {#if !ro}<p class="saves">Changes are saved as you make them.</p>{/if}
     <input
       class="titlein"
       type="text"

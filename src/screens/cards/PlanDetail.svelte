@@ -45,6 +45,7 @@
 
 <button type="button" class="btn sm" onclick={onback}>← Back to planner</button>
 <div class="page" data-testid="plan-page">
+  {#if !ro}<p class="saves">Changes are saved as you make them.</p>{/if}
   <input
     class="titlein"
     type="text"

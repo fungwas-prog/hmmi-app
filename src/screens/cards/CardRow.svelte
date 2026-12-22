@@ -89,9 +89,20 @@
       {/if}
       <button type="button" class="tog" aria-expanded={isOpen} onclick={() => nav.toggle(key)}>
         <span class="ttl"><span class="tt">{c.title}</span><small class="one">{sub}</small></span>
-        <span class="pill {state.tone}">{state.text}</span>
+        <!-- (An open group's cards each say what they are missing: the count is for when it is closed.) -->
+        {#if !(isOpen && ks.length)}<span class="pill {state.tone}">{state.text}</span>{/if}
         <span class="chev"></span>
       </button>
+      {#if isOpen && ks.length}
+        <button
+          type="button"
+          class="btn sm hd"
+          aria-label="Details for {c.title}"
+          onclick={() => nav.details(plan.id, id)}
+        >
+          Details ›
+        </button>
+      {/if}
     </div>
     {#if isOpen}
       {#if ks.length}
@@ -105,15 +116,17 @@
         <!-- (A card's own gaps, even with cards inside it.) -->
         <Quick {data} {plan} {tree} {access} card={c} />
         <div class="links">
-          <button
-            type="button"
-            class="btn sm"
-            aria-label="Details for {c.title}"
-            onclick={() => nav.details(plan.id, id)}
-          >
-            <!-- (At the foot of a group, under its last card: say it is the group's.) -->
-            {ks.length ? 'Details of this group ›' : 'Details ›'}
-          </button>
+          <!-- (A group's Details is in its heading; under its last card it would read as that card's.) -->
+          {#if !ks.length}
+            <button
+              type="button"
+              class="btn sm"
+              aria-label="Details for {c.title}"
+              onclick={() => nav.details(plan.id, id)}
+            >
+              Details ›
+            </button>
+          {/if}
           {#if access.edit}<MoveCard {data} {plan} {tree} card={c} {nav} />{/if}
           {#if phone}
             <a class="btn sm btn-quiet" href="tel:+{phone}">Call</a>

@@ -496,9 +496,19 @@
                       {e.plan.kind === 'project' ? 'Project' : 'Event'} · {long(e.plan.date)} · {r.done}/{r.total} done
                     </small>
                   </span>
-                  {#if st}<span class="pill {st.tone}">{st.text}</span>{/if}
+                  {#if st && !open.has(k)}<span class="pill {st.tone}">{st.text}</span>{/if}
                   <span class="chev"></span>
                 </button>
+                {#if open.has(k)}
+                  <button
+                    type="button"
+                    class="btn sm hd"
+                    aria-label="Details for {e.plan.title}"
+                    onclick={() => nav.details(e.plan.id, null)}
+                  >
+                    Details ›
+                  </button>
+                {/if}
               </div>
               {#if open.has(k)}
                 <div class="kids">
@@ -509,14 +519,6 @@
                 </div>
                 <div class="under">
                   <div class="links">
-                    <button
-                      type="button"
-                      class="btn sm"
-                      aria-label="Details for {e.plan.title}"
-                      onclick={() => nav.details(e.plan.id, null)}
-                    >
-                      {e.plan.kind === 'project' ? 'Project' : 'Event'} details ›
-                    </button>
                     {#if e.access.edit}
                       <AddCard
                         key="top-{e.plan.id}"
@@ -550,9 +552,10 @@
               <button type="button" class="btn dashed" onclick={startNew}>+ New event or project</button>
             {:else}
               <form class="pbox" onsubmit={start} data-testid="start-plan">
+                <h3 class="ph">New event or project</h3>
                 <div class="grid">
                   <div class="fld">
-                    <label for="np-kind">What</label>
+                    <label for="np-kind">Event or project</label>
                     <select id="np-kind" bind:value={f.kind} disabled={!elder}>
                       {#if elder}<option value="event">An event</option>{/if}
                       <option value="project">A project</option>
