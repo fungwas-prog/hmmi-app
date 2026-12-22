@@ -2,6 +2,7 @@
   import Empty from '../../lib/Empty.svelte';
   /** Pledges: money promised by a member, a family or a name; receipts count against them. */
   import { churchDate } from '../../../shared/attendance';
+  import { shortDate } from '../../../shared/cards';
   import { incomeFunds, kwacha, parseAmount } from '../../../shared/finance';
   import type { Pledge } from '../../../shared/treasury';
   import type { FinanceData } from '../../lib/data/finance.svelte';
@@ -93,7 +94,7 @@
               : `Promised ${kwacha(p.amount)}`}
         </span>
       </div>
-      <p class="meta">{[p.fund, projectTitle(p.planId), p.date, p.note].filter(Boolean).join(' · ')}</p>
+      <p class="meta">{[p.fund, projectTitle(p.planId), shortDate(p.date), p.note].filter(Boolean).join(' · ')}</p>
       <div class="bar" aria-hidden="true"><span style="width: {Math.min(100, (g / p.amount) * 100)}%"></span></div>
       <div class="buttons">
         <button class="btn small" onclick={() => ((editing = p), (editAmount = String(p.amount)))}>
@@ -158,7 +159,7 @@
           <label>
             For a project (optional)
             <select bind:value={planId}>
-              <option value="">—</option>
+              <option value="">— not for a project —</option>
               {#each data.projects as p (p.id)}<option value={p.id}>{p.title}</option>{/each}
             </select>
           </label>
@@ -242,7 +243,7 @@
   .bar {
     height: 6px;
     border-radius: 999px;
-    background: var(--c-bg);
+    background: color-mix(in srgb, var(--c-muted) 18%, var(--c-surface));
     overflow: hidden;
   }
   .bar span {

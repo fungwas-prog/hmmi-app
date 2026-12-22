@@ -252,7 +252,7 @@
     </section>
   {:else if elder}
     <button class="btn" onclick={() => (themeEdit = { title: '', scripture: '', body: '' })}>
-      ＋ Set the theme for {monthName(month)}
+      + Set the theme for {monthName(month)}
     </button>
   {/if}
 

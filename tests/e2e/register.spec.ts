@@ -106,7 +106,7 @@ test('the Register shows weeks, totals, away reasons and who missed the last thr
 
   // By family: the Mwales together, with how often the family came.
   await page.getByRole('tab', { name: 'By family' }).click();
-  await expect(grid.getByRole('rowheader', { name: /Mwale family · 3 · came 33% of the time/ })).toBeVisible();
+  await expect(grid.getByRole('rowheader', { name: /Mwale family · 3 people · came 33% of the time/ })).toBeVisible();
   await page.getByRole('tab', { name: 'By name' }).click();
 
   // The grid scrolls inside its box; the page itself never becomes wider than the phone.

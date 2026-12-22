@@ -169,7 +169,8 @@
   <h2 class="lhead">Reminders</h2>
   {#if !dates.length}
     <p class="empty">
-      Nothing is coming up. Reminders come from the dates on cards and from the “Remind on” date in a card’s Details.
+      Nothing is coming up. Reminders come from the dates on cards and from a card’s own reminder: open the card’s
+      Details, then “Reminder”.
     </p>
   {/if}
   {#each [['overdue', 'Overdue'], ['today', 'Today'], ['week', 'In the next 7 days'], ['later', 'Later']] as [b, label] (b)}

@@ -77,7 +77,7 @@
             <label>
               <span class="visually-hidden">Role of {m.name}</span>
               <select value={m.familyRole ?? ''} onchange={(e) => setRole(m, e.currentTarget.value)}>
-                <option value="">Role not given</option>
+                <option value="">Role in the family…</option>
                 {#each FAMILY_ROLES as r (r)}<option value={r}>{FAMILY_ROLE_LABEL[r]}</option>{/each}
               </select>
             </label>

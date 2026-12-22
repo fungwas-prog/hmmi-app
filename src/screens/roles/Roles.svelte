@@ -152,7 +152,7 @@
     });
   const dates = (e: RosterEntry) =>
     !e.start && !e.end
-      ? 'No dates set'
+      ? ''
       : `${e.start ? `From ${short(e.start)}` : 'Until'}${e.end ? `${e.start ? ' to ' : ' '}${short(e.end)}` : ' · no end date'}`;
 
   async function write(e: RosterEntry, label: string) {
@@ -222,7 +222,7 @@
     <div class="who">
       <b>{nameOf(e.personId)}</b> · {e.role ?? 'Member'}{withDept ? ` · ${deptName(e.deptId)}` : ''}
       <span class="tag {st}">{st === 'current' ? 'Current' : st === 'upcoming' ? 'Starts later' : 'Ended'}</span>
-      <div class="muted">{dates(e)}{e.notes ? ` · ${e.notes}` : ''}</div>
+      {#if dates(e) || e.notes}<div class="muted">{[dates(e), e.notes].filter(Boolean).join(' · ')}</div>{/if}
       {#if need}<div class="warn">
           <Icon name="alert" size={18} /> No {ROLE_LABEL[need]} access in the app yet.
           <button class="btn small" onclick={() => give(e, need)}>Give {ROLE_LABEL[need]} access</button>

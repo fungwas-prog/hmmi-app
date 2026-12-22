@@ -603,7 +603,7 @@
     gap: 0.35rem;
   }
   .books {
-    grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(8.75rem, 1fr));
   }
   .chapters {
     grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr));

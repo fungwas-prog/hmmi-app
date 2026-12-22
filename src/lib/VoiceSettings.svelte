@@ -261,7 +261,7 @@
     color: var(--c-muted);
     font-size: var(--text-sm);
   }
-  .credits {
-    font-size: 0.8125rem;
+  .credits a {
+    color: var(--c-brand);
   }
 </style>

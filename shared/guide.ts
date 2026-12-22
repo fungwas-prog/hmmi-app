@@ -27,7 +27,7 @@ export const GUIDE: GuideTopic[] = [
       'Open the app and tap “Sign in with Google”. Use the Gmail address the church has for you.',
       'The first time, the app links your account to your name on the church roll. If it says you are not linked yet, ask an Elder to give you app access.',
       'The tabs at the bottom (on a computer, on the left) open each part of the app. Everything else is under More.',
-      'The dot at the top right shows whether your changes have reached the church’s records: green is sent, orange is waiting for the internet. Tap it to see what is waiting.',
+      'The dot at the top right shows whether your changes have reached the church’s records: green is sent, orange is waiting for the internet, red means something needs your attention. Tap it to see what is waiting.',
     ],
     tips: [
       'The app works without the internet. What you do is kept on the phone and sent when you are online again.',

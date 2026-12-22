@@ -28,7 +28,7 @@
     <label>
       <span class="visually-hidden">Form of address</span>
       <select bind:value={form} aria-label="Form of address">
-        <option value="">—</option>
+        <option value="">— title —</option>
         {#each ADDRESS_FORMS as f (f)}<option value={f}>{ADDRESS_LABEL[f]}</option>{/each}
       </select>
     </label>

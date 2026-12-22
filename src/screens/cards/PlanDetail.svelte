@@ -116,6 +116,7 @@
       <select id="pl-status" value={plan.status} disabled={ro} onchange={(e) => set({ status: e.currentTarget.value })}>
         {#each STATUS as [k, l] (k)}<option value={k}>{l}</option>{/each}
       </select>
+      <p class="hint">Done and Cancelled move it under “Show past events and projects” at the foot of the Planner.</p>
     </div>
   </div>
   <div class="fld" style="margin-top:0.7rem">

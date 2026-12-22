@@ -395,7 +395,11 @@
             {#each groups as g (g.id ?? '-')}
               <tr class="fam">
                 <th scope="rowgroup" colspan={n + 3} class="nm">
-                  {g.name} <span class="hint">· {g.people.length} · came {familyRate(g.people)}% of the time</span>
+                  {g.name}
+                  <span class="hint">
+                    · {g.people.length}
+                    {g.people.length === 1 ? 'person' : 'people'} · came {familyRate(g.people)}% of the time
+                  </span>
                 </th>
               </tr>
               {#each g.people as p (p.id)}{@render row(p)}{/each}

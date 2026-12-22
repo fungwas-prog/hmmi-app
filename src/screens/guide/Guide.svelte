@@ -16,7 +16,7 @@
     <button class="head" onclick={() => (open = open === t.id ? null : t.id)} aria-expanded={open === t.id || !!q}>
       <span class="icon"><Icon name={t.icon} size={22} /></span>
       <span class="title">{t.title}</span>
-      <span class="chev" aria-hidden="true">{open === t.id || q ? '▴' : '▾'}</span>
+      <span class="chev" aria-hidden="true">▾</span>
     </button>
     {#if open === t.id || q}
       {#if t.video}<HelpVideo video={t.video} />{/if}
@@ -101,6 +101,10 @@
   }
   .chev {
     color: var(--c-muted);
+    transition: transform 0.15s;
+  }
+  [aria-expanded='true'] .chev {
+    transform: rotate(180deg);
   }
   ol {
     margin: 0;
