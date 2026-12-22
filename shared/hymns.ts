@@ -171,16 +171,17 @@ export interface TuneList {
 }
 
 /**
- * The tune file for an entry, in Version 55's order: an Elder's upload for this
- * 1908 hymn, the SDA Hymnal tune (words not under copyright), an Elder's upload for
- * the matching 1908 hymn, then the Christ in Song app tune by pew-book number.
+ * The tune file for an entry. The original tune comes first: the SDA Hymnal's (words not
+ * under copyright), then the Christ in Song app's by pew-book number. A tune an Elder
+ * uploaded in Version 55 plays only where the hymn has no other music (some were the wrong
+ * tune, e.g. for "Just As I Am"); nobody can upload tunes in this app.
  */
 export function tunePath(e: Entry, available: TuneList): string | null {
   const h = e.hymn;
   const elder = available.elder ?? [];
-  if (h.n < 2000 && elder.includes(h.n)) return `tunes/elder/${h.n}.mid`;
   if (h.sd && !h.cr && available.sdah.includes(h.sd)) return `tunes/sdah/${String(h.sd).padStart(3, '0')}.mid`;
-  if (h.m && elder.includes(h.m)) return `tunes/elder/${h.m}.mid`;
   if (h.z && available.cis.includes(h.z)) return `tunes/cis/${h.z}.mid`;
+  if (h.n < 2000 && elder.includes(h.n)) return `tunes/elder/${h.n}.mid`;
+  if (h.m && elder.includes(h.m)) return `tunes/elder/${h.m}.mid`;
   return null;
 }

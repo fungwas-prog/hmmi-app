@@ -88,11 +88,12 @@ test('on a computer, Messages and Approvals use the width', async ({ browser }, 
   ).newPage();
   await signIn(page, 'pat@example.com');
   await openTab(page, 'Messages');
-  const boxes = await page
-    .locator('section.messages > .panel')
-    .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
   // The message on the left, the names beside it.
-  expect(boxes[1]).toBeGreaterThan(boxes[0]! + 300);
+  const lefts = () =>
+    page
+      .locator('section.messages > .panel')
+      .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
+  await expect.poll(async () => ((await lefts())[1] ?? 0) - ((await lefts())[0] ?? 0)).toBeGreaterThan(300);
   await shot(page, 't-messages');
   await openTab(page, 'Approvals');
   await expect(page.getByRole('button', { name: '+ Raise a request' })).toHaveCSS('position', 'static');

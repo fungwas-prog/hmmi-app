@@ -69,11 +69,16 @@ describe('tunes', () => {
     expect(tunePath(limited, all)).toBeNull();
     expect(tunePath(free, all)).toBe(`tunes/sdah/${String(free.num).padStart(3, '0')}.mid`);
   });
-  it("prefers an Elder's upload, as Version 55 does", () => {
+  it("plays the original tune, and an Elder's upload only where there is no other", () => {
     const pew = bookEntries(hymnal, 'z').find((e) => e.hymn.z && e.hymn.n < 2000)!;
     const cisOnly = { cis: [pew.hymn.z!], sdah: [] };
     expect(tunePath(pew, cisOnly)).toBe(`tunes/cis/${pew.hymn.z}.mid`);
-    expect(tunePath(pew, { ...cisOnly, elder: [pew.hymn.n] })).toBe(`tunes/elder/${pew.hymn.n}.mid`);
+    expect(tunePath(pew, { ...cisOnly, elder: [pew.hymn.n] })).toBe(`tunes/cis/${pew.hymn.z}.mid`);
+    expect(tunePath(pew, { cis: [], sdah: [], elder: [pew.hymn.n] })).toBe(`tunes/elder/${pew.hymn.n}.mid`);
+    // "Just As I Am" (26 in our book, 145 in 1908): the usual tune, not the upload.
+    const just = bookEntries(hymnal, 'z').find((e) => e.num === 26)!;
+    expect(just.hymn.n).toBe(145);
+    expect(tunePath(just, { cis: [26], sdah: [], elder: [145] })).toBe('tunes/cis/26.mid');
     const sda = bookEntries(hymnal, 'sdah').find((e) => e.hymn.m && e.hymn.cr)!;
     expect(tunePath(sda, { cis: [], sdah: [sda.num] })).toBeNull();
     expect(tunePath(sda, { cis: [], sdah: [], elder: [sda.hymn.m!] })).toBe(`tunes/elder/${sda.hymn.m}.mid`);
