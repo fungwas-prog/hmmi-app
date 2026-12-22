@@ -77,10 +77,10 @@ test('a gift for a new project: the project knows the gift, never the giver; its
   await openTab(lee, 'Planner');
   const card = lee.getByTestId('plan-card').filter({ hasText: 'Church roof' });
   await expect(card).toContainText('Project');
-  await card.getByRole('button', { name: '+ Add card' }).click();
+  await card.getByRole('button', { name: /^\+ Add to / }).click();
   await lee.getByRole('textbox', { name: 'New card name' }).fill('Buy iron sheets');
   await lee.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(lee.getByTestId('card').filter({ hasText: 'Buy iron sheets' })).toContainText('Purchase or printing');
+  await expect(lee.getByTestId('card').filter({ hasText: 'Buy iron sheets' })).toContainText('No quantity');
   await expect
     .poll(async () => (await readAll(`plans/${plan.id}/tasks`)).map((t) => [t.data.title, t.data.type]))
     .toEqual([['Buy iron sheets', 'purchase']]);

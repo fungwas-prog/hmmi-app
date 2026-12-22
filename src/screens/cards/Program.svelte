@@ -287,7 +287,7 @@
                   aria-label="{it.done ? 'Mark not done' : 'Cross out'}: {it.title}"
                   onclick={() => setDone(it.id, !it.done)}
                 >
-                  ✓
+                  <span>✓</span>
                 </button>
               </td>
             {/if}
@@ -465,12 +465,11 @@
     width: 1%;
     padding-right: 0.6rem !important;
   }
-  .sheet .tick {
-    margin: 0;
+  .sheet .tick span {
     background: #fff;
-    border-color: #b9bdca;
+    border-color: #6f7689;
   }
-  .sheet .tick[aria-pressed='true'] {
+  .sheet .tick[aria-pressed='true'] span {
     background: #17603a;
     border-color: #17603a;
     color: #fff;

@@ -1,9 +1,14 @@
 <script lang="ts">
-  /** One card in the tree, and the cards inside it when it is open. */
+  /**
+   * One card in the list: a tick, its name, a line of facts and the one thing worth saying
+   * about it. Tapped, a card with cards inside opens them; any other opens its quick answers.
+   */
   import Self from './CardRow.svelte';
   import AddCard from './AddCard.svelte';
-  import Pills from './Pills.svelte';
-  import { CARD_TYPES, facts, named, waNumber, type Tree, type CardType } from '../../../shared/cards';
+  import Quick from './Quick.svelte';
+  import { can } from './can';
+  import { churchDate } from '../../../shared/attendance';
+  import { CARD_TYPES, facts, stateOf, waNumber, type Tree, type CardType } from '../../../shared/cards';
   import type { PlanDoc } from '../../../shared/planner';
   import type { Access, CardsData } from '../../lib/data/cards.svelte';
   import type { Nav } from './nav';
@@ -17,18 +22,20 @@
     nav,
   }: { data: CardsData; plan: PlanDoc; tree: Tree; access: Access; id: string; nav: Nav } = $props();
 
+  const today = churchDate(Date.now());
   const c = $derived(tree.byId.get(id)!);
   const ks = $derived(tree.kids(id));
   const key = $derived(`${plan.id}/${id}`);
   const isOpen = $derived(nav.isOpen(key));
-  const lead = $derived(c.type === 'program' ? (named(c)[0]?.name ?? '') : '');
-  const r = $derived(tree.roll(id));
-  const sub = $derived(`${CARD_TYPES[c.type].label}${ks.length ? ` · ${r.done}/${r.total} done` : ''}`);
-  const fx = $derived(facts(c, tree, !!lead));
   const perm = $derived(tree.perm(id));
-  const mine = $derived(c.people.some((p) => p.personId === data.me));
-  const full = $derived(access.edit || c.editIds.includes(data.me));
-  const canTick = $derived(full || (access.limited ? perm.edit : mine) || (access.program && c.type === 'program'));
+  const may = $derived(can(data, plan, tree, access, c));
+  const state = $derived(stateOf(c, tree, today));
+  const sub = $derived.by(() => {
+    const fx = facts(c, tree, false);
+    if (!ks.length) return fx.length ? fx.join(' · ') : CARD_TYPES[c.type].label;
+    const r = tree.roll(id);
+    return [`${r.done}/${r.total} done`, ...fx].join(' · ');
+  });
   const phone = $derived(waNumber(String(c.d.phone ?? '') || data.phoneOf((c.d.personId as string) ?? null)));
 
   function tick() {
@@ -42,11 +49,11 @@
 
 {#if !perm.see}
   <!-- On the way to one's own cards: its name only. -->
-  <div class="pc" data-testid="card-outline">
+  <div class="pc group" data-testid="card-outline">
     <div class="row">
       <button type="button" class="tog" aria-expanded={isOpen} onclick={() => nav.toggle(key)}>
-        <span class="chev"></span>
         <span class="ttl"><span class="tt">{c.title}</span><small>You only see your own cards here</small></span>
+        <span class="chev"></span>
       </button>
     </div>
     {#if isOpen}
@@ -58,7 +65,7 @@
     {/if}
   </div>
 {:else}
-  <div class="pc" class:isdone={c.done} data-testid="card">
+  <div class="pc" class:group={ks.length > 0} class:isdone={c.done} class:isopen={isOpen} data-testid="card">
     <div class="row">
       {#if !ks.length}
         <button
@@ -66,51 +73,46 @@
           class="tick"
           aria-pressed={c.done}
           aria-label="{c.done ? 'Mark not done' : 'Mark done'}: {c.title}"
-          disabled={!canTick}
+          disabled={!may.tick}
           onclick={tick}
         >
-          ✓
+          <span>✓</span>
         </button>
       {/if}
       <button type="button" class="tog" aria-expanded={isOpen} onclick={() => nav.toggle(key)}>
+        <span class="ttl"><span class="tt">{c.title}</span><small class="one">{sub}</small></span>
+        <span class="pill {state.tone}">{state.text}</span>
         <span class="chev"></span>
-        <span class="ttl">
-          <span class="tline">
-            <span class="tt">{c.title}</span>{#if lead}<span class="who" title={lead}>{lead}</span>{/if}
-          </span>
-          <small>{sub}</small>
-          {#if fx.length}<small>{fx.join(' · ')}</small>{/if}
-        </span>
       </button>
-      <div class="pills">
-        <Pills {tree} card={c} onblockers={() => nav.blockers(plan.id, id)} />
-        {#if phone}
-          <a class="pill" href="tel:+{phone}">Call</a>
-          <a class="pill" href="https://wa.me/{phone}" target="_blank" rel="noopener">WhatsApp</a>
-        {/if}
-        <button
-          type="button"
-          class="btn sm"
-          aria-label="Details for {c.title}"
-          onclick={() => nav.details(plan.id, id)}
-        >
-          Details
-        </button>
-      </div>
     </div>
     {#if isOpen}
-      <div class="kids">
-        {#each ks as k (k)}
-          <Self {data} {plan} {tree} {access} id={k} {nav} />
-        {/each}
-        {#if full}
-          <AddCard
-            key={key.replace('/', '-')}
-            defType={c.type === 'program' ? 'program' : c.type === 'person' ? 'person' : 'general'}
-            roll={data.roll}
-            onadd={add}
-          />
-        {/if}
+      {#if ks.length}
+        <div class="kids">
+          {#each ks as k (k)}
+            <Self {data} {plan} {tree} {access} id={k} {nav} />
+          {/each}
+        </div>
+      {/if}
+      <div class="under">
+        <!-- (A card's own gaps, even with cards inside it.) -->
+        <Quick {data} {plan} {tree} {access} card={c} />
+        <div class="links">
+          <button
+            type="button"
+            class="btn sm"
+            aria-label="Details for {c.title}"
+            onclick={() => nav.details(plan.id, id)}
+          >
+            Details ›
+          </button>
+          {#if phone}
+            <a class="btn sm" href="tel:+{phone}">Call</a>
+            <a class="btn sm" href="https://wa.me/{phone}" target="_blank" rel="noopener">WhatsApp</a>
+          {/if}
+          {#if may.full && (ks.length || c.type === 'general')}
+            <AddCard key={key.replace('/', '-')} defType="general" into={c.title} roll={data.roll} onadd={add} />
+          {/if}
+        </div>
       </div>
     {/if}
   </div>

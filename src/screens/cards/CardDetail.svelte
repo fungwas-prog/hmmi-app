@@ -15,10 +15,13 @@
     firstName,
     hasPeople,
     kwachaShort,
+    longDate,
     named,
     normName,
     nudgeText,
     num,
+    qtyFromTitle,
+    stateOf,
     waNumber,
     type Card,
     type CardDate,
@@ -28,6 +31,7 @@
   } from '../../../shared/cards';
   import type { PlanDoc } from '../../../shared/planner';
   import { churchDate } from '../../../shared/attendance';
+  import { can } from './can';
   import type { Access, CardsData } from '../../lib/data/cards.svelte';
   import type { Nav } from './nav';
 
@@ -58,11 +62,11 @@
   const ks = $derived(tree.kids(id));
   // The people on a card (on the event's team) keep their own card, but not its money;
   // its team's lead and full editors change everything in it.
-  const mine = $derived(c.people.some((p) => p.personId === data.me) && data.me in plan.members);
-  const editor = $derived(c.editIds.includes(data.me));
-  const full = $derived(access.edit || editor);
-  const ro = $derived(!full && !(access.limited ? tree.perm(id).edit : mine));
-  const money = $derived(access.money && tree.moneyOn(id));
+  const may = $derived(can(data, plan, tree, access, c));
+  const mine = $derived(may.mine);
+  const full = $derived(may.full);
+  const ro = $derived(!may.edit);
+  const money = $derived(may.money);
   const path = $derived(tree.path(id));
   // Asking the Treasury for what is owed on the card (and the cards under it).
   const fromTreasury = $derived(tree.paidByTreasury(id));
@@ -219,7 +223,7 @@
     </div>
   {/if}
 
-  <div class="grid" style="margin-top:0.8rem">
+  <div class="grid two" style="margin-top:0.8rem">
     <div class="fld">
       <label for="f-type">Card type</label>
       <select
@@ -254,14 +258,10 @@
       </select>
     </div>
   </div>
-  <p class="muted" style="margin-top:0.4rem">{typeHelp[c.type]}</p>
 
   {#if hasPeople(c.type)}
     <h3>{isProg ? 'Who is leading' : 'Who is responsible'}</h3>
-    <p class="muted">
-      {#if !c.people.length}Nobody yet.{:else if c.people.length === 1}{c.people[0]!.name}
-        {first}.{:else}The first person {first}. The others are helping.{/if}
-    </p>
+    {#if c.people.length > 1}<p class="muted">The first person {first}. The others are helping.</p>{/if}
     {#each c.people as p, ix (p.id)}
       {@const ph = waNumber(phoneFor(p.name, p.personId))}
       <div class="pbox" data-testid="card-person">
@@ -269,8 +269,16 @@
           <span class="ttl">{p.name}</span>
           <span class="pill {ix === 0 ? 'ok' : ''}">{ix === 0 ? (isProg ? 'Leading' : 'Responsible') : 'Helping'}</span>
         </div>
+        {#if access.team && p.personId && !(p.personId in plan.members)}
+          <div class="ask">
+            <span class="muted">{firstName(p.name)} can’t see this in the app yet.</span>
+            <button type="button" class="btn sm" onclick={() => data.letSee(plan, [p.personId!])}>
+              Let them see their cards
+            </button>
+          </div>
+        {/if}
         {#if attendOn(c)}
-          <div class="grid" style="margin-top:0.5rem">
+          <div class="grid two" style="margin-top:0.5rem">
             <div class="fld">
               <label for="p-{p.id}-conf">Attendance confirmed</label>
               <select
@@ -416,6 +424,11 @@
               );
             }}
           />
+          {#if f.k === 'qty' && !num(c.d.qty) && qtyFromTitle(c.title) && !ro}
+            <button type="button" class="btn sm use" onclick={() => setField('qty', qtyFromTitle(c.title)!)}>
+              Use {qtyFromTitle(c.title)}
+            </button>
+          {/if}
         {:else}
           <input
             id={fid}
@@ -439,8 +452,8 @@
   {/snippet}
 
   {#if top.length}
-    <h3>{c.type === 'general' ? 'Details' : 'Needed before the day'}</h3>
-    <div class="grid">
+    <h3>{c.type === 'general' ? 'When and how much' : 'Needed before the day'}</h3>
+    <div class="grid two">
       {#each top as f (f.k)}{@render field(f)}{/each}
     </div>
   {/if}
@@ -482,83 +495,16 @@
       </div>{/if}
   {/if}
 
-  {#if opt.length}
-    <details class="drawer" bind:open={openDrawer}>
-      <summary>Logistics and optional details</summary>
-      <div>
-        <div class="grid">
-          {#each opt as f (f.k)}{@render field(f)}{/each}
-        </div>
-      </div>
-    </details>
-  {/if}
-
-  <h3>Reminder</h3>
-  <div class="grid">
-    <div class="fld">
-      <label for="f-remindOn">Remind on</label>
-      <input
-        id="f-remindOn"
-        type="date"
-        value={String(c.d.remindOn ?? '')}
-        disabled={ro}
-        onchange={(e) => setField('remindOn', e.currentTarget.value)}
-      />
-    </div>
-    <div class="fld">
-      <label for="f-remindNote">What to remember</label>
-      <input
-        id="f-remindNote"
-        type="text"
-        placeholder="Collect the deposit"
-        value={String(c.d.remindNote ?? '')}
-        disabled={ro}
-        maxlength="200"
-        onchange={(e) => setField('remindNote', e.currentTarget.value.trim())}
-      />
-    </div>
-  </div>
-  <div class="links">
-    {#if !targets.length}
-      <span class="muted">Add the person responsible to send them a WhatsApp reminder.</span>
-    {/if}
-    {#each targets as w (w.name)}
-      {@const n = waNumber(w.phone)}
-      {@const msg = nudgeText(c, plan.title, next, w.name)}
-      {#if n}
-        <a class="pill" href="https://wa.me/{n}?text={encodeURIComponent(msg)}" target="_blank" rel="noopener">
-          Remind {firstName(w.name)} on WhatsApp
-        </a>
-        <a class="pill" href="sms:+{n}?&body={encodeURIComponent(msg)}">By SMS</a>
-      {:else}
-        <span class="pill">{w.name} has no phone number on the roll</span>
-      {/if}
-      <button type="button" class="btn sm" onclick={() => copyMsg(msg, w.name)}>
-        Copy message for {firstName(w.name)}
-      </button>
-    {/each}
-  </div>
-  {#if copied}<p class="muted" role="status">{copied}</p>{/if}
-
-  <h3>Notes</h3>
-  <textarea
-    rows="3"
-    aria-label="Notes"
-    placeholder="Anything else worth recording"
-    value={c.notes ?? ''}
-    disabled={ro && !c.people.some((p) => p.personId === data.me)}
-    maxlength="500"
-    onchange={(e) => {
-      const v = e.currentTarget.value;
-      upd((x) => (x.notes = v.trim() || null));
-    }}></textarea>
-
   {#if ks.length && money}
     <div class="sum">
       <div><span>Committed, with cards below</span><b>{kwachaShort(r.cost)}</b></div>
       <div><span>Paid</span><b>{kwachaShort(r.paid)}</b></div>
       <div><span>Balance</span><b>{kwachaShort(r.bal)}</b></div>
-      <div><span>Blockers below</span><b>{r.below}</b></div>
+      <div>
+        <span>Still to sort out</span><b>
+          {tree.walk(id).filter((k) => tree.blockers(tree.byId.get(k)!).length).length} cards
+        </b>
+      </div>
     </div>
   {/if}
   {#if c.type === 'works' && num(c.d.budget) > 0 && r.cost > num(c.d.budget) && money}
@@ -578,16 +524,6 @@
       {/if}
     </div>
   {/if}
-
-  <h3>Quotes, receipts and photos</h3>
-  <Attachments
-    uid={data.uid}
-    collectionPath="plans/{plan.id}/tasks/{id}/files"
-    storagePrefix="plans/{plan.id}/{id}"
-    canAdd={full || mine}
-    labels={['Quotation', 'Receipt', 'Photo']}
-    title="Quotes, receipts and photos"
-  />
 
   {#if money}
     <h3>Money request</h3>
@@ -613,14 +549,112 @@
     </div>
   {/if}
 
-  <TeamSection {data} {plan} {tree} {access} card={c} {nav} />
+  {#if opt.length}
+    <details class="drawer" bind:open={openDrawer}>
+      <summary>More details</summary>
+      <div>
+        <p class="muted">{typeHelp[c.type]}</p>
+        <div class="grid">
+          {#each opt as f (f.k)}{@render field(f)}{/each}
+        </div>
+      </div>
+    </details>
+  {/if}
+  <details class="drawer">
+    <summary>Reminder{next ? ` · ${longDate(next.date)}` : ''}</summary>
+    <div>
+      <div class="grid">
+        <div class="fld">
+          <label for="f-remindOn">Remind on</label>
+          <input
+            id="f-remindOn"
+            type="date"
+            value={String(c.d.remindOn ?? '')}
+            disabled={ro}
+            onchange={(e) => setField('remindOn', e.currentTarget.value)}
+          />
+        </div>
+        <div class="fld">
+          <label for="f-remindNote">What to remember</label>
+          <input
+            id="f-remindNote"
+            type="text"
+            placeholder="Collect the deposit"
+            value={String(c.d.remindNote ?? '')}
+            disabled={ro}
+            maxlength="200"
+            onchange={(e) => setField('remindNote', e.currentTarget.value.trim())}
+          />
+        </div>
+      </div>
+      <div class="links">
+        {#if !targets.length}
+          <span class="muted">Add the person responsible to send them a WhatsApp reminder.</span>
+        {/if}
+        {#each targets as w (w.name)}
+          {@const n = waNumber(w.phone)}
+          {@const msg = nudgeText(c, plan.title, next, w.name)}
+          {#if n}
+            <a class="pill" href="https://wa.me/{n}?text={encodeURIComponent(msg)}" target="_blank" rel="noopener">
+              Remind {firstName(w.name)} on WhatsApp
+            </a>
+            <a class="pill" href="sms:+{n}?&body={encodeURIComponent(msg)}">By SMS</a>
+          {:else}
+            <span class="pill">{w.name} has no phone number on the roll</span>
+          {/if}
+          <button type="button" class="btn sm" onclick={() => copyMsg(msg, w.name)}>
+            Copy message for {firstName(w.name)}
+          </button>
+        {/each}
+      </div>
+      {#if copied}<p class="muted" role="status">{copied}</p>{/if}
+    </div>
+  </details>
+  <details class="drawer">
+    <summary>
+      Notes{#if c.notes}<small> · {c.notes}</small>{/if}
+    </summary>
+    <div>
+      <textarea
+        rows="3"
+        aria-label="Notes"
+        placeholder="Anything else worth recording"
+        value={c.notes ?? ''}
+        disabled={ro && !c.people.some((p) => p.personId === data.me)}
+        maxlength="500"
+        onchange={(e) => {
+          const v = e.currentTarget.value;
+          upd((x) => (x.notes = v.trim() || null));
+        }}></textarea>
+    </div>
+  </details>
+  <details class="drawer">
+    <summary>Quotes, receipts and photos</summary>
+    <div>
+      <Attachments
+        uid={data.uid}
+        collectionPath="plans/{plan.id}/tasks/{id}/files"
+        storagePrefix="plans/{plan.id}/{id}"
+        canAdd={full || mine}
+        labels={['Quotation', 'Receipt', 'Photo']}
+        title="Quotes, receipts and photos"
+      />
+    </div>
+  </details>
+  <details class="drawer">
+    <summary>Team and access</summary>
+    <div>
+      <TeamSection {data} {plan} {tree} {access} card={c} {nav} />
+    </div>
+  </details>
 
   <h3>{ks.length ? 'Cards under this one' : 'No cards under this one yet'}</h3>
   {#each ks as k (k)}
     {@const x = tree.byId.get(k)!}
+    {@const st = stateOf(x, tree, today)}
     <button type="button" class="btn lrow" onclick={() => nav.details(plan.id, k)}>
       <span class="ttl">{x.title}<small>{CARD_TYPES[x.type].label}</small></span>
-      <span class="pills"><Pills {tree} card={x} /></span>
+      <span class="pill {st.tone}">{st.text}</span>
     </button>
   {/each}
   {#if full}

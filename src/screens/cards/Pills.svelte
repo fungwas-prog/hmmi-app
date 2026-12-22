@@ -1,6 +1,7 @@
 <script lang="ts">
   /** A card's tags: what is missing (yellow), what is owed or declined (red), or Ready (green). */
-  import { CARD_TYPES, kwachaShort, type Card, type Tree } from '../../../shared/cards';
+  import { churchDate } from '../../../shared/attendance';
+  import { CARD_TYPES, kwachaShort, overdueSince, type Card, type Tree } from '../../../shared/cards';
 
   let {
     tree,
@@ -13,12 +14,20 @@
   const r = $derived(tree.roll(card.id));
   const hasKids = $derived(tree.kids(card.id).length > 0);
   const shown = $derived(full ? own : own.slice(0, 2));
-  const below = $derived(`${r.below} ${r.below === 1 ? 'blocker' : 'blockers'} below`);
+  const inside = $derived(tree.walk(card.id).filter((k) => tree.blockers(tree.byId.get(k)!).length).length);
+  const below = $derived(`${inside} to sort out inside`);
+  const late = $derived(!!overdueSince(card, tree, churchDate(Date.now())));
   const ready = $derived(
-    !own.length && !r.below && r.bal <= 0 && (CARD_TYPES[card.type].fields.some((f) => f.req) || hasKids),
+    !late &&
+      !card.done &&
+      !own.length &&
+      !r.below &&
+      r.bal <= 0 &&
+      (CARD_TYPES[card.type].fields.some((f) => f.req) || hasKids),
   );
 </script>
 
+{#if late}<span class="pill bad">Overdue</span>{/if}
 {#each shown as b (b)}<span class="pill {/eclined$/.test(b) ? 'bad' : 'warn'}">{b}</span>{/each}
 {#if !full && own.length > 2}<span class="pill warn">+{own.length - 2} more</span>{/if}
 {#if r.below}
@@ -26,7 +35,7 @@
     <button
       type="button"
       class="pill"
-      aria-label="Show the {below} {card.title}"
+      aria-label="{below} {card.title}"
       onclick={(e) => {
         e.stopPropagation();
         onblockers();

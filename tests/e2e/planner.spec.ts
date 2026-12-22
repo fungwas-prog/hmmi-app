@@ -37,18 +37,28 @@ async function openPlanner(page: Page) {
     await nav.getByRole('button', { name: 'More' }).click();
     await page.getByRole('button', { name: 'Planner' }).click();
   }
-  await expect(page.getByTestId('planner-tiles')).toBeVisible();
+  await expect(page.getByTestId('planner')).toHaveAttribute('data-ready', 'true');
 }
 const shot = async (page: Page, name: string) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
 };
 const card = (page: Page, title: string) => page.getByTestId('card').filter({ hasText: title }).first();
 async function addCard(scope: ReturnType<Page['locator']>, page: Page, name: string, type?: string) {
-  await scope.getByRole('button', { name: '+ Add card' }).last().click();
+  await scope
+    .getByRole('button', { name: /^\+ Add to / })
+    .last()
+    .click();
   await page.getByRole('textbox', { name: 'New card name' }).fill(name);
   if (type) await page.getByRole('combobox', { name: 'Card type' }).selectOption({ label: type });
   await page.getByRole('button', { name: 'Add', exact: true }).click();
 }
+
+/** Opens a card in the list (its quick answers, or the cards inside it). */
+const open = (page: Page, title: string) =>
+  page
+    .getByTestId('card')
+    .getByRole('button', { name: new RegExp(`^${title}`), expanded: false })
+    .click();
 
 test('an event as cards: details, blockers, money, the program on the night', async ({ browser }, info) => {
   const base = info.project.use.baseURL;
@@ -67,17 +77,17 @@ test('an event as cards: details, blockers, money, the program on the night', as
 
   // Cards inside cards: a programme with an item (its type guessed from the name), and a hire.
   await addCard(plan, pat, 'Programme');
-  await card(pat, 'Programme').getByRole('button', { name: 'Programme General', exact: true }).click();
+  await expect(card(pat, 'Programme')).toContainText('Needs someone');
+  await open(pat, 'Programme');
   await addCard(card(pat, 'Programme'), pat, 'Opening prayer');
-  await expect(card(pat, 'Opening prayer')).toContainText('Programme item');
-  await expect(card(pat, 'Opening prayer')).toContainText('No start time');
+  await expect(card(pat, 'Opening prayer')).toContainText('No start time +2');
   await addCard(plan, pat, 'Hire genset');
-  await expect(card(pat, 'Hire genset')).toContainText('Hire');
   await expect(card(pat, 'Hire genset')).toContainText('No hire amount');
   await shot(pat, 'pl-1-tree');
 
   // The program item's details: times, and who leads it (on the roll), confirmed.
-  await card(pat, 'Opening prayer').getByRole('button', { name: 'Details for Opening prayer' }).click();
+  await open(pat, 'Opening prayer');
+  await pat.getByRole('button', { name: 'Details for Opening prayer' }).click();
   const page1 = pat.getByTestId('card-page');
   await page1.getByLabel('Start time').fill('21:00');
   await page1.getByLabel('Start time').blur();
@@ -96,18 +106,23 @@ test('an event as cards: details, blockers, money, the program on the night', as
   await pat.getByRole('button', { name: '← Back to planner' }).click();
   await expect(card(pat, 'Opening prayer')).toContainText('Una Usher');
 
-  // The hire: amount and day, someone responsible, part paid: the balance shows.
+  // The hire: its amount and day answered in the list; then, on its page, who and what is paid.
+  await open(pat, 'Hire genset');
+  const quick = card(pat, 'Hire genset').getByTestId('quick');
+  await quick.getByLabel('Hire amount (K)').fill('900');
+  await quick.getByLabel('Hire amount (K)').blur();
+  await quick.getByLabel('Day of use').fill('2027-12-31');
+  await expect(quick.getByLabel('Day of use')).toHaveCount(0);
+  await expect(card(pat, 'Hire genset')).toContainText('Needs someone');
   await card(pat, 'Hire genset').getByRole('button', { name: 'Details for Hire genset' }).click();
-  await page1.getByLabel('Hire amount (K)').fill('900');
-  await page1.getByLabel('Hire amount (K)').blur();
-  await page1.getByLabel('Day of use').fill('2027-12-31');
-  await page1.getByLabel('Day of use').blur();
+  await expect(page1.getByLabel('Hire amount (K)')).toHaveValue('900');
   await page1.getByLabel('Add the person responsible').fill('Br. Tembo');
   await page1.getByLabel('Add the person responsible').press('Enter');
   await page1.getByLabel('Amount paid (K)').fill('400');
   await page1.getByLabel('Amount paid (K)').blur();
   await expect(page1).toContainText('Part-paid');
   // The quotation's photo is kept with the card.
+  await page1.getByText('Quotes, receipts and photos', { exact: true }).first().click();
   await page1.getByRole('combobox', { name: 'What it is' }).selectOption('Quotation');
   await page1.getByLabel('Photo or PDF').setInputFiles({
     name: 'quote.png',
@@ -138,15 +153,14 @@ test('an event as cards: details, blockers, money, the program on the night', as
     ]);
   await pat.getByRole('button', { name: '← Back to planner' }).click();
   await expect(card(pat, 'Hire genset')).toContainText('Balance K500');
-  await expect(pat.getByTestId('planner-tiles')).toContainText('K900');
+  await expect(pat.getByTestId('planner-summary')).toContainText('K400 paid of K900');
   await shot(pat, 'pl-3-tree');
 
-  // The lists: nothing is blocked now; transport shows none.
-  await pat.getByRole('button', { name: 'No blockers' }).click();
-  await expect(pat.getByRole('heading', { name: 'Nothing is blocked' })).toBeVisible();
-  await pat.getByRole('button', { name: '← Back to planner' }).click();
+  // Everything has what it needs: nothing to sort out.
+  await expect(pat.getByRole('button', { name: /^To sort out/ })).toHaveCount(0);
 
   // The program for the night: the item in order, crossed out with the time.
+  await pat.getByRole('button', { name: /^Options/ }).click();
   await pat.getByRole('button', { name: 'Programme ›' }).click();
   const sheet = pat.getByTestId('program-sheet');
   await expect(sheet.getByTestId('program-item')).toContainText('Opening prayer');
@@ -183,6 +197,7 @@ test('an event as cards: details, blockers, money, the program on the night', as
   // A team on the hire card: Zed sees everything in that item and its money, and nothing else.
   await pat.getByRole('button', { name: '← Back to planner' }).click();
   await card(pat, 'Hire genset').getByRole('button', { name: 'Details for Hire genset' }).click();
+  await pat.getByText('Team and access', { exact: true }).click();
   const team = pat.getByTestId('card-team');
   await team.getByRole('button', { name: 'Set up a team' }).click();
   await team.getByLabel('Add a team member').fill('Zed Member');
@@ -205,4 +220,67 @@ test('an event as cards: details, blockers, money, the program on the night', as
   await expect(zed.getByTestId('card').filter({ hasText: 'Opening prayer' })).toHaveCount(0);
   await expect(zed.getByTestId('card').filter({ hasText: 'Programme' })).toHaveCount(0);
   await shot(zed, 'pl-5-zed');
+});
+
+test('to sort out, job by job; and a helper’s own jobs', async ({ browser }, info) => {
+  const base = info.project.use.baseURL;
+  const pat = await as(browser, base, 'pat@example.com');
+  await openPlanner(pat);
+  await pat.getByRole('button', { name: '+ New event or project' }).click();
+  const form = pat.getByTestId('start-plan');
+  await form.getByLabel('Name').fill('Harvest day');
+  await form.getByLabel('Date').fill('2027-10-10');
+  await form.getByRole('button', { name: 'Start it' }).click();
+  const plan = pat.getByTestId('plan-card').filter({ hasText: 'Harvest day' });
+  await addCard(plan, pat, 'Bulbs ×10', 'Purchase or printing');
+  await addCard(plan, pat, 'Ushers', 'General');
+  await open(pat, 'Ushers');
+  await card(pat, 'Ushers').getByRole('button', { name: '+ Add to Ushers' }).click();
+  await pat.getByRole('combobox', { name: 'Card type' }).selectOption({ label: 'Person' });
+  await pat.getByRole('combobox', { name: 'Person' }).fill('Una Usher');
+  await pat.getByRole('combobox', { name: 'Person' }).press('Enter');
+  await pat.getByRole('button', { name: 'Add', exact: true }).click();
+
+  // The quantity came from the name; the rest is asked for one job at a time, and answered there.
+  await expect(plan).toContainText('10');
+  await pat.getByRole('button', { name: /^To sort out/ }).click();
+  const row = pat.getByTestId('sort-out').filter({ hasText: 'Bulbs ×10' });
+  await pat.getByRole('button', { name: /needs? someone$/ }).click();
+  await row.getByLabel('Who is responsible?').fill('Una Usher');
+  await row.getByLabel('Who is responsible?').press('Enter');
+  await expect(row.getByLabel('Who is responsible?')).toHaveCount(0);
+  await pat.getByRole('button', { name: /needs? a price or amount$/ }).click();
+  await expect(row.getByLabel('Quantity')).toHaveCount(0);
+  await row.getByLabel('Unit price (K)').fill('25');
+  await row.getByLabel('Unit price (K)').blur();
+  await expect(row.getByLabel('Unit price (K)')).toHaveCount(0);
+  await expect(pat.getByRole('button', { name: /to confirm$/ })).toBeVisible();
+  await pat.getByRole('button', { name: '← Back to planner' }).click();
+  await expect(card(pat, 'Bulbs ×10')).toContainText('10 × K25');
+
+  // Una is on two cards but not on the event: she is let in, to her own cards only.
+  const una = await as(browser, base, 'una@example.com');
+  await openPlanner(una);
+  await expect(una.getByTestId('my-job')).toHaveCount(0);
+  await plan.getByRole('button', { name: 'Details for Harvest day' }).click();
+  await pat.getByTestId('not-on-event').getByRole('button', { name: 'Let them see their own cards' }).click();
+  await expect(pat.getByTestId('not-on-event')).toHaveCount(0);
+
+  // She starts with her jobs: says she is coming, gives the date, and marks one done.
+  const jobs = una.getByTestId('my-job');
+  await expect(jobs).toHaveCount(2, { timeout: 15_000 });
+  await expect(una.getByTestId('planner')).not.toContainText('K250');
+  await jobs.filter({ hasText: 'Ushers' }).getByRole('button', { name: 'Yes, I’ll be there' }).click();
+  await expect(jobs.filter({ hasText: 'Ushers' })).toContainText('You said you will be there');
+  await shot(una, 'pl-6-myjobs');
+  await una.getByRole('button', { name: 'Done: Bulbs ×10' }).click();
+  await expect(una.getByRole('heading', { name: 'My jobs: 1' })).toBeVisible();
+  const stored = async () => {
+    const p = (await readAll('plans')).find((x) => x.data.title === 'Harvest day')!;
+    return Object.fromEntries((await readAll(`plans/${p.id}/tasks`)).map((t) => [t.data.title, t.data]));
+  };
+  await expect.poll(stored).toMatchObject({
+    'Una Usher': { d: { confirmed: 'Yes' } },
+    'Bulbs ×10': { done: true, budget: 250, whoIds: ['p-una'] },
+  });
 });

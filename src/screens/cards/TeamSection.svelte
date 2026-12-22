@@ -63,7 +63,6 @@
   const mineHere = $derived(own?.members.find((m) => m.personId === data.me));
 </script>
 
-<h3>Team and access</h3>
 <div data-testid="card-team">
   {#if !own}
     {#if e}

@@ -19,6 +19,7 @@ import {
   editIdsFor,
   hasPeople,
   normName,
+  qtyFromTitle,
   taskFields,
   type Card,
   type CardTeam,
@@ -336,13 +337,15 @@ export class CardsData {
     const tree = this.tree(p);
     const lead = tree.byId.get(id) ? editIdsFor(tree, id)[0] : null;
     const people = [...new Set([...(lead ? [lead] : []), ...team.members.map((m) => m.personId)])];
+    await this.letSee(p, people, 'Card team');
+  }
+  /** Puts people on the event with no role of their own there: they see and keep only their own cards. */
+  async letSee(p: PlanDoc, people: string[], role = 'Helper') {
     const missing = people.filter((pid) => !(pid in p.members));
     if (!missing.length) return;
     const members = {
       ...p.members,
-      ...Object.fromEntries(
-        missing.map((pid) => [pid, { name: this.nameOf(pid).slice(0, 120), role: 'Card team', rights: [] }]),
-      ),
+      ...Object.fromEntries(missing.map((pid) => [pid, { name: this.nameOf(pid).slice(0, 120), role, rights: [] }])),
     };
     await this.sync.submit({
       path: `plans/${p.id}`,
@@ -421,6 +424,9 @@ export class CardsData {
       editIds: parentId ? editIdsFor(tree, parentId) : [],
       ...extra,
     };
+    // “Bulbs ×10”: ten of them (shown on the card, to change if it is not so).
+    const count = type === 'purchase' && !c.d.qty ? qtyFromTitle(title) : null;
+    if (count) c.d = { ...c.d, qty: count };
     const data = {
       ...taskFields(c),
       done: false,

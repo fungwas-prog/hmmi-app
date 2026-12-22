@@ -1,11 +1,13 @@
 <script lang="ts">
-  /** Lists across the planner: what is blocked, who needs transport, dates coming up, one person's cards. */
+  /** Lists across the planner: what to sort out (job by job, answered here), who needs transport, dates coming up, one person's cards. */
   import Pills from './Pills.svelte';
+  import Quick from './Quick.svelte';
   import {
     CARD_TYPES,
-    blockKind,
+    JOBS,
     bucketOf,
-    cardDates,
+    jobOf,
+    liveDates,
     firstName,
     hasPeople,
     kwachaShort,
@@ -17,6 +19,7 @@
     transportOf,
     waNumber,
     type Card,
+    type Job,
   } from '../../../shared/cards';
   import { addDays, churchDate } from '../../../shared/attendance';
   import type { CardsData } from '../../lib/data/cards.svelte';
@@ -54,18 +57,22 @@
         .map((c) => ({ e, c })),
     ),
   );
+  const inPlan = (r: Row) =>
+    r.e.tree
+      .path(r.c.id)
+      .map((p) => p.title)
+      .join(' › ');
   const where = (r: Row) => [r.e.plan.title, ...r.e.tree.path(r.c.id).map((p) => p.title)].join(' › ');
 
-  // Blockers
-  let filter = $state('');
+  // To sort out: one job at a time (the first with anything in it, until another is chosen).
+  let chosen = $state<Job | ''>('');
   const blocked = $derived(all.map((r) => ({ ...r, bl: r.e.tree.blockers(r.c) })).filter((r) => r.bl.length));
-  const kinds = $derived.by(() => {
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never changed in place
-    const m = new Map<string, number>();
-    for (const r of blocked) for (const b of r.bl) m.set(blockKind(b), (m.get(blockKind(b)) ?? 0) + 1);
-    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  });
-  const tags = $derived(blocked.reduce((a, r) => a + r.bl.length, 0));
+  const jobs = $derived(
+    JOBS.map((j) => ({ ...j, rows: blocked.filter((r) => r.bl.some((b) => jobOf(b) === j.key)) })).filter(
+      (j) => j.rows.length,
+    ),
+  );
+  const job = $derived(jobs.find((j) => j.key === chosen) ?? jobs[0]);
   const scopeName = $derived.by(() => {
     if (!scope) return '';
     const e = entries.find((x) => x.plan.id === scope.planId);
@@ -83,8 +90,7 @@
   const weekOn = addDays(today, 7);
   const dates = $derived(
     all
-      .filter((r) => !r.c.done)
-      .flatMap((r) => cardDates(r.c, r.e.tree).map((x) => ({ ...r, x, bucket: bucketOf(x.date, today, weekOn) })))
+      .flatMap((r) => liveDates(r.c, r.e.tree).map((x) => ({ ...r, x, bucket: bucketOf(x.date, today, weekOn) })))
       .sort((a, b) => a.x.date.localeCompare(b.x.date)),
   );
   const phoneFor = (name: string, personId: string | null) => data.phoneFor(name, personId);
@@ -114,30 +120,39 @@
 {#if kind === 'blockers'}
   <h2 class="lhead">
     {blocked.length
-      ? `${tags} ${tags === 1 ? 'blocker' : 'blockers'} on ${blocked.length} ${blocked.length === 1 ? 'card' : 'cards'}`
-      : 'Nothing is blocked'}{scopeName ? ` under ${scopeName}` : ''}
+      ? `To sort out: ${blocked.length} ${blocked.length === 1 ? 'card' : 'cards'}`
+      : 'Nothing to sort out'}{scopeName ? ` in ${scopeName}` : ''}
   </h2>
-  {#if !blocked.length}
+  {#if !job}
     <p class="empty">Every card has what it needs.</p>
   {:else}
     <div class="chips">
-      <button type="button" class="btn sm chip" aria-pressed={filter === ''} onclick={() => (filter = '')}>
-        All ({tags})
-      </button>
-      {#each kinds as [k, n] (k)}
-        <button type="button" class="btn sm chip" aria-pressed={filter === k} onclick={() => (filter = k)}>
-          {k} ({n})
+      {#each jobs as j (j.key)}
+        <button type="button" class="btn sm chip" aria-pressed={job.key === j.key} onclick={() => (chosen = j.key)}>
+          {j.rows.length}
+          {j.rows.length === 1 ? j.one : j.many}
         </button>
       {/each}
     </div>
   {/if}
   {#if scope}
-    <button type="button" class="btn sm" onclick={() => nav.blockers('', null)}>
-      Show blockers for the whole planner
-    </button>
+    <button type="button" class="btn sm" onclick={() => nav.blockers('', null)}>Show the whole planner</button>
   {/if}
-  {#each blocked.filter((r) => !filter || r.bl.some((b) => blockKind(b) === filter)) as r (r.e.plan.id + r.c.id)}
-    {@render row(r)}
+  {#each job?.rows ?? [] as r (r.e.plan.id + r.c.id)}
+    <div class="pbox" data-testid="sort-out">
+      <div class="phead">
+        <span class="ttl">{r.c.title}<small>{entries.length > 1 && !scope ? where(r) : inPlan(r)}</small></span>
+        <button
+          type="button"
+          class="btn sm"
+          aria-label="Details for {r.c.title}"
+          onclick={() => nav.details(r.e.plan.id, r.c.id)}
+        >
+          Details ›
+        </button>
+      </div>
+      <Quick {data} plan={r.e.plan} tree={r.e.tree} access={r.e.access} card={r.c} job={job!.key} />
+    </div>
   {/each}
 {:else if kind === 'transport'}
   <h2 class="lhead">{moving.length ? `Transport and fuel: ${kwachaShort(moveTotal)}` : 'No transport needed yet'}</h2>

@@ -698,6 +698,13 @@ const visible = (c: Card, f: Field) => !f.showIf || !!c.d[f.showIf];
 export const fieldShown = visible;
 const confTag = (v: string) => (v === 'No' ? 'Declined' : v === 'Awaiting reply' ? 'Awaiting reply' : 'Unconfirmed');
 
+/** Money and arrangements need someone; so does a plain job nobody is on, itself or above it. */
+function needsOwner(c: Card, tree?: Tree): boolean {
+  if (NEEDS_OWNER.has(c.type)) return true;
+  if (c.type !== 'general' || !tree || tree.kidsRaw(c.id).length) return false;
+  return !tree.path(c.id).some((p) => named(p).length > 0);
+}
+
 /** What is still missing on a card (none once it is done). */
 export function blockers(c: Card, tree?: Tree): string[] {
   if (c.done) return [];
@@ -710,7 +717,7 @@ export function blockers(c: Card, tree?: Tree): string[] {
   }
   if (hasPeople(c.type)) {
     const P = named(c);
-    const lead = c.type === 'program' ? 'No lead' : NEEDS_OWNER.has(c.type) ? 'No owner' : '';
+    const lead = c.type === 'program' ? 'Needs a leader' : needsOwner(c, tree) ? 'Needs someone' : '';
     if (!P.length) {
       if (lead) out.push(lead);
     } else if (attendOn(c)) {
@@ -730,6 +737,103 @@ export function blockers(c: Card, tree?: Tree): string[] {
 /** Blockers of one kind together ("2 of 3 confirmed" and "1 of 2 confirmed" are one kind). */
 export const blockKind = (b: string) =>
   / of \d+ confirmed$/.test(b) ? 'Not all confirmed' : / declined$/.test(b) ? 'Declined' : b;
+
+// ---- What to sort out, as jobs ----------------------------------------------------------------
+
+export type Job = 'who' | 'confirm' | 'declined' | 'price' | 'when' | 'other';
+/** The jobs, in the order to do them, and how many cards each is waiting on. */
+export const JOBS: { key: Job; one: string; many: string }[] = [
+  { key: 'who', one: 'needs someone', many: 'need someone' },
+  { key: 'declined', one: 'said no', many: 'said no' },
+  { key: 'confirm', one: 'to confirm', many: 'to confirm' },
+  { key: 'price', one: 'needs a price or amount', many: 'need a price or amount' },
+  { key: 'when', one: 'needs a date or time', many: 'need a date or time' },
+  { key: 'other', one: 'needs another detail', many: 'need another detail' },
+];
+const PRICE = new Set([
+  'No quantity',
+  'No unit price',
+  'No hire amount',
+  'No transport amount',
+  'No headcount',
+  'No cost per head',
+  'No budget',
+]);
+const WHEN = new Set(['No start time', 'No end time', 'No day of use', 'No due date', 'No finish date', 'No date']);
+/** The job a missing thing belongs to. */
+export function jobOf(b: string): Job {
+  const k = blockKind(b);
+  if (k === 'Needs someone' || k === 'Needs a leader') return 'who';
+  if (k === 'Declined') return 'declined';
+  if (k === 'Unconfirmed' || k === 'Awaiting reply' || k === 'Not all confirmed') return 'confirm';
+  return PRICE.has(k) ? 'price' : WHEN.has(k) ? 'when' : 'other';
+}
+/** How many of something, from the name of what is bought: "Bulbs ×10" → 10. */
+export function qtyFromTitle(title: string): number | null {
+  const all = [...title.matchAll(/(?:^|[\s(])[×x*]\s?(\d{1,5})(?![\d.]|\s?(?:mm|cm|m|kg|g|l|ml|w|v)\b)/gi)];
+  const n = all.length === 1 ? Number(all[0]![1]) : 0;
+  return n > 0 ? n : null;
+}
+/** The dates that matter on a card now: not one only taken from the cards under it, nor one already met. */
+export function liveDates(c: Card, tree: Tree): CardDate[] {
+  if (c.done) return [];
+  const met = c.type === 'advertising' ? !!c.d.sent : c.type === 'purchase' ? !!c.d.collected : false;
+  const below = tree.kids(c.id).length ? tree.derivedDue(c.id) : '';
+  const label = CARD_TYPES[c.type].fields.find((f) => f.k === DUE_KEY[c.type])?.l;
+  return cardDates(c, tree).filter((x) => x.own || (!met && !(below && x.label === label)));
+}
+/** A deadline that has gone by with the card not done ('' when none has). */
+export function overdueSince(c: Card, tree: Tree, today: string): string {
+  return liveDates(c, tree).find((x) => !x.own && x.label !== 'Start date' && x.date < today)?.date ?? '';
+}
+export interface State {
+  text: string;
+  tone: '' | 'ok' | 'warn' | 'bad';
+}
+/** The one thing worth saying about a card in a list, the most pressing first. */
+export function stateOf(c: Card, tree: Tree, today: string): State {
+  const r = tree.roll(c.id);
+  const owed: State = { text: `Balance ${kwachaShort(r.bal)}`, tone: 'bad' };
+  if (!tree.kids(c.id).length) {
+    if (c.done) return r.bal > 0 ? owed : { text: 'Done', tone: 'ok' };
+    if (overdueSince(c, tree, today)) return { text: 'Overdue', tone: 'bad' };
+    const bl = tree.blockers(c);
+    const no = bl.find((b) => jobOf(b) === 'declined');
+    if (no) return { text: no, tone: 'bad' };
+    if (bl.length) return { text: bl[0]! + (bl.length > 1 ? ` +${bl.length - 1}` : ''), tone: 'warn' };
+    if (r.bal > 0) return owed;
+    return c.type === 'general' ? { text: 'To do', tone: '' } : { text: 'Ready', tone: 'ok' };
+  }
+  if (r.total > 0 && r.done === r.total) return r.bal > 0 ? owed : { text: 'All done', tone: 'ok' };
+  return summary(
+    [c.id, ...tree.walk(c.id)].map((k) => tree.byId.get(k)!),
+    tree,
+    today,
+    r,
+  );
+}
+/** The same for a whole event or project. */
+export function planState(tree: Tree, today: string): State | null {
+  const r = tree.total();
+  if (!r.total) return null;
+  if (r.done === r.total && r.bal <= 0) return { text: 'All done', tone: 'ok' };
+  return summary(
+    tree.walk().map((k) => tree.byId.get(k)!),
+    tree,
+    today,
+    r,
+  );
+}
+function summary(cards: Card[], tree: Tree, today: string, r: Roll): State {
+  const seen = cards.filter((c) => tree.perm(c.id).see);
+  const late = seen.filter((c) => overdueSince(c, tree, today)).length;
+  if (late) return { text: `${late} overdue`, tone: 'bad' };
+  const sort = seen.filter((c) => tree.blockers(c).length).length;
+  if (sort) return { text: `${sort} to sort out`, tone: 'warn' };
+  if (r.bal > 0) return { text: `Balance ${kwachaShort(r.bal)}`, tone: 'bad' };
+  const todo = seen.filter((c) => c.type === 'general' && !c.done && !tree.kids(c.id).length).length;
+  return todo ? { text: `${todo} to do`, tone: '' } : { text: 'Ready', tone: 'ok' };
+}
 
 export const kwachaShort = (v: number) => `K${Math.round(v).toLocaleString('en')}`;
 const span = (a: unknown, b: unknown) => (a || b ? `${a || '?'}–${b || '?'}` : '');

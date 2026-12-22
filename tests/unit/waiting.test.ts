@@ -114,5 +114,3 @@ describe('visit reminders', () => {
     expect(visitLines([v('a', '2026-12-14')], '2026-12-14', '2026-12-15', 'Ann')[0]!.text).not.toContain('(you)');
   });
 });
-
-describe('planner approval lines on Home', () => {});

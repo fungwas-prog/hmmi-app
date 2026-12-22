@@ -11,6 +11,11 @@ import {
   nameForms,
   normName,
   nudgeText,
+  jobOf,
+  liveDates,
+  planState,
+  qtyFromTitle,
+  stateOf,
   program,
   taskFields,
   transportOf,
@@ -45,10 +50,10 @@ describe('cards', () => {
   it('works out cost by type, and what is missing', () => {
     const hire = card({ type: 'hire', d: { hireAmt: 900, fuel: 150 } });
     expect(costOf(hire)).toBe(1050);
-    expect(blockers(hire)).toEqual(['No day of use', 'No owner']);
+    expect(blockers(hire)).toEqual(['No day of use', 'Needs someone']);
     const buy = card({ type: 'purchase', d: { qty: 4, unit: 25 }, due: '2026-12-20' });
     expect(costOf(buy)).toBe(100);
-    expect(blockers(buy)).toEqual(['No owner']);
+    expect(blockers(buy)).toEqual(['Needs someone']);
     const prog = card({
       type: 'program',
       time: '21:00',
@@ -145,6 +150,57 @@ describe('cards', () => {
     expect(nudgeText(c, 'Crossover', { date: '2026-12-30', label: 'Due date' }, 'Br. Joel Ngwira')).toBe(
       'Hello Joel. Reminder: Collect chairs (Crossover), due date Wed 30 Dec.',
     );
+  });
+
+  it('says one honest thing about each card', () => {
+    const today = '2026-12-22';
+    const tree = new Tree([
+      card({ id: 'adv', title: 'Advertise' }),
+      card({
+        id: 'radio',
+        parentId: 'adv',
+        type: 'advertising',
+        d: { channel: 'Radio', goDate: '2026-12-21' },
+        whoOthers: ['Tembo'],
+      }),
+      card({ id: 'night', title: 'On the night' }),
+      card({ id: 'kids', parentId: 'night', title: 'Children' }),
+      card({ id: 'snd', title: 'Sound', whoOthers: ['Phiri'] }),
+      card({ id: 'mix', parentId: 'snd', title: 'Mixer' }),
+      card({ id: 'bulbs', type: 'purchase', title: 'Bulbs ×10', due: '2026-12-24', whoOthers: ['Phiri'] }),
+    ]);
+    const say = (id: string, t = tree) => stateOf(t.byId.get(id)!, t, today).text;
+    // A day late is Overdue, not Ready; its group's date, taken from it, is not a second reminder.
+    expect(say('radio')).toBe('Overdue');
+    expect(say('adv')).toBe('1 overdue');
+    expect(liveDates(tree.byId.get('adv')!, tree)).toEqual([]);
+    // Nobody on a job, nor on the card above it.
+    expect(say('kids')).toBe('Needs someone');
+    expect(say('night')).toBe('1 to sort out');
+    expect(say('mix')).toBe('To do');
+    expect(say('snd')).toBe('1 to do');
+    expect(say('bulbs')).toBe('No quantity +1');
+    expect(planState(tree, today)?.text).toBe('1 overdue');
+    // Sent out: no longer late.
+    const sent = new Tree([{ ...tree.byId.get('radio')!, d: { channel: 'Radio', goDate: '2026-12-21', sent: true } }]);
+    expect(say('radio', sent)).toBe('Ready');
+    const done = new Tree(tree.cards.map((c) => ({ ...c, done: true })));
+    expect(say('adv', done)).toBe('All done');
+  });
+
+  it('groups what is missing into jobs, and reads a quantity from a name', () => {
+    expect(
+      ['No unit price', '1 of 2 confirmed', '1 declined', 'Needs a leader', 'No end time', 'No topic'].map(jobOf),
+    ).toEqual(['price', 'confirm', 'declined', 'who', 'when', 'other']);
+    expect(['Bulbs ×10', 'Fans x2', 'Chairs (x 50)', 'Water paint ×3'].map(qtyFromTitle)).toEqual([10, 2, 50, 3]);
+    // Not a count, or not one count.
+    expect(['Cables', 'Toilet: 2 bulbs', 'Paint 20 L', 'Pipe ×20mm', 'Bulbs ×2, fans ×3'].map(qtyFromTitle)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
   });
 
   it('asks the Treasury once for what is owed, and counts what it paid', () => {

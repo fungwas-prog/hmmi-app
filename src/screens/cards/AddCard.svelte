@@ -6,11 +6,14 @@
   let {
     key,
     defType,
+    into = '',
     roll,
     onadd,
   }: {
     key: string;
     defType: CardType;
+    /** The card it goes in, said on the button where it is not plain. */
+    into?: string;
     roll: Map<string, { name: string; phone: string | null }>;
     onadd: (title: string, type: CardType, personId: string | null) => void;
   } = $props();
@@ -49,7 +52,9 @@
 
 <div class="addrow">
   {#if !adding}
-    <button type="button" class="btn sm dashed" onclick={start}>+ Add card</button>
+    <button type="button" class="btn sm dashed addto" onclick={start}>
+      {into ? `+ Add to ${into}` : '+ Add card'}
+    </button>
   {:else}
     {#if isPerson}
       <NamePick
