@@ -54,6 +54,8 @@
   // Activities (an usher's own, or a Planner event) held today, or last night past midnight.
   const acts = $derived(activitiesFor(data.activities, today));
   let picked = $state<string | null>(null);
+  // A day with no service: what comes next.
+  const next = $derived(serviceNear(data.meetings, today, 1));
   const activity = $derived<Activity | null>(
     picked?.startsWith('act:') ? (acts.find((a) => a.id === picked!.slice(4)) ?? null) : null,
   );
@@ -61,14 +63,12 @@
     if (activity) return asMeeting(activity);
     const chosen = data.meetings.find((m) => m.slug === picked);
     if (chosen) return chosen;
-    return todays.find((m) => /sabbath/i.test(m.name)) ?? todays[0] ?? anyDay[0] ?? data.meetings[0];
+    return todays.find((m) => /sabbath/i.test(m.name)) ?? todays[0] ?? next?.meeting ?? data.meetings[0];
   });
   // With no regular meeting today, today's activity comes first.
   $effect(() => {
     if (picked === null && !todays.length && acts.length) picked = `act:${acts[0]!.id}`;
   });
-  // A day with no service: what comes next.
-  const next = $derived(serviceNear(data.meetings, today, 1));
   const noPhone = $derived(data.people.filter(needsPhone).length);
   let phones = $state(false);
   const longDay = (d: string) =>
@@ -78,7 +78,9 @@
       month: 'long',
       timeZone: 'UTC',
     });
-  const open = $derived(activity ? true : heldOn(meeting, today));
+  // Nothing regular today and nothing chosen: the page says so, rather than opening the roll for a guess.
+  const quiet = $derived(!picked && !todays.length);
+  const open = $derived(activity ? true : !quiet && heldOn(meeting, today));
   // An activity's attendance is kept on its own date (an overnight's, on the night it began).
   const svcDate = $derived(activity?.date ?? today);
   const svc = $derived<Service>({ id: serviceId(svcDate, meeting.slug), date: svcDate, meeting });
@@ -205,12 +207,13 @@
     <label class="meeting">
       <span class="visually-hidden">Meeting</span>
       <select
-        value={activity ? `act:${activity.id}` : meeting.slug}
+        value={activity ? `act:${activity.id}` : quiet ? '' : meeting.slug}
         onchange={(e) => {
           choose(e.currentTarget.value);
-          e.currentTarget.value = activity ? `act:${activity.id}` : meeting.slug;
+          e.currentTarget.value = activity ? `act:${activity.id}` : quiet ? '' : meeting.slug;
         }}
       >
+        {#if quiet}<option value="" disabled>Choose a meeting…</option>{/if}
         {#if acts.length}
           <optgroup label="Activities today">
             {#each acts as a (a.id)}<option value="act:{a.id}">{activityLabel(a)}</option>{/each}
@@ -281,11 +284,11 @@
 
   {#if !open}
     <div class="closed">
-      <h3>No {meeting.name} today</h3>
-      <p>
-        {meeting.name} is held on {meeting.days.map((d) => DAY_LONG[d]).join(' and ')}, so nobody can be checked in to
-        it today.
-      </p>
+      <h3>{quiet ? 'No service today' : `No ${meeting.name} today`}</h3>
+      {#if !quiet}<p>
+          {meeting.name} is held on {meeting.days.map((d) => DAY_LONG[d]).join(' and ')}, so nobody can be checked in to
+          it today.
+        </p>{/if}
       {#if !todays.length && (next || data.lastService)}
         <dl class="near">
           {#if next}
@@ -304,16 +307,18 @@
             </div>
           {/if}
         </dl>
-        <p class="muted">Something else on today? Choose “+ Add an activity…” in the list above.</p>
       {/if}
       {#if todays.length || anyDay.length}
-        <p>Today's meetings:</p>
+        <p>{todays.length ? "Today's meetings:" : 'Is one of these meeting today? Tap it to check people in.'}</p>
         <div class="pick">
           {#each [...todays, ...anyDay] as m (m.slug)}
             <button class="btn" onclick={() => (picked = m.slug)}>{m.name}</button>
           {/each}
         </div>
       {/if}
+      <p class="else">
+        <button class="btn" onclick={() => choose('new')}>+ Something else today…</button>
+      </p>
     </div>
   {:else if !data.ready}
     <p class="muted" aria-busy="true">Opening the roll…</p>
@@ -564,6 +569,9 @@
   }
   .closed h3 {
     margin: 0 0 0.5rem;
+  }
+  .else {
+    margin: 0.75rem 0 0;
   }
   .pick {
     display: flex;

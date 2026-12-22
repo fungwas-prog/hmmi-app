@@ -14,7 +14,15 @@
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import { rollUsable } from '../../lib/data/roll';
-  import { churchDate, DEFAULT_MEETINGS, heldOn, serviceId, serviceOn, type Meeting } from '../../../shared/attendance';
+  import {
+    churchDate,
+    DEFAULT_MEETINGS,
+    heldOn,
+    serviceId,
+    serviceOn,
+    takesAttendance,
+    type Meeting,
+  } from '../../../shared/attendance';
   import { onRoll } from '../../../shared/people';
   import { TEMPLATES, dayWords, fill, messageId, whatsApp, type Audience } from '../../../shared/messages';
 
@@ -95,7 +103,7 @@
       onSnapshot(
         doc(db, 'config', 'meetings'),
         (snap) => {
-          const m = (snap.get('meetings') as Meeting[] | undefined)?.filter((x) => !x.hidden);
+          const m = (snap.get('meetings') as Meeting[] | undefined)?.filter((x) => !x.hidden && takesAttendance(x));
           if (m?.length) meetings = m;
         },
         () => {},

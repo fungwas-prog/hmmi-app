@@ -328,6 +328,8 @@ test('on a day with no service, Check-In shows the next service and the last one
       'config/meetings': {
         meetings: [
           { name: 'Sabbath Service', slug: 'sabbath-service', days: [new Date(`${day(-1)}T12:00:00Z`).getUTCDay()] },
+          { name: 'Radio Programme', slug: 'radio-programme', days: [new Date(`${day(0)}T12:00:00Z`).getUTCDay()] },
+          { name: 'Youth Meeting', slug: 'youth-meeting', days: [] },
         ],
       },
       [`attendance/${last}_p-admin`]: {
@@ -347,8 +349,16 @@ test('on a day with no service, Check-In shows the next service and the last one
     (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('uma@example.com'),
   );
   await openTab(page, 'Check-In');
+  // The radio programme is on today, but nobody is checked in to it.
+  await expect(page.getByRole('heading', { name: 'No service today' })).toBeVisible();
+  await expect(page.locator('option', { hasText: 'Radio' })).toHaveCount(0);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/quiet.png`, scale: 'css' });
   await expect(page.getByTestId('next-service')).toContainText('Sabbath Service');
   await expect(page.getByTestId('last-service')).toContainText('1 came');
   await page.getByRole('button', { name: 'See the Register' }).click();
   await expect(page.getByRole('heading', { name: 'Register' })).toBeVisible();
+  // A department meeting today: one tap opens the roll for it.
+  await openTab(page, 'Check-In');
+  await page.getByRole('button', { name: 'Youth Meeting' }).click();
+  await expect(page.getByTestId('row').first()).toBeVisible();
 });

@@ -2,7 +2,7 @@
   import { flushSync, onDestroy } from 'svelte';
   import Icon from '../../lib/Icon.svelte';
   import type { RegisterData } from '../../lib/data/register.svelte';
-  import { addDays, AWAY_ICONS, weekNum, weekStart } from '../../../shared/attendance';
+  import { addDays, AWAY_ICONS, takesAttendance, weekNum, weekStart } from '../../../shared/attendance';
   import { matchesName } from '../../../shared/people';
   import { byFamily, missedNote, trendOf, TREND_LABEL, type Trend } from '../../../shared/register';
   import type { RegisterPerson } from '../../lib/data/register.svelte';
@@ -260,7 +260,7 @@
       <span class="visually-hidden">Meeting</span>
       <select value={meeting.slug} onchange={(e) => (slug = e.currentTarget.value)}>
         <optgroup label="Meetings">
-          {#each data.meetings as m (m.slug)}<option value={m.slug}>{m.name}</option>{/each}
+          {#each data.meetings.filter(takesAttendance) as m (m.slug)}<option value={m.slug}>{m.name}</option>{/each}
         </optgroup>
         {#if data.activities.length}
           <optgroup label="Activities">

@@ -8,6 +8,7 @@ import { mergeTargets, onRoll } from '../../../shared/people';
 import {
   addDays,
   DEFAULT_MEETINGS,
+  takesAttendance,
   weekStart,
   type AttendanceState,
   type AwayReason,
@@ -100,7 +101,7 @@ export class CheckInData {
         doc(this.db, 'config', 'meetings'),
         (snap) => {
           const list = snap.get('meetings') as Meeting[] | undefined;
-          const shown = Array.isArray(list) ? list.filter((m) => !m.hidden) : [];
+          const shown = Array.isArray(list) ? list.filter((m) => !m.hidden && takesAttendance(m)) : [];
           if (shown.length > 0) this.meetings = shown;
         },
         () => {},

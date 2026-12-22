@@ -151,7 +151,7 @@ export const GUIDE: GuideTopic[] = [
       'Choose the meeting, search the name and tap to check them in. Tap again within 10 seconds to undo.',
       'Something not in the list (a brick piling, a clean-up)? Choose “+ Add an activity…”, give its name and times, and take attendance for it. Planner events appear on their day by themselves.',
       'Phone numbers: “… numbers missing” at the top lists who still needs one, with those here now first. Ask, type it and tap Save.',
-      'On a day with no service, Check-In shows the next service and the last one, with how many came.',
+      'On a day with no service, Check-In shows the next service and the last one, with how many came. If a department is meeting today, tap its name; for anything else, tap “+ Something else today…”.',
       'Family: after one person, tap Family to check in the rest of the household.',
       'Away: mark someone away with the reason (sick, travelling, funeral…).',
       '+ Member / Visitor adds someone new, with their details. “Known as” keeps how the church addresses them (Bana Ruth, Bashi Joel, Sr Mirriam) beside their own name, and search finds either. Untick “Check them in…” when you are only adding names.',
@@ -258,7 +258,7 @@ export const GUIDE: GuideTopic[] = [
       'Invite, beside anyone who has not signed in yet: WhatsApp opens with the link and the steps, for you to send.',
       'View as: see the app as a role sees it.',
       'On the test copy only: 🧪 Sign in as someone, to test as them (e.g. how the Treasurer approves).',
-      'Error log: problems on members’ phones. Meetings and finance categories are set here.',
+      'Error log: problems on members’ phones. Meetings and finance categories are set here. Untick Check-In beside a meeting that has no attendance (the radio programme and counselling have none already).',
     ],
   },
   {

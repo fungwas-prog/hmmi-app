@@ -6,7 +6,7 @@
   import type { Role } from '../../../shared/roles';
   import { syncFor } from '../../lib/sync/index.svelte';
   import type { SyncEngine } from '../../lib/sync/engine';
-  import { DEFAULT_MEETINGS, slugify, type Meeting } from '../../../shared/attendance';
+  import { DEFAULT_MEETINGS, slugify, takesAttendance, type Meeting } from '../../../shared/attendance';
   import { invite, testCopy } from '../../lib/invite';
   import { DEFAULT_FUNDS, type Fund } from '../../../shared/finance';
 
@@ -236,6 +236,7 @@
         days: m.days,
         ...(m.label?.trim() ? { label: m.label.trim() } : {}),
         ...(m.hidden ? { hidden: true } : {}),
+        ...(m.attendance === undefined ? {} : { attendance: m.attendance }),
       });
     }
     for (const old of saved) if (!out.some((m) => m.slug === old.slug)) out.push({ ...old, hidden: true }); // never lose one
@@ -397,6 +398,13 @@
             class="label"
           />
           <label class="check"><input type="checkbox" bind:checked={m.hidden} /> Hidden</label>
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={takesAttendance(m)}
+              onchange={(e) => (m.attendance = e.currentTarget.checked)}
+            /> Check-In
+          </label>
         </div>
       {/each}
       <div class="buttons">

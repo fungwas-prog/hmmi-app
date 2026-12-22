@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { serviceNear, serviceOn } from '../../shared/attendance';
+import { serviceNear, serviceOn, takesAttendance } from '../../shared/attendance';
 import { serviceFor } from '../../src/screens/finance/remember';
 
 // As on the church's list: the midweek service first, Communion on some Saturdays only.
@@ -22,6 +22,16 @@ describe('the service on or near a date', () => {
       meeting: { name: 'Sabbath Service' },
     });
     expect(serviceNear([{ days: [] }], '2026-12-22', 1)).toBeNull();
+  });
+  it('knows which meetings have a Check-In, the Admin’s choice first', () => {
+    expect(takesAttendance({ name: 'Radio Programme (Sol Radio)' })).toBe(false);
+    expect(takesAttendance({ name: 'Personal prayer & counselling' })).toBe(false);
+    expect(takesAttendance({ name: 'Sabbath Service' })).toBe(true);
+    expect(takesAttendance({ name: 'Radio Programme', attendance: true })).toBe(true);
+    expect(takesAttendance({ name: 'Choir Meeting', attendance: false })).toBe(false);
+  });
+  it('never takes the radio programme for the service of a collection', () => {
+    expect(serviceFor([...M, { name: 'Radio Programme', days: [2] }], '2026-12-22')).toBe('Sabbath Service');
   });
   it('gives a collection the service of its own date, not of the day it is typed in', () => {
     expect(serviceFor(M, '2026-12-19')).toBe('Sabbath Service');

@@ -30,7 +30,16 @@ export interface Meeting {
   label?: string;
   /** No longer held: kept for past records, left out of Check-In. */
   hidden?: boolean;
+  /** Whether people are checked in to it. Not set: worked out from its name (takesAttendance). */
+  attendance?: boolean;
 }
+
+/**
+ * Whether a meeting has a Check-In. A radio programme has nobody to check in, and who
+ * comes for personal prayer or counselling is private. The Admin's own choice comes first.
+ */
+export const takesAttendance = (m: { name: string; attendance?: boolean }) =>
+  m.attendance ?? !/\b(radio|broadcast|counsell?ing)\b/i.test(m.name);
 
 /** The meetings Version 55 ships with. An Admin can change them in config/meetings. */
 export const DEFAULT_MEETINGS: Meeting[] = [
