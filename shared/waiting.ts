@@ -13,6 +13,19 @@ export interface WaitingLine {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** Money received whose amount this person may confirm. */
+export const moneyLines = (n: number): WaitingLine[] =>
+  n
+    ? [
+        {
+          key: 'money-in',
+          tab: 'expenses',
+          icon: 'cash',
+          text: `${plural(n, 'amount received', 'amounts received')} to confirm`,
+        },
+      ]
+    : [];
+
 /** Money requests this person can move on now. */
 export function expenseLines(requests: readonly ExpenseRequest[], uid: string, roles: readonly Role[]): WaitingLine[] {
   const count = { approve: 0, send: 0, pay: 0 };

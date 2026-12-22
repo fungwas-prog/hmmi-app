@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from '../../lib/Icon.svelte';
   import { addDays, churchDate, weekNum, weekStart } from '../../../shared/attendance';
-  import { givingByGiver, kwacha, receiptText, summarize, type Entry } from '../../../shared/finance';
+  import { givingByGiver, kwacha, receiptText, summarize, twinsOf, type Entry } from '../../../shared/finance';
   import type { FinanceData } from '../../lib/data/finance.svelte';
   import { confirmIdentity, secondsSinceSignIn } from '../../lib/auth';
   import Modal from '../../lib/Modal.svelte';
@@ -43,10 +43,17 @@
       .sort()
       .reverse(),
   );
-  // Everything still waiting, in any loaded week, that this Treasurer may review.
-  const toReview = $derived(
-    [...data.byYear.values()].flat().filter((e) => e.status === 'pending' && e.createdBy !== uid).length,
-  );
+  // Everything still waiting that this Treasurer may review; and what is outside the week shown.
+  const toReview = $derived(data.pending.filter((e) => e.createdBy !== uid).length);
+  const elsewhere = $derived(data.pending.filter((e) => e.date < ws || e.date > we));
+  const twins = (e: Entry) => twinsOf(e, [...data.pending, ...[...data.byYear.values()].flat()].filter(once));
+  const once = (e: Entry, i: number, all: Entry[]) => all.findIndex((x) => x.id === e.id) === i;
+  let sure = $state('');
+  async function approve(e: Entry) {
+    if (twins(e).length && sure !== e.id) return void (sure = e.id);
+    sure = '';
+    await review(e, 'approved');
+  }
 
   const short = (d: string) =>
     new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -95,6 +102,53 @@
   }
 </script>
 
+{#snippet row(e: Entry)}
+  {@const link = e.kind === 'receipt' && e.status !== 'rejected' ? sendLink(e) : null}
+  <li class:void={e.status === 'rejected'} data-testid="entry">
+    <div class="main">
+      <span class="who">
+        {#if e.asFamily}<Icon name="team" size={16} />
+        {/if}{data.who(e)}
+      </span>
+      <span class="amt">{kwacha(e.amount)}</span>
+    </div>
+    <div class="sub">
+      {short(e.date)} · {e.id} · {e.fund} · {e.method}{e.reference ? ` · ${e.reference}` : ''}{e.planId
+        ? ` · for ${data.projectTitle(e.planId) ?? 'a project'}`
+        : ''}
+      {#if e.kind === 'collection'}· counted by {e.countedBy ?? '—'}, verified by {e.verifiedBy ?? '—'}{/if}
+      {#if e.note}· {e.note}{/if}
+    </div>
+    {#if e.status === 'pending' && twins(e).length}
+      <p class="twin" role="note">
+        Looks the same as {twins(e).join(', ')}. Check it was not entered twice; if it was, void one.
+      </p>
+    {/if}
+    <div class="state">
+      {#if e.status === 'approved'}
+        <span class="tag ok">
+          ✓ Approved{e.reviewedName
+            ? ` by ${e.reviewedName}, ${e.reviewedAs === 'elder' ? 'an Elder' : e.reviewedAs === 'witness' ? 'a witness' : 'Treasury'}`
+            : ''}
+        </span>
+      {:else if e.status === 'rejected'}
+        <span class="tag bad">Voided{e.reviewNote ? `: ${e.reviewNote}` : ''}</span>
+      {:else if e.createdBy === uid}
+        <span class="tag wait">Waiting to be confirmed</span>
+      {:else}
+        <span class="tag wait">Waiting for you</span>
+        <button class="btn small" disabled={reviewing === e.id} onclick={() => approve(e)}>
+          {sure === e.id ? 'Not a double: approve it' : '✓ Approve'}
+        </button>
+        <button class="btn small" onclick={() => ((voiding = e), (voidReason = ''))}>Void…</button>
+      {/if}
+      {#if link}<a class="btn small" href={link} target="_blank" rel="noopener">
+          <Icon name="chat" size={18} /> Receipt
+        </a>{/if}
+    </div>
+  </li>
+{/snippet}
+
 <section class="finance" aria-label="Receipts">
   <div class="bar">
     <button class="btn" onclick={() => offset--} aria-label="Previous week">◀</button>
@@ -111,10 +165,21 @@
 
   {#if toReview}
     <p class="waiting" role="status">
-      {toReview} entr{toReview === 1 ? 'y is' : 'ies are'} waiting for a second Treasurer to approve.
+      {toReview} entr{toReview === 1 ? 'y is' : 'ies are'} waiting to be confirmed.
     </p>
   {/if}
   {#if reviewError}<p class="error" role="alert">{reviewError}</p>{/if}
+
+  {#if elsewhere.length}
+    <section class="panel" data-testid="waiting-elsewhere">
+      <h3>Waiting to be confirmed, from other weeks ({elsewhere.length})</h3>
+      <ul class="entries">
+        {#each elsewhere as e (e.id)}
+          {@render row(e)}
+        {/each}
+      </ul>
+    </section>
+  {/if}
 
   {#if showYear}
     <section class="panel">
@@ -200,49 +265,16 @@
     {#if entries.length}
       <ul class="entries">
         {#each entries as e (e.id)}
-          {@const link = e.kind === 'receipt' && e.status !== 'rejected' ? sendLink(e) : null}
-          <li class:void={e.status === 'rejected'} data-testid="entry">
-            <div class="main">
-              <span class="who">
-                {#if e.asFamily}<Icon name="team" size={16} />
-                {/if}{data.who(e)}
-              </span>
-              <span class="amt">{kwacha(e.amount)}</span>
-            </div>
-            <div class="sub">
-              {short(e.date)} · {e.id} · {e.fund} · {e.method}{e.reference ? ` · ${e.reference}` : ''}{e.planId
-                ? ` · for ${data.projectTitle(e.planId) ?? 'a project'}`
-                : ''}
-              {#if e.kind === 'collection'}· counted by {e.countedBy ?? '—'}, verified by {e.verifiedBy ?? '—'}{/if}
-              {#if e.note}· {e.note}{/if}
-            </div>
-            <div class="state">
-              {#if e.status === 'approved'}
-                <span class="tag ok">✓ Approved</span>
-              {:else if e.status === 'rejected'}
-                <span class="tag bad">Voided{e.reviewNote ? `: ${e.reviewNote}` : ''}</span>
-              {:else if e.createdBy === uid}
-                <span class="tag wait">Waiting for a second Treasurer</span>
-              {:else}
-                <span class="tag wait">Waiting for you</span>
-                <button class="btn small" disabled={reviewing === e.id} onclick={() => review(e, 'approved')}>
-                  ✓ Approve
-                </button>
-                <button class="btn small" onclick={() => ((voiding = e), (voidReason = ''))}>Void…</button>
-              {/if}
-              {#if link}<a class="btn small" href={link} target="_blank" rel="noopener">
-                  <Icon name="chat" size={18} /> Receipt
-                </a>{/if}
-            </div>
-          </li>
+          {@render row(e)}
         {/each}
       </ul>
     {:else}
       <p class="muted">No entries.</p>
     {/if}
     <p class="muted">
-      Entries are never deleted. A second Treasurer approves each one, or voids it with a reason; voided entries are not
-      counted.
+      Entries are never deleted. A second Treasurer, an Elder, or someone named as counting or verifying a collection
+      confirms each one; nobody confirms what they recorded. A second Treasurer may void one, with a reason; voided
+      entries are not counted.
     </p>
   </section>
 </section>
@@ -281,6 +313,14 @@
 {#if toast}<div class="toast" role="status">{toast}</div>{/if}
 
 <style>
+  .twin {
+    margin: 0.3rem 0;
+    padding: 0.45rem 0.6rem;
+    border-radius: var(--radius);
+    background: #fdebd0;
+    color: #6b3d00;
+    font-size: var(--text-sm);
+  }
   .finance {
     max-width: var(--measure-work);
     margin: 0 auto;

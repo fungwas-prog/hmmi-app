@@ -188,10 +188,11 @@ export const GUIDE: GuideTopic[] = [
     for: ['treasurer'],
     steps: [
       'Finance has four views: Overview, Receipts, Payments and Pledges. Overview shows what came in, what is still promised, what was paid out, cash in hand and what is free to approve.',
-      'Receipts: record each gift (member or giver, fund, amount, method). The app numbers receipts; send one on WhatsApp. Record the service collection by fund, with who counted and who checked it.',
+      'Receipts: record each gift (member or giver, fund, amount, method). The app numbers receipts; send one on WhatsApp. Record the service collection by fund, with who counted and who checked it: choose both names from the list.',
+      'Every amount is confirmed by someone who did not record it: a second Treasurer here, or an Elder or either person named on the collection (Approvals › Money received, to confirm). Entries from other weeks that still wait are listed at the top of Receipts. If two entries look the same, the app says so: void the double.',
       'Payments: requests that are approved and waiting to be paid. Pay one only when the cash is there, with the method and reference. You never pay your own request.',
-      'Pledges: + Pledge records a promise to give. A receipt recorded “Towards a pledge” counts against it once a second Treasurer approves the receipt.',
-      'A gift for a project: choose it under “For a project”, or start a new one there (with its Project lead). Once a second Treasurer approves the gift, the project shows it confirmed.',
+      'Pledges: + Pledge records a promise to give. A receipt recorded “Towards a pledge” counts against it once the receipt is confirmed.',
+      'A gift for a project: choose it under “For a project”, or start a new one there (with its Project lead). Once the gift is confirmed, the project shows it.',
     ],
   },
   {
@@ -203,6 +204,7 @@ export const GUIDE: GuideTopic[] = [
       'Approvals shows your own money requests and where each has got to. Elders and Treasurers see them all. For an event or project, ask from its card in the Planner (Details → Money request).',
       'Church workers also raise requests here. Approvals → + Raise a request: what it is for, the amount, the kind of expense and when it is needed. Add a photo of the quotation.',
       'The app says who must approve before you send it. A small amount (K500 or less, unless the Admin changed the limit) or a routine expense (fuel, transport refund, cleaning materials, airtime and data, stationery) goes straight to the Treasury. Raised by a Treasurer: another Treasurer approves. Anything else: the Elders (two, unless changed).',
+      'Money received, to confirm: Elders, and anyone the Treasurer named as counting or verifying a collection, check the amount and tap Confirm. Who gave is not shown. If the amount is wrong, leave it and tell a Treasurer.',
       'No one approves their own request. An approval or payment waits until the cash in hand covers it. Home shows what is waiting, and the app notifies you.',
       'Once approved, the Treasurer pays it in Finance › Payments. Then add the receipt and a photo of what was bought.',
     ],

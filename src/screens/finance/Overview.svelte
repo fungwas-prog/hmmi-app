@@ -43,7 +43,7 @@
 
 {#if s.unconfirmed}
   <p class="note">
-    {kwacha(s.unconfirmed)} in receipts and collections is waiting for a second Treasurer, and is not counted yet.
+    {kwacha(s.unconfirmed)} in receipts and collections is waiting to be confirmed, and is not counted yet.
     <button class="link" onclick={() => onview('receipts')}>Receipts ›</button>
   </p>
 {/if}

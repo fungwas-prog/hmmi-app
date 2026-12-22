@@ -4,10 +4,18 @@
   import { onDestroy, untrack } from 'svelte';
   import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
+  import { moneyToConfirm } from '../../lib/confirm';
   import { churchDate } from '../../../shared/attendance';
   import { toRequest as toExpense } from '../../lib/data/expenses.svelte';
   import { toRequest as toCare } from '../../lib/data/care.svelte';
-  import { careLines, expenseLines, newsLines, visitLines, type PlannedVisit } from '../../../shared/waiting';
+  import {
+    careLines,
+    expenseLines,
+    moneyLines,
+    newsLines,
+    visitLines,
+    type PlannedVisit,
+  } from '../../../shared/waiting';
   import { addDays } from '../../../shared/attendance';
   import { kindsHandled, type CareRequest } from '../../../shared/care';
   import type { ExpenseRequest, RequestStatus } from '../../../shared/expenses';
@@ -20,6 +28,9 @@
   let mine = $state<ExpenseRequest[]>([]);
   let care = $state<CareRequest[]>([]);
   let visits = $state<PlannedVisit[]>([]);
+  // Money received that this person may confirm (Elders, Treasurers, and witnesses to a count).
+  let money = $state(0);
+  void moneyToConfirm().then((m) => (money = m?.length ?? 0));
   const today = churchDate(Date.now());
   let seen = $state<Record<string, RequestStatus>>(
     (() => {
@@ -34,6 +45,7 @@
 
   const lines = $derived([
     ...visitLines(visits, today, addDays(today, 1), name),
+    ...moneyLines(money),
     ...expenseLines(all, uid, roles),
     ...careLines(care, uid, roles),
   ]);

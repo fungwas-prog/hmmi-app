@@ -9,7 +9,10 @@ import {
   summarize,
   DEFAULT_FUNDS,
   type Entry,
+  confirmsAs,
+  twinsOf,
 } from '../../shared/finance';
+import type { Role } from '../../shared/roles';
 
 const entry = (o: Partial<Entry>): Entry => ({
   id: 'R2026-AAAAA',
@@ -104,5 +107,33 @@ describe('totals', () => {
     expect(receiptText(entry({ amount: 50, reference: 'MM123', method: 'Mobile Money' }), 'Ann Banda')).toBe(
       'HMMI receipt R2026-AAAAA: received K 50.00 (Tithes) from Ann Banda on 7 Mar 2026 by Mobile Money, ref MM123. Thank you. God bless you.',
     );
+  });
+});
+
+describe('confirming money received', () => {
+  const e = { kind: 'collection', createdBy: 'u1', countedById: 'p-wes', verifiedById: null };
+  const me = (roles: Role[], personId = 'p-x', uid = 'u9') => ({ uid, personId, roles });
+  it('is for a second Treasurer, an Elder or a witness, never whoever recorded it', () => {
+    expect(confirmsAs(e, me(['member', 'treasurer']))).toBe('treasurer');
+    expect(confirmsAs(e, me(['elder']))).toBe('elder');
+    expect(confirmsAs(e, me(['member'], 'p-wes'))).toBe('witness');
+    expect(confirmsAs(e, me(['member', 'usher']))).toBeNull();
+    expect(confirmsAs({ ...e, kind: 'receipt' }, me(['member'], 'p-wes'))).toBeNull();
+    expect(confirmsAs(e, me(['admin'], 'p-x', 'u1'))).toBeNull();
+    // The same person on another account.
+    expect(confirmsAs(e, me(['elder'], 'p-rec'), 'p-rec')).toBeNull();
+  });
+  it('points out entries that look the same', () => {
+    const a = {
+      id: 'a',
+      kind: 'collection',
+      date: '2026-12-19',
+      fund: 'General Offering',
+      amount: 174,
+      status: 'pending',
+    };
+    const all = [a, { ...a, id: 'b' }, { ...a, id: 'c', status: 'rejected' }, { ...a, id: 'd', amount: 175 }];
+    expect(twinsOf(a, all)).toEqual(['b']);
+    expect(twinsOf(a, [a, { ...a, id: 'e', service: 'Youth' }])).toEqual([]);
   });
 });

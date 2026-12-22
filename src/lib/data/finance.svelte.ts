@@ -89,6 +89,8 @@ export interface NewCollection {
   note: string;
   countedBy: string;
   verifiedBy: string;
+  countedById: string | null;
+  verifiedById: string | null;
   planId: string | null;
 }
 
@@ -102,6 +104,8 @@ export class FinanceData {
   meetings = $state<Meeting[]>(DEFAULT_MEETINGS);
   /** Entries by year ('2026' → entries), for the years being looked at. */
   byYear = $state<Map<string, Entry[]>>(new Map());
+  /** Every entry still waiting to be confirmed, whatever its week. */
+  pending = $state<Entry[]>([]);
   /** Paid expense requests by year of payment. */
   paidByYear = $state<Map<string, ExpenseRequest[]>>(new Map());
   /** Projects (plans of kind 'project'), for gifts given towards one. */
@@ -168,6 +172,14 @@ export class FinanceData {
               status: d.get('status') === 'closed' ? 'closed' : 'open',
             }))
             .sort((a, b) => b.date.localeCompare(a.date))),
+        () => {},
+      ),
+      onSnapshot(
+        query(collection(db, 'contributions'), where('status', '==', 'pending')),
+        (snap) =>
+          (this.pending = snap.docs
+            .map((d) => toEntry(d.id, d.data()))
+            .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))),
         () => {},
       ),
       onSnapshot(
@@ -396,6 +408,8 @@ export class FinanceData {
         note: clean(c.note),
         countedBy: clean(c.countedBy),
         verifiedBy: clean(c.verifiedBy),
+        ...(c.countedById ? { countedById: c.countedById } : {}),
+        ...(c.verifiedById ? { verifiedById: c.verifiedById } : {}),
         ...(c.planId ? { planId: c.planId } : {}),
         status: 'pending',
       },
@@ -420,7 +434,7 @@ export class FinanceData {
       ...(note.trim() ? { reviewNote: note.trim().slice(0, 300) } : {}),
     });
     // A gift for a project: the project's totals follow.
-    const planId = [...this.byYear.values()].flat().find((e) => e.id === id)?.planId;
+    const planId = [...this.pending, ...[...this.byYear.values()].flat()].find((e) => e.id === id)?.planId;
     if (planId) void refreshProject(planId, `contributions/${id}`, status);
     void refreshTreasury();
   }
@@ -454,5 +468,7 @@ function toEntry(id: string, d: Record<string, unknown>): Entry {
     createdBy: String(d.createdBy ?? ''),
     reviewedBy: s(d.reviewedBy),
     reviewNote: s(d.reviewNote),
+    reviewedName: s(d.reviewedName),
+    reviewedAs: d.reviewedAs === 'elder' || d.reviewedAs === 'witness' ? d.reviewedAs : null,
   };
 }

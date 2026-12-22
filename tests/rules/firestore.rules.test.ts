@@ -692,6 +692,13 @@ describe('finance', () => {
     const tr = treasurer();
     await assertSucceeds(setDoc(doc(tr, 'contributions/R2026-AB234'), contribution('u-tr1', 'R2026-AB234')));
     await assertSucceeds(setDoc(doc(tr, 'contributions/C2026-AB234'), contribution('u-tr1', 'C2026-AB234')));
+    // The two who counted, by who they are on the roll.
+    await assertSucceeds(
+      setDoc(
+        doc(tr, 'contributions/C2026-WTN22'),
+        contribution('u-tr1', 'C2026-WTN22', { countedById: 'p-ann', verifiedById: 'p-bo' }),
+      ),
+    );
     // A visitor by name; a family's gift.
     await assertSucceeds(
       setDoc(
@@ -721,6 +728,8 @@ describe('finance', () => {
       ['R2026-BAD06', { personId: null }], // nobody named
       ['R2026-BAD07', { asFamily: true }], // family gift without the family
       ['R2026-BAD08', { createdBy: 'u-tr2' }],
+      ['R2026-BAD10', { countedById: 'p-bo' }], // a receipt has no counters
+      ['C2026-BAD11', { verifiedById: 7 }],
       ['R2026-BAD09', { phone: '0977' }],
       ['X-1', {}],
     ];

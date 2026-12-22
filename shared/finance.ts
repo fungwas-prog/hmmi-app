@@ -1,8 +1,11 @@
 /**
  * Finance, as Version 55 records it: receipts (one person's or one family's giving)
  * and collections (the counted offering). In 2.0 an entry is never deleted: it waits
- * for a second Treasurer, who approves it or voids it (with a reason).
+ * for a second Treasurer, who approves it or voids it (with a reason). An Elder, or someone
+ * named as counting or verifying a collection, may confirm it too.
  */
+
+import { isElder, isTreasurer, type Role } from './roles.js';
 
 export const METHODS = ['Cash', 'Mobile Money', 'Bank Transfer', 'Cheque'] as const;
 export type Method = (typeof METHODS)[number];
@@ -54,6 +57,9 @@ export interface Entry {
   // Collections
   countedBy: string | null;
   verifiedBy: string | null;
+  /** The same two on the roll, when they are on it: either may confirm the amount. */
+  countedById?: string | null;
+  verifiedById?: string | null;
   /** The project (a plan of kind 'project') the gift is for, if any. */
   planId?: string | null;
   // Review
@@ -61,6 +67,59 @@ export interface Entry {
   createdBy: string;
   reviewedBy: string | null;
   reviewNote: string | null;
+  /** Who confirmed it, when it was an Elder or a witness. */
+  reviewedName?: string | null;
+  reviewedAs?: ConfirmsAs | null;
+}
+
+export type ConfirmsAs = 'treasurer' | 'elder' | 'witness';
+
+/** An entry waiting to be confirmed, as someone outside the Treasury sees it: never who gave. */
+export interface ToConfirm {
+  id: string;
+  kind: Entry['kind'];
+  date: string;
+  fund: string;
+  amount: number;
+  method: string;
+  service: string | null;
+  countedBy: string | null;
+  verifiedBy: string | null;
+  /** Entries that look the same: perhaps it was entered twice. */
+  twins: string[];
+}
+
+/**
+ * How this person may confirm an entry, if at all: as a second Treasurer, an Elder, or a
+ * witness (named as counting or verifying the collection). Never what they recorded.
+ */
+export function confirmsAs(
+  e: { kind?: unknown; createdBy?: unknown; countedById?: unknown; verifiedById?: unknown },
+  me: { uid: string; personId: string; roles: readonly Role[] },
+  recorderPersonId = '',
+): ConfirmsAs | null {
+  if (e.createdBy === me.uid || (recorderPersonId && recorderPersonId === me.personId)) return null;
+  if (isTreasurer(me.roles)) return 'treasurer';
+  if (isElder(me.roles)) return 'elder';
+  if (e.kind === 'collection' && me.personId && [e.countedById, e.verifiedById].includes(me.personId)) return 'witness';
+  return null;
+}
+
+type Alike = { id: string } & { [k in 'kind' | 'date' | 'fund' | 'amount' | 'status']?: unknown } & {
+  [k in 'method' | 'service' | 'reference' | 'personId' | 'giverName' | 'familyId' | 'planId']?: unknown;
+};
+/** Other entries (not voided) the same as this one in every way that matters: perhaps entered twice. */
+export function twinsOf(e: Alike, all: readonly Alike[]): string[] {
+  const key = (x: Alike) =>
+    JSON.stringify([
+      x.kind,
+      x.date,
+      x.fund,
+      x.amount,
+      ...[x.method, x.service, x.reference, x.personId, x.giverName, x.familyId, x.planId].map((v) => v || null),
+    ]);
+  const k = key(e);
+  return all.filter((x) => x.id !== e.id && x.status !== 'rejected' && key(x) === k).map((x) => x.id);
 }
 
 /** Kwacha, as Version 55 shows it: K 1,234.50. */

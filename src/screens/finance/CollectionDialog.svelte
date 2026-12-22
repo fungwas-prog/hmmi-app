@@ -24,6 +24,14 @@
   let busy = $state(false);
   let project: ProjectPick;
 
+  // Chosen from the roll, they may confirm the amount in the app (one name, one person).
+  const onRollId = (name: string) => {
+    const n = name.trim().toLowerCase();
+    const hits = n ? data.people.filter((p) => p.name.trim().toLowerCase() === n) : [];
+    return hits.length === 1 ? hits[0]!.id : null;
+  };
+  const unknown = $derived(data.ready ? [countedBy, verifiedBy].filter((n) => n.trim() && !onRollId(n)) : []);
+
   async function save(e: SubmitEvent) {
     e.preventDefault();
     error = '';
@@ -34,6 +42,8 @@
     if (countedBy.trim().toLowerCase() === verifiedBy.trim().toLowerCase())
       return void (error = 'The person who verifies should not be the one who counted');
     busy = true;
+    // The names may still be arriving (Finance just opened): the two are matched to the roll.
+    for (let i = 0; i < 50 && !data.ready && navigator.onLine; i++) await new Promise((r) => setTimeout(r, 100));
     const proj = await project.resolve();
     if ('error' in proj) {
       busy = false;
@@ -50,6 +60,8 @@
       note,
       countedBy,
       verifiedBy,
+      countedById: onRollId(countedBy),
+      verifiedById: onRollId(verifiedBy),
       planId: proj.planId,
     });
     onclose(`Collection ${id} saved · ${kwacha(amt)}`);
@@ -88,7 +100,15 @@
     </div>
     <ProjectPick bind:this={project} {data} {fund} {today} />
     <label class="stack">Notes <input bind:value={note} autocomplete="off" maxlength="500" /></label>
-    <p class="hint">Two people should count cash together, and both names go on the collection.</p>
+    <p class="hint">
+      Two people should count cash together, and both names go on the collection. Choose them from the list: either may
+      then confirm the amount in the app, unless they recorded it.
+    </p>
+    {#if unknown.length}
+      <p class="hint" data-testid="not-on-roll">
+        Not found on the roll as one person: {unknown.join(', ')}. They will not be able to confirm it in the app.
+      </p>
+    {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="actions">
       <button type="button" class="btn" onclick={() => onclose()}>Cancel</button>

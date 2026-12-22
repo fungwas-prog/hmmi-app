@@ -15,6 +15,7 @@
   import { confirmIdentity, secondsSinceSignIn } from '../../lib/auth';
   import { refreshTreasury } from '../../lib/treasury';
   import Modal from '../../lib/Modal.svelte';
+  import MoneyIn from './MoneyIn.svelte';
   import Attachments from '../../lib/Attachments.svelte';
 
   let { data, ongo }: { data: ExpensesData; ongo?: (t: Tab) => void } = $props();
@@ -165,6 +166,8 @@
       </div>
     {/if}
   </header>
+
+  <MoneyIn />
 
   {#if !data.ready}
     <p class="muted" aria-busy="true">Loading requests…</p>

@@ -367,7 +367,9 @@ service cloud.firestore {
     // Receipts (R2026-XXXXX: one person's or one family's giving) and collections
     // (C2026-XXXXX: the counted offering). Entries arrive as pending (offline allowed),
     // numbered on the phone. A second Treasurer, signed in within the last 10 minutes,
-    // approves or voids each one (a void needs a reason). Nothing is ever deleted.
+    // approves or voids each one (a void needs a reason). Nothing is ever deleted. An Elder,
+    // or a witness named on a collection, confirms through the server (functions/src/confirm.ts),
+    // which never shows them who gave.
     match /contributions/{receiptNo} {
       allow read: if isTreasurer();
 
@@ -375,7 +377,7 @@ service cloud.firestore {
         && receiptNo.matches('^[RC][0-9]{4}-[A-Z0-9]{5}$')
         && data().keys().hasOnly(['kind', 'date', 'fund', 'amount', 'currency', 'method', 'reference', 'service',
                                   'note', 'personId', 'giverName', 'familyId', 'asFamily', 'countedBy',
-                                  'verifiedBy', 'status', 'createdBy', 'createdAt', 'planId', 'pledgeId',
+                                  'verifiedBy', 'countedById', 'verifiedById', 'status', 'createdBy', 'createdAt', 'planId', 'pledgeId',
                                   'opId', 'device', 'tapAt'])
         && optStr('pledgeId', 64)
         && isDate(data().date)
@@ -410,10 +412,11 @@ service cloud.firestore {
             || data().get('asFamily', false) == true)
         && data().get('asFamily', false) is bool
         && (data().get('asFamily', false) ? str(data().get('familyId', ''), 64) : data().get('familyId', null) == null)
-        && !('countedBy' in data()) && !('verifiedBy' in data());
+        && !data().keys().hasAny(['countedBy', 'verifiedBy', 'countedById', 'verifiedById']);
     }
     function validCollection() {
       return optStr('countedBy', 80) && optStr('verifiedBy', 80)
+        && optStr('countedById', 64) && optStr('verifiedById', 64)
         && data().get('personId', null) == null && data().get('giverName', null) == null
         && data().get('familyId', null) == null && data().get('asFamily', false) == false;
     }
