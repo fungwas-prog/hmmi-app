@@ -16,7 +16,7 @@
   import HomeEditor, { type Kind, type Values } from './HomeEditor.svelte';
   import { current, fastingLine, latestNotes, programmes, sabbathLine, upcoming } from '../../../shared/home';
   import { toActivity, type Activity } from '../../../shared/activities';
-  import { isCare, isLeader, isUsher, type Role, type Tab } from '../../../shared/roles';
+  import { isCare, isLeader, isUsher, screensFor, type Role, type Tab } from '../../../shared/roles';
   import { greeting as birthdayWish, upcomingBirthdays, type Birthday } from '../../../shared/birthdays';
   import { whatsApp } from '../../../shared/messages';
   import { readingRefs, type Ref } from '../../../shared/bible';
@@ -143,6 +143,25 @@
   }
 
   const first = $derived((name || fallbackName).split(/[\s@]/)[0] || 'friend');
+  // Shortcuts to the screens that are behind More on a phone (the first four have tabs).
+  const SHORT: Partial<Record<Tab, string>> = {
+    hymns: 'Hymns',
+    bible: 'Bible',
+    planner: 'Planner',
+    care: 'Care',
+    library: 'Library',
+    expenses: 'Approvals',
+    people: 'People',
+    register: 'Register',
+  };
+  const shortcuts = $derived(
+    screensFor(roles)
+      .slice(4)
+      .filter((t) => t in SHORT)
+      .sort((a, b) => Object.keys(SHORT).indexOf(a) - Object.keys(SHORT).indexOf(b))
+      .slice(0, 4)
+      .map((t) => [t, SHORT[t]!] as const),
+  );
   const greeting = $derived.by(() => {
     const h = Number(
       new Intl.DateTimeFormat('en-GB', { hour: 'numeric', timeZone: 'Africa/Lusaka' }).format(new Date()),
@@ -318,6 +337,17 @@
     </div>
   </section>
 
+  {#if shortcuts.length}
+    <nav class="quick" aria-label="Shortcuts">
+      {#each shortcuts as [t, label] (t)}
+        <button onclick={() => ongo(t)}>
+          <span class="qi"><Icon name={t} size={24} /></span>
+          {label}
+        </button>
+      {/each}
+    </nav>
+  {/if}
+
   <TodayCard {uid} {elder} name={name || fallbackName} />
 
   <!-- Everyone: what waits for them, and news of their own requests (any member may ask through a plan). -->
@@ -326,8 +356,8 @@
   {#if elder}
     <AfterService {notes} {ongo} onnotes={(date, service) => edit('notes', null, { date, service })} />
     <div class="elder" role="group" aria-label="For Elders">
-      <button class="btn" onclick={() => edit('notes')}>+ Service notes</button>
-      {#if !nowAnnouncements.length}<button class="btn" onclick={() => edit('announcement')}>
+      <button class="btn btn-tonal" onclick={() => edit('notes')}>+ Service notes</button>
+      {#if !nowAnnouncements.length}<button class="btn btn-tonal" onclick={() => edit('announcement')}>
           + Announcement
         </button>{/if}
     </div>
@@ -513,9 +543,52 @@
     gap: 0.6rem 1rem;
     padding: 1rem 1.25rem;
     border-radius: var(--radius-lg);
-    border: 1px solid color-mix(in srgb, var(--c-brand) 18%, var(--c-border));
-    background: linear-gradient(135deg, var(--c-band), var(--c-accent));
+    /* The header's own colour, deepening to one side: the greeting reads as part of the top of the app. */
+    background: linear-gradient(135deg, var(--c-header-bg), color-mix(in srgb, var(--c-header-bg) 62%, #4c9be8));
+    color: var(--c-header-ink);
+    box-shadow: var(--shadow-md);
+  }
+  /* Up to four screens that are not in the bar at the foot, one tap away. */
+  .quick {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  .quick button {
+    display: grid;
+    justify-items: center;
+    gap: 0.3rem;
+    padding: 0.6rem 0.2rem;
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: none;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--c-text);
+  }
+  .qi {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 18px;
+    background: var(--c-surface);
+    color: var(--c-brand);
     box-shadow: var(--shadow-sm);
+    transition: transform 0.12s ease;
+  }
+  .quick button:active .qi {
+    transform: scale(0.94);
+  }
+  @media (hover: hover) {
+    .quick button:hover .qi {
+      background: var(--c-accent);
+    }
+  }
+  @media (min-width: 1024px) {
+    .quick {
+      display: none;
+    }
   }
   .hero-text {
     min-width: 0;
@@ -538,8 +611,7 @@
   .pill {
     padding: 0.15rem 0.65rem;
     border-radius: 999px;
-    border: 1px solid color-mix(in srgb, var(--c-brand) 20%, var(--c-border));
-    background: color-mix(in srgb, var(--c-surface) 75%, transparent);
+    background: rgb(255 255 255 / 0.16);
     font-size: var(--text-sm);
   }
   .idea {
@@ -581,6 +653,26 @@
     .cols {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       align-items: start;
+    }
+  }
+  /* A computer: what to do on the left, what to read on the right, under one greeting. */
+  @media (min-width: 1100px) {
+    .home {
+      max-width: var(--measure-wide);
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      column-gap: 1rem;
+      align-items: start;
+    }
+    .home > :global(*) {
+      grid-column: 1;
+    }
+    .home > .hero {
+      grid-column: 1 / -1;
+    }
+    .home > .cols {
+      grid-column: 2;
+      grid-row: 2 / span 6;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
   .panel {

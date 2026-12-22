@@ -275,7 +275,7 @@
   onDestroy(stop);
 </script>
 
-<div class="player">
+<div class="player" class:live={playing}>
   {#if !path}
     <p class="none">No music for this hymn yet.</p>
   {:else}
@@ -379,6 +379,19 @@
     border-radius: var(--radius);
     background: var(--c-surface);
     border: 1px solid var(--c-border);
+  }
+  /* While it plays, the player rides at the foot of the screen, above the tabs, as music apps do. */
+  .player.live {
+    position: sticky;
+    bottom: calc(68px + env(safe-area-inset-bottom));
+    z-index: 3;
+    box-shadow: var(--shadow-md);
+    border-color: color-mix(in srgb, var(--c-brand) 40%, var(--c-border));
+  }
+  @media (min-width: 1024px) {
+    .player.live {
+      bottom: 0.75rem;
+    }
   }
   .main {
     display: flex;

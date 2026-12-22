@@ -1,6 +1,8 @@
 <script lang="ts">
   /** The Treasury at a glance (kept by the server), and each project's money. */
   import { kwacha } from '../../../shared/finance';
+  import { addDays, churchDate, weekStart } from '../../../shared/attendance';
+  import WeekChart from './WeekChart.svelte';
   import type { FinanceData } from '../../lib/data/finance.svelte';
   import type { ExpensesData } from '../../lib/data/expenses.svelte';
   import type { Tab } from '../../../shared/roles';
@@ -27,21 +29,47 @@
   );
   const tiles = $derived([
     ['Received', s.received, 'received'],
-    ['Still promised', s.promised, 'promised'],
     ['Paid out', s.paidOut, 'paid-out'],
-    ['Cash in hand', s.cash, 'cash'],
+    ['Still promised', s.promised, 'promised'],
     ['Approved, not yet paid', s.held, 'held'],
-    ['Free to approve', s.free, 'free'],
   ] as const);
+  const ready = $derived(money.summaryReady);
+
+  // Confirmed money in for each of the last eight weeks (the chart).
+  const today = churchDate(Date.now());
+  const starts = Array.from({ length: 8 }, (_, i) => addDays(weekStart(today), -7 * (7 - i)));
+  $effect(() => data.watchYears([...new Set([starts[0]!.slice(0, 4), today.slice(0, 4)])]));
+  const day = (d: string) =>
+    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const weeks = $derived(
+    starts.map((from) => ({
+      label: day(from),
+      amount: data
+        .between(from, addDays(from, 6))
+        .filter((e) => e.status === 'approved')
+        .reduce((a, e) => a + e.amount, 0),
+    })),
+  );
 </script>
 
-<div class="tiles">
-  {#each tiles as [label, n, id] (id)}
-    <div class="tile" data-testid="tile-{id}">
-      <span>{label}</span>
-      {#if money.summaryReady}<b class:neg={n < 0}>{kwacha(n)}</b>{:else}<b class="skel" aria-busy="true">K</b>{/if}
-    </div>
-  {/each}
+<div class="lead">
+  <section class="cash" data-testid="tile-cash" aria-label="Cash in hand">
+    <span class="lbl">Cash in hand</span>
+    {#if ready}<b class="big" class:neg={s.cash < 0}>{kwacha(s.cash)}</b>{:else}<b class="big skel">K 0,000.00</b>{/if}
+    <span class="free" data-testid="tile-free">
+      Free to approve
+      {#if ready}<b class:neg={s.free < 0}>{kwacha(s.free)}</b>{:else}<b class="skel">K</b>{/if}
+    </span>
+  </section>
+
+  <div class="tiles">
+    {#each tiles as [label, n, id] (id)}
+      <div class="tile" data-testid="tile-{id}">
+        <span>{label}</span>
+        {#if ready}<b class:neg={n < 0}>{kwacha(n)}</b>{:else}<b class="skel" aria-busy="true">K</b>{/if}
+      </div>
+    {/each}
+  </div>
 </div>
 
 {#if s.unconfirmed}
@@ -73,6 +101,8 @@
   </button>
 </div>
 
+{#if weeks.some((w) => w.amount > 0)}<WeekChart {weeks} />{/if}
+
 {#if projects.length}
   <section class="panel">
     <h3>By project</h3>
@@ -102,9 +132,56 @@
 </p>
 
 <style>
+  /* The one figure the page leads with. */
+  .cash {
+    display: grid;
+    gap: 0.1rem;
+    padding: 1rem 1.1rem;
+    border-radius: var(--radius-lg);
+    background: linear-gradient(135deg, var(--c-header-bg), color-mix(in srgb, var(--c-header-bg) 62%, #4c9be8));
+    color: var(--c-header-ink);
+    box-shadow: var(--shadow-md);
+  }
+  .cash .lbl {
+    font-size: var(--text-sm);
+    opacity: 0.85;
+  }
+  .big {
+    font-size: clamp(2.1rem, 1.6rem + 3vw, 3rem);
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+  }
+  .cash .neg {
+    color: #ffd2cc;
+  }
+  .free {
+    margin-top: 0.35rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid rgb(255 255 255 / 0.25);
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    font-size: var(--text-sm);
+  }
+  .free b {
+    font-variant-numeric: tabular-nums;
+  }
+  .lead {
+    display: grid;
+    gap: 0.6rem;
+  }
+  @media (min-width: 900px) {
+    .lead {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+      align-items: stretch;
+    }
+    .tiles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   .tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 0.6rem;
   }
   .tile {

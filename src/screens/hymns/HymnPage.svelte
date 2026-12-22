@@ -97,15 +97,17 @@
   <p class="meta">{BOOK_TAG[entry.book]} · No. {entry.num}{h.k ? ` · ${h.k}` : ''}</p>
 
   <div class="tools">
-    <button class="btn" onclick={() => prefs.setSize(prefs.size - 2)} aria-label="Smaller text">A−</button>
-    <button class="btn" onclick={() => prefs.setSize(prefs.size + 2)} aria-label="Larger text">A+</button>
-    <button class="btn" onclick={favourite} aria-pressed={fav}>{fav ? '★ Favourite' : '☆ Add to favourites'}</button>
-    {#if parts.length}<button class="btn" onclick={() => (presenting = true)}>
+    <button class="btn btn-quiet" onclick={() => prefs.setSize(prefs.size - 2)} aria-label="Smaller text">A−</button>
+    <button class="btn btn-quiet" onclick={() => prefs.setSize(prefs.size + 2)} aria-label="Larger text">A+</button>
+    <button class="btn btn-tonal" onclick={favourite} aria-pressed={fav}>
+      {fav ? '★ Favourite' : '☆ Add to favourites'}
+    </button>
+    {#if parts.length}<button class="btn btn-quiet" onclick={() => (presenting = true)}>
         <Icon name="screen" size={18} /> Present
       </button>{/if}
     {#if parts.length}
-      <a class="btn" href={shareUrl} target="_blank" rel="noopener"><Icon name="chat" size={18} /> Share</a>
-      <button class="btn" onclick={copy}>Copy</button>
+      <a class="btn btn-quiet" href={shareUrl} target="_blank" rel="noopener"><Icon name="chat" size={18} /> Share</a>
+      <button class="btn btn-quiet" onclick={copy}>Copy</button>
     {/if}
   </div>
 
@@ -199,7 +201,16 @@
     margin: 0 0 0.75rem;
     color: var(--c-muted);
   }
+  /* One row of quiet tools: it scrolls sideways before it takes a second line from the words. */
+  .tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -0.25rem;
+    padding: 0 0.25rem;
+  }
   .tools .btn {
+    flex: none;
     padding: 0 0.75rem;
     text-decoration: none;
     color: inherit;
