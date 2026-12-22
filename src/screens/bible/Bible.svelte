@@ -12,6 +12,7 @@
     type Translation,
   } from '../../../shared/bible';
   import { bibleContent } from '../../lib/content/bible.svelte';
+  import Modal from '../../lib/Modal.svelte';
   import VoiceSettings from '../../lib/VoiceSettings.svelte';
   import {
     canSpeak,
@@ -87,6 +88,7 @@
   let typedError = $state('');
   let reading = $state<{ verse: number; paused: boolean } | null>(null);
   let saveMsg = $state('');
+  let readMsg = $state('');
   let total = $state<{ books: number; mb: number } | null>(null);
 
   function remember() {
@@ -163,7 +165,8 @@
   let current: Reading | null = null;
   let run = 0;
   function speak(from: number) {
-    if (!canSpeak()) return void (saveMsg = 'Reading aloud is not available here');
+    readMsg = '';
+    if (!canSpeak()) return void (readMsg = 'This phone cannot read aloud yet. Tap Voices to download a voice.');
     current?.stop();
     const token = ++run;
     const next = async (i: number) => {
@@ -197,7 +200,7 @@
       } catch {
         if (token === run) {
           stopReading();
-          saveMsg = 'This voice could not read here. Choose another under “Reading voice”.';
+          readMsg = 'This voice could not read here. Tap Voices to choose another.';
         }
         return;
       }
@@ -254,6 +257,34 @@
       ? ''
       : `${reading.paused ? 'Paused' : speech.waiting ? 'Getting the voice ready for' : 'Reading'} verse ${reading.verse}…`,
   );
+  /** Where to begin: the verses chosen, or the first one on the screen (verse 1 at the top). */
+  function startAt(): number {
+    if (chosen.length) return Math.min(...chosen);
+    const top = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
+    const foot = document.querySelector('.dock')?.getBoundingClientRect().top ?? innerHeight;
+    const seen = (n: number) => {
+      const b = document.getElementById(`v${n}`)?.getBoundingClientRect();
+      return !!b && b.top >= Math.max(0, top) - 4 && b.top < foot;
+    };
+    if (verse && seen(verse)) return verse;
+    return verses.findIndex((_, i) => seen(i + 1)) + 1 || 1;
+  }
+
+  // The voices, over the page. The reading waits meanwhile, and goes on after.
+  let voices = $state(false);
+  let downloading = $state<{ id: string; pct: number } | null>(null);
+  let held = false;
+  function openVoices() {
+    held = !!reading && !reading.paused;
+    if (held) pause();
+    readMsg = '';
+    voices = true;
+  }
+  function closeVoices() {
+    voices = false;
+    if (held && reading?.paused) pause();
+    held = false;
+  }
   onDestroy(stopReading);
 
   async function saveOffline() {
@@ -341,26 +372,6 @@
     {/if}
   </div>
 
-  <div class="read">
-    {#if reading}
-      <button class="btn" onclick={pause}>{reading.paused ? '▶ Resume' : '❚❚ Pause'}</button>
-      <button class="btn" onclick={stopReading}>■ Stop</button>
-      <span class="hint" aria-live="polite">{readingText}</span>
-    {:else}
-      <button class="btn" onclick={() => speak(verse ?? 1)} disabled={!verses.length}>
-        <Icon name="speaker" size={18} /> Read aloud
-      </button>
-      <label class="speed">
-        <span class="visually-hidden">Reading speed</span>
-        <select bind:value={rate} onchange={remember}>
-          <option value={0.8}>Slow</option>
-          <option value={1}>Normal</option>
-          <option value={1.2}>Fast</option>
-        </select>
-      </label>
-    {/if}
-  </div>
-
   {#if loading}
     <p class="hint" aria-busy="true">Opening {BOOKS[bookNo - 1]} {chapter}…</p>
   {:else if missing}
@@ -398,19 +409,6 @@
     </div>
   {/if}
 
-  {#if chosen.length}
-    <div class="chosenbar" role="toolbar" aria-label="Selected verses">
-      <b>{versesLabel(bookNo, chapter, chosen)}</b>
-      <button class="btn small" onclick={copyChosen}><Icon name="copy" size={18} /> Copy</button>
-      <button class="btn small" onclick={shareChosen}>↗ Share</button>
-      <button class="btn small" onclick={() => speak(Math.min(...chosen))}>
-        <Icon name="speaker" size={18} /> Read from here
-      </button>
-      <button class="btn small" onclick={() => ((chosen = []), (copied = ''))}>✕ Clear</button>
-      {#if copied}<span role="status">{copied}</span>{/if}
-    </div>
-  {/if}
-
   <details class="offline">
     <summary>
       On this phone: {bibleContent.saved[tr] ?? 0} of {total?.books ?? 66} books ({tr})
@@ -432,16 +430,56 @@
     {#if saveMsg}<p role="status">{saveMsg}</p>{/if}
   </details>
 
-  <details class="offline">
-    <summary>Reading voice</summary>
-    <VoiceSettings {rate} christ cast />
-  </details>
+  <!-- Always in reach at the foot of the screen, wherever one is in the chapter. -->
+  <div class="dock" data-testid="bible-player">
+    {#if chosen.length}
+      <div class="chosenbar" role="toolbar" aria-label="Selected verses">
+        <b>{versesLabel(bookNo, chapter, chosen)}</b>
+        <button class="btn small" onclick={copyChosen}><Icon name="copy" size={18} /> Copy</button>
+        <button class="btn small" onclick={shareChosen}>↗ Share</button>
+        <button class="btn small" onclick={() => speak(Math.min(...chosen))}>
+          <Icon name="speaker" size={18} /> Read from here
+        </button>
+        <button class="btn small" onclick={() => ((chosen = []), (copied = ''))}>✕ Clear</button>
+        {#if copied}<span role="status">{copied}</span>{/if}
+      </div>
+    {/if}
+    {#if readMsg}<p class="note" role="alert">{readMsg}</p>{/if}
+    {#if reading || downloading}
+      <p class="note" aria-live="polite">
+        {[readingText, downloading ? `Downloading a voice: ${downloading.pct}%` : ''].filter(Boolean).join(' · ')}
+      </p>
+    {/if}
+    <div class="read" role="group" aria-label="Read aloud">
+      {#if reading}
+        <button class="btn" onclick={pause}>{reading.paused ? '▶ Resume' : '❚❚ Pause'}</button>
+        <button class="btn" onclick={stopReading}>■ Stop</button>
+      {:else}
+        <button class="btn btn-primary" onclick={() => speak(startAt())} disabled={!verses.length}>
+          <Icon name="speaker" size={18} /> Read aloud
+        </button>
+        <label class="speed">
+          <span class="visually-hidden">Reading speed</span>
+          <select bind:value={rate} onchange={remember}>
+            <option value={0.8}>Slow</option>
+            <option value={1}>Normal</option>
+            <option value={1.2}>Fast</option>
+          </select>
+        </label>
+      {/if}
+      <button class="btn voice" onclick={openVoices} aria-haspopup="dialog">Voices</button>
+    </div>
+  </div>
 </section>
+
+<Modal title="Reading voices" open={voices} onclose={closeVoices}>
+  <VoiceSettings {rate} christ cast bind:busy={downloading} />
+</Modal>
 
 <style>
   .bible {
     max-width: var(--measure-read);
-    margin: 0 auto 5rem;
+    margin: 0 auto;
   }
   select,
   .typed input {
@@ -522,17 +560,51 @@
     background: var(--c-accent);
     font-weight: 700;
   }
-  .tools,
-  .read {
+  .tools {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
     margin-bottom: 0.5rem;
   }
-  .tools .btn,
-  .read .btn {
+  .tools .btn {
     padding: 0 0.75rem;
+  }
+  /* Just above the tabs on a phone; at the foot of the page where the tabs are at the side. */
+  .dock {
+    position: sticky;
+    bottom: calc(3.5rem + env(safe-area-inset-bottom));
+    z-index: 6;
+    display: grid;
+    gap: 0.45rem;
+    margin: 1rem -0.25rem 0;
+    padding: 0.5rem 0.6rem;
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.14);
+  }
+  .read {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .read .btn {
+    padding: 0 0.7rem;
+    white-space: nowrap;
+  }
+  .read .voice {
+    margin-left: auto;
+  }
+  .note {
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+  @media (min-width: 720px) {
+    .dock {
+      bottom: 0;
+    }
   }
   .speed select {
     width: auto;
@@ -575,19 +647,12 @@
     outline: 2px solid var(--c-brand);
   }
   .chosenbar {
-    position: sticky;
-    bottom: calc(72px + env(safe-area-inset-bottom));
-    z-index: 6;
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
     align-items: center;
-    margin: 0.5rem 0;
-    padding: 0.5rem 0.75rem;
-    background: var(--c-surface);
-    border: 1px solid var(--c-border);
-    border-radius: var(--radius);
-    box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid var(--c-border);
   }
   .chosenbar .small {
     min-height: 40px;

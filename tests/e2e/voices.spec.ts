@@ -73,7 +73,7 @@ test('download a reading voice from our own site; it reads the Bible, also with 
   await openBible(page);
   await page.waitForFunction(async () => !!(await navigator.serviceWorker?.ready));
 
-  await page.getByText('Reading voice', { exact: true }).click();
+  await page.getByRole('button', { name: 'Voices', exact: true }).click();
   const voices = page.getByTestId('voice-settings');
   const cori = voices.getByRole('listitem').filter({ hasText: 'Cori' });
   // Not on Wi-Fi (as far as the browser knows): the size is confirmed with a second tap.
@@ -89,6 +89,7 @@ test('download a reading voice from our own site; it reads the Bible, also with 
   expect((await plays(page))[0]).toBeGreaterThan(1);
 
   // Reading the chapter aloud uses it, verse by verse.
+  await page.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Read aloud' }).click();
   // (“Getting the voice ready for verse 1…” while the engine starts.)
   await expect(page.getByText(/Reading verse \d+…/)).toBeVisible({ timeout: 30_000 });
@@ -102,7 +103,7 @@ test('download a reading voice from our own site; it reads the Bible, also with 
   await page.reload();
   await expect(page.locator('#v16')).toBeVisible({ timeout: 20_000 });
   const before = (await plays(page)).length;
-  await page.getByText('Reading voice', { exact: true }).click();
+  await page.getByRole('button', { name: 'Voices', exact: true }).click();
   await voices.getByRole('button', { name: 'Try it' }).click();
   await expect.poll(async () => (await plays(page)).length, { timeout: 60_000 }).toBeGreaterThan(before);
   await context.setOffline(false);
@@ -131,7 +132,7 @@ test('character voices: in the BSB the narrator, the serpent and God each have t
   });
   await openBible(page);
   await page.waitForFunction(async () => !!(await navigator.serviceWorker?.ready));
-  await page.getByText('Reading voice', { exact: true }).click();
+  await page.getByRole('button', { name: 'Voices', exact: true }).click();
   const voices = page.getByTestId('voice-settings');
   const cast = voices.getByRole('listitem').filter({ hasText: 'Character voices' });
   await cast.getByRole('button', { name: /^Download/ }).click();
@@ -140,6 +141,7 @@ test('character voices: in the BSB the narrator, the serpent and God each have t
   await expect(voices.getByRole('checkbox', { name: /Character voices — the narrator/ })).toBeChecked();
   await expect(cast.getByText('Ready')).toBeVisible();
 
+  await page.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('combobox', { name: 'Translation' }).selectOption('BSB');
   await page.getByRole('button', { name: /▾$/ }).click();
   await page.getByPlaceholder('Type e.g. John 3:16, Ps 23, 1 Cor 13').fill('Gen 3');
@@ -215,4 +217,46 @@ test('two voices take turns without a long silence between them', async ({ page 
   // Seconds, when each change of voice loaded the voice again; a slow test machine is allowed for.
   expect(Math.max(...gaps), `gaps: ${gaps.join(', ')} ms`).toBeLessThan(1500);
   await page.getByRole('button', { name: '■ Stop' }).click();
+});
+
+test('the player stays in reach down a long chapter, and reads from the verse in view', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    // A voice that never finishes, so the verse stays put.
+    SpeechSynthesis.prototype.speak = () => {};
+    Object.defineProperty(SpeechSynthesis.prototype, 'speaking', { get: () => true });
+  });
+  await openBible(page);
+  const player = page.getByTestId('bible-player');
+  const shots = process.env.SHOTS;
+  for (const v of ['#v1', '#v20', '#v36']) {
+    await page.locator(v).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await expect(player.getByRole('button', { name: 'Read aloud' })).toBeInViewport({ ratio: 1 });
+    await expect(player.getByRole('button', { name: 'Voices' })).toBeInViewport({ ratio: 1 });
+    if (shots) await page.screenshot({ path: `${shots}/b-${v.slice(1)}.png` });
+  }
+  await page.locator('#v20').evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await player.getByRole('button', { name: 'Read aloud' }).click();
+  await expect(player).toContainText(/Reading verse 1[5-9]…/);
+  // Nothing runs off the side, down to the narrowest phones.
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const over = () => player.evaluate((e) => e.scrollWidth - e.clientWidth);
+    expect(await over()).toBeLessThanOrEqual(0);
+  }
+  if (shots) await page.screenshot({ path: `${shots}/b-reading.png` });
+  // Voices open over the page; the reading waits, and goes on when they are closed.
+  await player.getByRole('button', { name: 'Voices' }).click();
+  await expect(page.getByTestId('voice-settings')).toBeVisible();
+  if (shots) await page.screenshot({ path: `${shots}/b-voices.png` });
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(player).toContainText(/Reading verse 1[5-9]…/);
+  await page.locator('#v18').click();
+  if (shots) {
+    await page.screenshot({ path: `${shots}/b-chosen.png` });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.screenshot({ path: `${shots}/b-desk.png` });
+  }
+  await player.getByRole('button', { name: '■ Stop' }).click();
+  await expect(player.getByRole('button', { name: 'Read aloud' })).toBeVisible();
 });

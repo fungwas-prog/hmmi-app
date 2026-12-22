@@ -21,11 +21,21 @@
 
   /** christ: also offer a second voice for the words of Christ (the Bible, KJV). */
   /** cast: also offer character voices (the Bible, BSB). */
-  let { rate = 1, christ = false, cast = false }: { rate?: number; christ?: boolean; cast?: boolean } = $props();
+  /** busy: the download under way, for whoever shows this. */
+  let {
+    rate = 1,
+    christ = false,
+    cast = false,
+    busy = $bindable(null),
+  }: {
+    rate?: number;
+    christ?: boolean;
+    cast?: boolean;
+    busy?: { id: string; pct: number } | null;
+  } = $props();
   const hasCast = $derived(speech.offered.some((v) => v.cast && speech.stored.includes(v.id)));
   loadVoices();
 
-  let busy = $state<{ id: string; pct: number } | null>(null);
   let sizes = $state<Record<string, number>>({});
   let message = $state('');
   let sure = $state('');

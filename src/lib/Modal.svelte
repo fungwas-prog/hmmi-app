@@ -2,7 +2,19 @@
   import { onMount, type Snippet } from 'svelte';
   import Icon from './Icon.svelte';
 
-  let { title, onclose, children }: { title: string; onclose: () => void; children: Snippet } = $props();
+  let {
+    title,
+    onclose,
+    open,
+    children,
+  }: {
+    title: string;
+    onclose: () => void;
+    /** Left out, it shows while it is on the page. Given, its content stays (a download under
+     * way goes on) and it shows only while true. */
+    open?: boolean;
+    children: Snippet;
+  } = $props();
   let dialog: HTMLDialogElement;
   // Each dialog names itself (dialogs can be stacked: a picker over a sheet).
   const id = $props.id();
@@ -10,7 +22,11 @@
   let downOnBackdrop = false;
 
   onMount(() => {
-    dialog.showModal();
+    if (open === undefined) dialog.showModal();
+  });
+  $effect(() => {
+    if (open && !dialog.open) dialog.showModal();
+    else if (open === false && dialog.open) dialog.close();
   });
 
   // Escape, the × and the backdrop all close the dialog the same way, so onclose runs once.
