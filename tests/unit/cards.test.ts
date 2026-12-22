@@ -324,6 +324,17 @@ describe('cards', () => {
     expect(lee.perm('food').see).toBe(false);
     expect(lee.kids('')).toEqual(['sound']);
     expect(editIdsFor(new Tree(cards), 'cables')).toEqual(['p-lee']);
+    // No team set up: the person responsible for a card, and for the cards it sits in.
+    const mk = (id: string, parentId: string | null, ids: string[]) =>
+      card({ id, title: id, type: 'general', parentId, people: ids.map((p) => who(p, p)) });
+    const plain = new Tree([
+      mk('order', null, ['p-bwalya', 'p-helper']),
+      mk('song', 'order', []),
+      mk('talk', 'order', ['p-zed']),
+    ]);
+    expect(editIdsFor(plain, 'order')).toEqual(['p-bwalya']);
+    expect(editIdsFor(plain, 'song')).toEqual(['p-bwalya']);
+    expect(editIdsFor(plain, 'talk')).toEqual(['p-zed', 'p-bwalya']);
     // A member set to see everything and its money, and change nothing.
     const mo = new Tree(cards).gated('p-mo');
     expect(mo.perm('mixer')).toMatchObject({ see: true, edit: false, money: true });

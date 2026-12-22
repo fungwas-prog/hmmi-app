@@ -378,10 +378,21 @@ export function effectiveTeam(tree: Tree, id: string): { at: Card; team: CardTea
 export function teamLeadId(e: { at: Card; team: CardTeam }): string | null {
   return e.team.leadId ?? named(e.at)[0]?.personId ?? null;
 }
-/** Who may change a card besides the plan's keepers: its team's lead and those who edit everything. */
+/**
+ * Who may change a card besides the plan's keepers: its team's lead and those who edit everything.
+ * Where no team was set up, the person responsible for the card, and for each card it sits in:
+ * someone given "Order of service" to flesh out adds the items to it and keeps them.
+ */
 export function editIdsFor(tree: Tree, id: string): string[] {
   const e = effectiveTeam(tree, id);
-  if (!e) return [];
+  if (!e) {
+    const out: string[] = [];
+    for (let c = tree.byId.get(id); c; c = c.parentId ? tree.byId.get(c.parentId) : undefined) {
+      const first = named(c)[0]?.personId;
+      if (first && !out.includes(first)) out.push(first);
+    }
+    return out;
+  }
   const lead = teamLeadId(e);
   return [
     ...new Set([...(lead ? [lead] : []), ...e.team.members.filter((m) => m.edit === 'all').map((m) => m.personId)]),

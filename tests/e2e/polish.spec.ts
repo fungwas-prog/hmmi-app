@@ -5,11 +5,25 @@ import { grant, makeAdmin, openTab, roll, seedPeople } from './helpers';
 // computer layouts of Approvals, Care and Messages.
 test.beforeAll(async () => {
   await seedPeople(
-    { ...roll(30), 'p-admin': 'Pat Admin', 'p-uma': 'Uma Usher' },
-    { 'config/meetings': { meetings: [{ name: 'Daily Prayer', slug: 'daily-prayer', days: [0, 1, 2, 3, 4, 5, 6] }] } },
+    { ...roll(30), 'p-admin': 'Pat Admin', 'p-uma': 'Uma Usher', 'p-bw': 'Bwalya Member' },
+    {
+      'config/meetings': { meetings: [{ name: 'Daily Prayer', slug: 'daily-prayer', days: [0, 1, 2, 3, 4, 5, 6] }] },
+      'plans/ov': {
+        title: 'Overnight',
+        kind: 'event',
+        status: 'planning',
+        date: '2027-12-31',
+        open: true,
+        members: { 'p-bw': { name: 'Bwalya Member', role: 'Helper', rights: [] } },
+        memberIds: ['p-bw'],
+      },
+      'plans/ov/tasks/order': { title: 'Order of service', type: 'general', order: 10, done: false, whoIds: ['p-bw'] },
+      'plans/ov/tasks/sound': { title: 'Sound', type: 'general', order: 20, done: false },
+    },
   );
   await makeAdmin('pat@example.com', 'p-admin');
   await grant('pat@example.com', 'uma@example.com', 'p-uma', ['usher']);
+  await grant('pat@example.com', 'bw@example.com', 'p-bw', ['member']);
 });
 
 const SHOTS = process.env.SHOTS;
@@ -139,4 +153,42 @@ test('a look chosen under More changes the app at once and stays', async ({ page
   await page.getByRole('radio', { name: /Classic/ }).click();
   await expect(html).not.toHaveAttribute('data-theme');
   await expect(bar).toHaveCSS('background-color', 'rgb(26, 86, 168)');
+});
+
+test('the person responsible for a card adds cards to it', async ({ browser }, info) => {
+  const open = async (email: string, w = 1366, h = 800) => {
+    const p = await (
+      await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: w, height: h } })
+    ).newPage();
+    await signIn(p, email);
+    await openTab(p, 'Planner');
+    return p;
+  };
+  // Whoever keeps the plan opens the Planner: who may change each card is put right.
+  const pat = await open('pat@example.com', 1920, 1000);
+  await expect(pat.getByTestId('card').filter({ hasText: 'Order of service' })).toBeVisible();
+  await pat
+    .getByTestId('card')
+    .filter({ hasText: 'Order of service' })
+    .getByRole('button', { name: /^Order of service/ })
+    .click();
+  await pat.getByRole('button', { name: 'Details for Order of service' }).click();
+  // On a wide screen the Details pane keeps inside the page.
+  const over = await pat.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  expect(over).toBeLessThanOrEqual(0);
+  await shot(pat, 't-wide-details');
+
+  const bw = await open('bw@example.com');
+  // A helper lands on their own jobs; the cards are one tap away.
+  await bw.getByRole('button', { name: 'See the event as cards ›' }).click();
+  const order = bw.getByTestId('card').filter({ hasText: 'Order of service' }).first();
+  await expect(order).toBeVisible();
+  await order.getByRole('button', { name: /^Order of service/ }).click();
+  await order.getByRole('button', { name: '+ Add to Order of service' }).click();
+  await bw.getByLabel('New card name').fill('Opening hymn');
+  await bw.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(bw.getByTestId('card').filter({ hasText: 'Opening hymn' }).last()).toBeVisible();
+  // It reached the church's copy, and she is not let into cards that are not hers.
+  await expect(pat.getByTestId('card').filter({ hasText: 'Opening hymn' }).last()).toBeVisible({ timeout: 15_000 });
+  await expect(bw.getByTestId('card').filter({ hasText: 'Sound' })).toHaveCount(0);
 });

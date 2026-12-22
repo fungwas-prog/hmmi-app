@@ -620,6 +620,8 @@
 }
 .cards .split .right {
   display: grid;
+  /* (Never wider than its half: a long row of buttons wraps, it does not push the pane off the screen.) */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.6rem;
   position: sticky;
   top: 0.75rem;

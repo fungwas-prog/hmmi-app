@@ -98,6 +98,10 @@
           .map((x): Entry => ({ ...x, tree: data!.treeFor(x.plan) }))
       : [],
   );
+  // Whoever keeps a plan puts right, once, who may change its cards.
+  $effect(() => {
+    for (const e of entries) if (e.access.edit && data?.loaded[e.plan.id]) void data.healEditors(e.plan);
+  });
   const active = $derived(
     entries
       .filter((e) => isActivePlan(e.plan, today))

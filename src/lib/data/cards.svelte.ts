@@ -362,6 +362,16 @@ export class CardsData {
       label: `Team: ${p.title}`,
     });
   }
+  /**
+   * Puts right who may change each card of a plan (for cards made before a rule about it
+   * changed). Run for someone who keeps the plan, once each time they open the Planner.
+   */
+  private healed = new Set<string>();
+  async healEditors(p: PlanDoc) {
+    if (this.healed.has(p.id)) return;
+    this.healed.add(p.id);
+    for (const k of this.tree(p).kidsRaw('')) await this.syncEditors(p, k);
+  }
   /** Tells a card and the cards that follow its team who may change them. */
   private async syncEditors(p: PlanDoc, id: string) {
     const tree = this.tree(p);
