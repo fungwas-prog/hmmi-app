@@ -124,7 +124,7 @@
         <div class="top">
           <b>{p.giverName}</b><span class="tag">{kwacha(got(p))} of {kwacha(p.amount)}</span>
         </div>
-        <p class="meta">{[p.fund, projectTitle(p.planId), p.date].filter(Boolean).join(' · ')}</p>
+        <p class="meta">{[p.fund, projectTitle(p.planId), shortDate(p.date)].filter(Boolean).join(' · ')}</p>
         <button class="btn small" onclick={() => data.updatePledge(p, { status: 'open' })}>Reopen</button>
       </article>
     {/each}

@@ -200,8 +200,10 @@
         doc(db, 'config', 'meetings'),
         (s) => {
           const list = (s.get('meetings') as Meeting[] | undefined) ?? DEFAULT_MEETINGS;
-          // Keep unsaved edits while someone else's change arrives.
-          if (!loadedMeetings || !meetingsChanged) meetings = structuredClone(list);
+          // Keep unsaved edits while someone else's change arrives; and rows added before the
+          // saved list had come (the page only just opened) stay, after it.
+          if (!loadedMeetings) meetings = [...structuredClone(list), ...meetings];
+          else if (!meetingsChanged) meetings = structuredClone(list);
           loadedMeetings = true;
           savedMeetings = JSON.stringify(list);
         },
@@ -211,7 +213,8 @@
         doc(db, 'config', 'finance'),
         (s) => {
           const list = (s.get('funds') as Fund[] | undefined) ?? DEFAULT_FUNDS;
-          if (!loadedFunds || !fundsChanged) funds = structuredClone(list);
+          if (!loadedFunds) funds = [...structuredClone(list), ...funds];
+          else if (!fundsChanged) funds = structuredClone(list);
           loadedFunds = true;
           savedFunds = JSON.stringify(list);
         },
