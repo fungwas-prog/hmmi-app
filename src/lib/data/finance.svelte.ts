@@ -17,6 +17,7 @@ import {
 } from 'firebase/firestore';
 import { DEFAULT_MEETINGS, type Meeting } from '../../../shared/attendance';
 import { DEFAULT_FUNDS, entryNumber, twinsOf, type Entry, type Fund } from '../../../shared/finance';
+import { toActivity, type Activity } from '../../../shared/activities';
 import { confirmMoney } from '../confirm';
 import { onRoll } from '../../../shared/people';
 import type { SyncEngine } from '../sync/engine';
@@ -106,6 +107,8 @@ export class FinanceData {
   families = $state<Map<string, string>>(new Map());
   funds = $state<Fund[]>(DEFAULT_FUNDS);
   meetings = $state<Meeting[]>(DEFAULT_MEETINGS);
+  /** Programmes held besides the regular meetings: Planner events, and those named at Check-In. */
+  activities = $state<Activity[]>([]);
   /** Entries by year ('2026' → entries), for the years being looked at. */
   byYear = $state<Map<string, Entry[]>>(new Map());
   /** Every entry still waiting to be confirmed, whatever its week. */
@@ -158,6 +161,11 @@ export class FinanceData {
           const m = snap.get('meetings') as Meeting[] | undefined;
           if (Array.isArray(m) && m.length) this.meetings = m;
         },
+        () => {},
+      ),
+      onSnapshot(
+        collection(db, 'activities'),
+        (snap) => (this.activities = snap.docs.map((d) => toActivity(d.id, d.data()))),
         () => {},
       ),
       onSnapshot(
@@ -431,6 +439,12 @@ export class FinanceData {
     if (c.planId) void refreshProject(c.planId, `contributions/${id}`);
     void refreshTreasury();
     return id;
+  }
+
+  /** Services and programmes named on entries for a date (the next entry is likely from the same). */
+  servicesOn(date: string): string[] {
+    const all = [...this.pending, ...[...this.byYear.values()].flat(), ...this.justAdded];
+    return all.filter((e) => e.date === date && e.service && e.status !== 'rejected').map((e) => e.service!);
   }
 
   /** An entry already here (not voided) for the same money, if any: another's first. */

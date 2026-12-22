@@ -8,6 +8,14 @@ test.beforeAll(async () => {
       'people/p-ann': { name: 'Ann Banda', kind: 'member', familyId: 'f-banda', phone: '0977 123456' },
       'people/p-ben': { name: 'Ben Banda', kind: 'member', familyId: 'f-banda', phone: null },
       'families/f-banda': { name: 'Banda family' },
+      'activities/plan-o1': {
+        name: 'Overnight Prayer',
+        slug: 'plan-o1',
+        date: '2026-12-10',
+        startTime: '19:00',
+        endTime: '05:00',
+        planId: 'o1',
+      },
       'people/p-ruth': { name: 'Ruth Annan', kind: 'member', familyId: null, phone: null },
       'people/p-m1': { name: 'Manase Mwansa', kind: 'member', familyId: null, phone: '0966 000111' },
       'people/p-m2': { name: 'Manase Mwansa', kind: 'member', familyId: 'f-banda', phone: null },
@@ -56,6 +64,8 @@ test('the Treasury records receipts and a collection; a second Treasurer approve
   const dlg = page.getByRole('dialog', { name: 'New receipt' });
   await dlg.getByLabel("Giver (a member, or type a visitor's name)").fill('Ann Banda');
   await dlg.getByLabel('Category').selectOption('Tithes');
+  // Named, as the test may run on a day with no service.
+  await dlg.getByLabel('Service or programme').selectOption('Sabbath Service');
   await dlg.getByLabel('Amount (K)').fill('150');
   await press(dlg.getByRole('button', { name: 'Save receipt' }));
   await expect(dlg.getByRole('status')).toContainText(/Receipt R\d{4}-\w{5} for Ann Banda saved · K 150\.00/);
@@ -79,6 +89,7 @@ test('the Treasury records receipts and a collection; a second Treasurer approve
   // The counted offering, by two people.
   await page.getByRole('button', { name: '+ Collection' }).click();
   const col = page.getByRole('dialog', { name: 'New collection (counted offering)' });
+  await col.getByLabel('Service or programme').selectOption('Sabbath Service');
   await col.getByLabel('Amount (K)').fill('1,250.50');
   await col.getByLabel('Counted by').fill('Tina Treasurer');
   await col.getByLabel('Verified by').fill('Tina Treasurer');
@@ -140,6 +151,7 @@ test('a pledge, and a receipt towards it once a second Treasurer approves it', a
   await page.getByRole('button', { name: '+ Receipt' }).click();
   const r = page.getByRole('dialog', { name: 'New receipt' });
   await r.getByLabel("Giver (a member, or type a visitor's name)").fill('Bwalya Mulenga');
+  await r.getByLabel('Service or programme').selectOption('Not given at a gathering');
   await r.getByLabel('Amount (K)').fill('200');
   await r.getByTestId('receipt-pledge').selectOption({ index: 1 });
   await r.getByRole('button', { name: 'Save receipt' }).click();
@@ -195,6 +207,7 @@ test('the giver is chosen from the address book, and the form says who it found'
   await expect(giver).toHaveValue('Ann Banda');
   await expect(dlg.getByTestId('person-found')).toContainText('In the address book: Banda family');
   await expect(dlg.getByRole('listbox')).toHaveCount(0);
+  await dlg.getByLabel('Service or programme').selectOption('Sabbath Service');
   await amount.fill('50');
   await dlg.getByRole('button', { name: 'Save receipt' }).dispatchEvent('click');
   await expect(dlg.getByRole('status')).toContainText('for Ann Banda saved');
@@ -251,7 +264,9 @@ test('an Elder, or a witness named on it, confirms a collection from last week; 
   await signIn(page, 'tina@example.com');
   await openTab(page, 'Finance');
   await view(page, 'Receipts');
-  const lastWeek = new Date(Date.now() - 8 * 86_400_000).toISOString().slice(0, 10);
+  // The last Sabbath but this week's.
+  const ago = 8 + ((new Date(Date.now() - 8 * 86_400_000).getUTCDay() + 1) % 7);
+  const lastWeek = new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
   const collect = async (amount: string) => {
     await page.getByRole('button', { name: '+ Collection' }).click();
     const col = page.getByRole('dialog', { name: 'New collection (counted offering)' });
@@ -339,6 +354,24 @@ test('an Elder, or a witness named on it, confirms a collection from last week; 
   if (shots) await pat.screenshot({ path: `${shots}/hint.png`, scale: 'css' });
   await col.getByRole('button', { name: 'Use Sabbath Service' }).click();
   await expect(col.getByLabel('Service')).toHaveValue('Sabbath Service');
+  // An overnight from the Planner is the programme of its own night, and of the morning after.
+  for (const d of ['2026-12-10', '2026-12-11']) {
+    await col.getByLabel('Date').fill(d);
+    await expect(col.getByLabel('Service or programme')).toHaveValue('Overnight Prayer');
+  }
+  await expect(col.getByLabel('Programme name')).toHaveCount(0);
+  // Nothing on a Sunday: its name is asked for, or the last service offered.
+  await col.getByLabel('Date').fill('2026-12-06');
+  await expect(col.getByLabel('Programme name')).toHaveValue('');
+  if (shots) await pat.screenshot({ path: `${shots}/programme.png`, scale: 'css' });
+  await col.getByLabel('Amount (K)').fill('5');
+  await col.getByLabel('Counted by').fill('Ruth Annan');
+  await col.getByLabel('Verified by').fill('Pat Admin');
+  await col.getByRole('button', { name: 'Save collection' }).click();
+  await expect(col).toBeVisible();
+  await col.getByRole('button', { name: 'Sabbath Service, Saturday 5 December' }).click();
+  await expect(col.getByLabel('Date')).toHaveValue('2026-12-05');
+  await expect(col.getByLabel('Service or programme')).toHaveValue('Sabbath Service');
   await pat.keyboard.press('Escape');
   await pat.getByRole('button', { name: '+ Collection' }).click();
   await col.getByLabel('Date').fill(lastWeek);

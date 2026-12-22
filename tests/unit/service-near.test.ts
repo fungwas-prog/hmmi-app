@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { serviceFix, serviceNear, serviceOn, takesAttendance } from '../../shared/attendance';
-import { serviceFor } from '../../src/screens/finance/remember';
+import { programmeOn, toActivity } from '../../shared/activities';
 
 // As on the church's list: the midweek service first, Communion on some Saturdays only.
 const M = [
@@ -31,7 +31,7 @@ describe('the service on or near a date', () => {
     expect(takesAttendance({ name: 'Choir Meeting', attendance: false })).toBe(false);
   });
   it('never takes the radio programme for the service of a collection', () => {
-    expect(serviceFor([...M, { name: 'Radio Programme', days: [2] }], '2026-12-22')).toBe('Sabbath Service');
+    expect(programmeOn([...M, { name: 'Radio Programme', days: [2] }], [], '2026-12-22')).toBe('');
   });
   it('puts right a service that is not held that day, and leaves the rest', () => {
     expect(serviceFix(M, 'Midweek Service', '2026-12-19')).toBe('Sabbath Service');
@@ -42,8 +42,19 @@ describe('the service on or near a date', () => {
     expect(serviceFix(M, 'Sabbath Service', '2026-12-21')).toBeNull();
   });
   it('gives a collection the service of its own date, not of the day it is typed in', () => {
-    expect(serviceFor(M, '2026-12-19')).toBe('Sabbath Service');
-    expect(serviceFor(M, '2026-12-23')).toBe('Midweek Service');
-    expect(serviceFor(M, '2026-12-21')).toBe('Sabbath Service');
+    expect(programmeOn(M, [], '2026-12-19')).toBe('Sabbath Service');
+    expect(programmeOn(M, [], '2026-12-23')).toBe('Midweek Service');
+  });
+  it('on a day with no service takes the programme scheduled for it, and otherwise guesses nothing', () => {
+    const acts = [
+      toActivity('plan-1', { name: 'Overnight Prayer', date: '2026-12-31', startTime: '19:00', endTime: '05:00' }),
+      toActivity('plan-2', { name: 'Outing', date: '2026-12-19', startTime: '14:00' }),
+    ];
+    expect(programmeOn(M, acts, '2026-12-31')).toBe('Overnight Prayer');
+    // Friday 1 January: it ran past midnight.
+    expect(programmeOn(M, acts, '2027-01-01')).toBe('Overnight Prayer');
+    expect(programmeOn(M, acts, '2027-01-02')).toBe('Sabbath Service');
+    expect(programmeOn(M, acts, '2026-12-19')).toBe('Sabbath Service');
+    for (const d of ['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-25']) expect(programmeOn(M, acts, d)).toBe('');
   });
 });

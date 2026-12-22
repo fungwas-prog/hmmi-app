@@ -5,10 +5,10 @@
   import { METHODS, incomeFunds, kwacha, parseAmount, receiptText, type Entry } from '../../../shared/finance';
   import type { FinanceData } from '../../lib/data/finance.svelte';
   import Double from './Double.svelte';
-  import ServiceHint from './ServiceHint.svelte';
+  import ServicePick from './ServicePick.svelte';
   import ProjectPick from './ProjectPick.svelte';
   import PersonSearch from '../../lib/PersonSearch.svelte';
-  import { recall, remember, serviceFor } from './remember';
+  import { recall, remember } from './remember';
   import { whatsApp } from '../../../shared/messages';
 
   let { data, uid, today, onclose }: { data: FinanceData; uid: string; today: string; onclose: () => void } = $props();
@@ -24,9 +24,8 @@
   let amount = $state('');
   let method = $state(saved.method ?? 'Cash');
   let reference = $state('');
-  // The service held on the date entered, until the person picks one.
-  let picked = $state('');
-  const service = $derived(picked || serviceFor(data.meetings, date));
+  // Follows the date (ServicePick).
+  let service = $state('');
   let note = $state('');
   let pledgeId = $state('');
   const openPledges = $derived(data.pledges.filter((p) => p.status === 'open'));
@@ -199,14 +198,8 @@
         </select>
       </label>
       <label>Reference (mobile money / bank) <input bind:value={reference} autocomplete="off" maxlength="60" /></label>
-      <label>
-        Service
-        <select value={service} onchange={(e) => (picked = e.currentTarget.value)}>
-          {#each data.meetings as m (m.slug)}<option>{m.name}</option>{/each}
-        </select>
-      </label>
       <label>Date <input type="date" bind:value={date} max={today} required /></label>
-      <ServiceHint meetings={data.meetings} {service} {date} onuse={(x) => (picked = x)} />
+      <ServicePick {data} bind:date bind:service optional />
     </div>
     <ProjectPick bind:this={project} {data} {fund} {today} />
     {#if openPledges.length}

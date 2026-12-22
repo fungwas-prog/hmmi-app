@@ -361,4 +361,14 @@ test('on a day with no service, Check-In shows the next service and the last one
   await openTab(page, 'Check-In');
   await page.getByRole('button', { name: 'Youth Meeting' }).click();
   await expect(page.getByTestId('row').first()).toBeVisible();
+  // Nothing scheduled: the page asks for the programme's name, and opens the roll for it.
+  await page.reload();
+  await page.getByLabel(/No programme is scheduled for today/).fill('Brick piling');
+  await page.getByRole('button', { name: 'Take attendance' }).click();
+  await expect(page.getByTestId('row').first()).toBeVisible();
+  await expect(page.locator('option:checked', { hasText: 'Brick piling' })).toHaveCount(1);
+  // From then on it is the day's programme, and nothing is asked.
+  await page.reload();
+  await expect(page.getByTestId('row').first()).toBeVisible();
+  await expect(page.locator('option:checked', { hasText: 'Brick piling' })).toHaveCount(1);
 });

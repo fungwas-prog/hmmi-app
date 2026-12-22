@@ -79,3 +79,59 @@ test('tap verses to select them, then copy, share or read them', async ({ page, 
   await bar.getByRole('button', { name: '✕ Clear' }).click();
   await expect(bar).toHaveCount(0);
 });
+
+test('the chapter arrows stay in reach, and a swipe turns the chapter', async ({ page }) => {
+  await openBible(page);
+  const nav = page.getByTestId('bible-nav');
+  const title = page.locator('#bb-title');
+  await expect(title).toHaveText('John 3');
+  for (const v of ['#v20', '#v36']) {
+    await page.locator(v).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await expect(nav.getByRole('button', { name: 'Next chapter' })).toBeInViewport({ ratio: 1 });
+    await expect(nav.getByRole('button', { name: 'Previous chapter' })).toBeInViewport({ ratio: 1 });
+  }
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/nav.png`, scale: 'css' });
+  // The list of books opens over the page, wherever one is.
+  await nav.getByRole('button', { name: /▾$/ }).click();
+  await expect(page.getByPlaceholder('Type e.g. John 3:16, Ps 23, 1 Cor 13')).toBeInViewport({ ratio: 1 });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/picker.png`, scale: 'css' });
+  await nav.getByRole('button', { name: /▾$/ }).click();
+
+  // Real touches, as a finger makes them.
+  const cdp = await page.context().newCDPSession(page);
+  const swipe = async (x1: number, y1: number, x2: number, y2: number) => {
+    const at = (x: number, y: number) => ({ touchPoints: [{ x, y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', ...at(x1, y1) });
+    for (let i = 1; i <= 6; i++)
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        ...at(x1 + ((x2 - x1) * i) / 6, y1 + ((y2 - y1) * i) / 6),
+      });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  await swipe(320, 400, 80, 410);
+  await expect(title).toHaveText('John 4');
+  // A new chapter begins at its beginning, and nothing was selected on the way.
+  await expect(page.locator('#v1')).toBeInViewport();
+  await expect(page.locator('.chosen')).toHaveCount(0);
+  await swipe(80, 400, 320, 390);
+  await expect(title).toHaveText('John 3');
+  // Scrolling, or the phone's own swipe from the edge, turns nothing.
+  await swipe(200, 500, 230, 250);
+  await swipe(5, 400, 300, 400);
+  await expect(title).toHaveText('John 3');
+  // Back from John 1: the last chapter of Luke, from its beginning.
+  await goTo(page, 'John 1');
+  await swipe(80, 400, 320, 400);
+  await expect(title).toHaveText('Luke 24');
+
+  if (process.env.SHOTS)
+    for (const [n, width, height] of [
+      ['land', 844, 390],
+      ['desk', 1280, 800],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.locator('#v20').evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      await page.screenshot({ path: `${process.env.SHOTS}/${n}.png`, scale: 'css' });
+    }
+});

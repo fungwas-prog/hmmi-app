@@ -5,7 +5,7 @@
  * kept in step with the plan's name, date and times. Attendance for an activity is
  * an ordinary service: <date>~<slug>.
  */
-import { addDays, type Meeting } from './attendance.js';
+import { addDays, serviceOn, takesAttendance, type Meeting } from './attendance.js';
 
 export interface Activity {
   id: string;
@@ -48,6 +48,19 @@ export function activitiesFor(list: readonly Activity[], today: string): Activit
   return list
     .filter((a) => a.date === today || (a.date === yesterday && overnight(a)))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? ''));
+}
+
+/**
+ * What was held on a date: the regular service, else the programme scheduled for it (last
+ * night's, if it ran past midnight). '' when there was neither: the app then asks its name.
+ */
+export function programmeOn(
+  meetings: readonly Pick<Meeting, 'name' | 'days' | 'label' | 'attendance'>[],
+  list: readonly Activity[],
+  date: string,
+): string {
+  const service = serviceOn(meetings.filter(takesAttendance), date);
+  return service?.name ?? activitiesFor(list, date)[0]?.name.slice(0, 60) ?? '';
 }
 
 /** An activity as a meeting (held on its own date). */

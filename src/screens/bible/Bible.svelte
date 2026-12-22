@@ -132,6 +132,7 @@
     if (b !== bookNo) {
       bookNo = b;
       chapter = c;
+      if (!v) window.scrollTo({ top: 0 });
     } else {
       chapter = c;
       remember();
@@ -148,6 +149,37 @@
     if (b < 1 || b > 66) return;
     // Previous book: open its last chapter once loaded.
     go(b, by > 0 ? 1 : 999);
+  }
+  // Swiping turns the page, as in a book: to the left for the next chapter, to the right for
+  // the one before. Scrolling, pinching, selecting words and the phone's own swipe from the
+  // edge of the screen (Back) are left alone.
+  let textEl = $state<HTMLElement>();
+  let touch: { x: number; y: number; t: number } | null = null;
+  function touchStart(e: TouchEvent) {
+    const p = e.touches[0]!;
+    const edge = p.clientX < 24 || p.clientX > innerWidth - 24;
+    touch = e.touches.length > 1 || edge ? null : { x: p.clientX, y: p.clientY, t: e.timeStamp };
+  }
+  function touchEnd(e: TouchEvent) {
+    const from = touch;
+    touch = null;
+    if (!from || e.touches.length || (getSelection()?.toString() ?? '').trim()) return;
+    const p = e.changedTouches[0]!;
+    const dx = p.clientX - from.x;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(p.clientY - from.y) || e.timeStamp - from.t > 800) return;
+    const by = dx < 0 ? 1 : -1;
+    const was = `${bookNo} ${chapter}`;
+    next(by);
+    if (was === `${bookNo} ${chapter}` || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    void tick().then(() =>
+      textEl?.animate(
+        [
+          { transform: `translateX(${by * 40}px)`, opacity: 0.2 },
+          { transform: 'none', opacity: 1 },
+        ],
+        { duration: 180, easing: 'ease-out' },
+      ),
+    );
   }
   function submitTyped(e: SubmitEvent) {
     e.preventDefault();
@@ -260,7 +292,7 @@
   /** Where to begin: the verses chosen, or the first one on the screen (verse 1 at the top). */
   function startAt(): number {
     if (chosen.length) return Math.min(...chosen);
-    const top = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
+    const top = document.querySelector('.bible .nav')?.getBoundingClientRect().bottom ?? 0;
     const foot = document.querySelector('.dock')?.getBoundingClientRect().top ?? innerHeight;
     const seen = (n: number) => {
       const b = document.getElementById(`v${n}`)?.getBoundingClientRect();
@@ -309,54 +341,56 @@
     </label>
   </div>
 
-  <div class="nav">
+  <!-- Always in reach at the top of the screen, as the player is at the foot. -->
+  <div class="nav" data-testid="bible-nav">
     <button class="btn" onclick={() => next(-1)} aria-label="Previous chapter">‹</button>
     <button class="btn ref" onclick={() => (picking = picking ? null : 'book')} aria-expanded={!!picking}>
       <span id="bb-title">{BOOKS[bookNo - 1]} {chapter}</span> ▾
     </button>
     <button class="btn" onclick={() => next(1)} aria-label="Next chapter">›</button>
-  </div>
-
-  {#if picking}
-    <div class="picker">
-      <form class="typed" onsubmit={submitTyped}>
-        <label class="grow">
-          <span class="visually-hidden">Go to a passage</span>
-          <input bind:value={typed} placeholder="Type e.g. John 3:16, Ps 23, 1 Cor 13" autocomplete="off" />
-        </label>
-        <button class="btn btn-primary">Go</button>
-      </form>
-      {#if typedError}<p class="hint" role="alert">{typedError}</p>{/if}
-      <div class="tabs" role="tablist">
-        <button role="tab" aria-selected={picking === 'book'} onclick={() => (picking = 'book')}>Book</button>
-        <button role="tab" aria-selected={picking === 'chapter'} onclick={() => (picking = 'chapter')}>Chapter</button>
-      </div>
-      {#if picking === 'book'}
-        {#each [['Old Testament', 0, NEW_TESTAMENT], ['New Testament', NEW_TESTAMENT, 66]] as [title, from, to] (title)}
-          <h3 class="sub">{title}</h3>
-          <div class="grid books">
-            {#each BOOKS.slice(Number(from), Number(to)) as name, i (name)}
-              <button
-                class:on={Number(from) + i + 1 === bookNo}
-                onclick={() => {
-                  if (Number(from) + i + 1 !== bookNo) go(Number(from) + i + 1, 1);
-                  picking = 'chapter';
-                }}
-              >
-                {name}
-              </button>
+    {#if picking}
+      <div class="picker">
+        <form class="typed" onsubmit={submitTyped}>
+          <label class="grow">
+            <span class="visually-hidden">Go to a passage</span>
+            <input bind:value={typed} placeholder="Type e.g. John 3:16, Ps 23, 1 Cor 13" autocomplete="off" />
+          </label>
+          <button class="btn btn-primary">Go</button>
+        </form>
+        {#if typedError}<p class="hint" role="alert">{typedError}</p>{/if}
+        <div class="tabs" role="tablist">
+          <button role="tab" aria-selected={picking === 'book'} onclick={() => (picking = 'book')}>Book</button>
+          <button role="tab" aria-selected={picking === 'chapter'} onclick={() => (picking = 'chapter')}>
+            Chapter
+          </button>
+        </div>
+        {#if picking === 'book'}
+          {#each [['Old Testament', 0, NEW_TESTAMENT], ['New Testament', NEW_TESTAMENT, 66]] as [title, from, to] (title)}
+            <h3 class="sub">{title}</h3>
+            <div class="grid books">
+              {#each BOOKS.slice(Number(from), Number(to)) as name, i (name)}
+                <button
+                  class:on={Number(from) + i + 1 === bookNo}
+                  onclick={() => {
+                    if (Number(from) + i + 1 !== bookNo) go(Number(from) + i + 1, 1);
+                    picking = 'chapter';
+                  }}
+                >
+                  {name}
+                </button>
+              {/each}
+            </div>
+          {/each}
+        {:else if book}
+          <div class="grid chapters">
+            {#each book.c as _c, i (i)}
+              <button class:on={i + 1 === chapter} onclick={() => go(bookNo, i + 1)}>{i + 1}</button>
             {/each}
           </div>
-        {/each}
-      {:else if book}
-        <div class="grid chapters">
-          {#each book.c as _c, i (i)}
-            <button class:on={i + 1 === chapter} onclick={() => go(bookNo, i + 1)}>{i + 1}</button>
-          {/each}
-        </div>
-      {/if}
-    </div>
-  {/if}
+        {/if}
+      </div>
+    {/if}
+  </div>
 
   <div class="tools">
     <button class="btn" onclick={() => ((size = Math.max(13, size - 2)), remember())} aria-label="Smaller text">
@@ -379,7 +413,9 @@
       No internet, and this book is not saved on this phone. Tap “Save the {tr} for offline” below next time you are online.
     </p>
   {:else}
-    <div class="text" lang="en">
+    <!-- A swipe is a second way: the arrows above do the same by tap or keyboard. -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="text" lang="en" bind:this={textEl} ontouchstart={touchStart} ontouchend={touchEnd}>
       {#each verses as v, i (i)}
         <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
         <p
@@ -494,7 +530,12 @@
     display: grid;
     grid-template-columns: auto 1fr auto;
     gap: 0.5rem;
-    margin: 0.75rem 0;
+    position: sticky;
+    top: 0;
+    z-index: 7;
+    margin: 0.35rem -0.25rem;
+    padding: calc(0.4rem + env(safe-area-inset-top)) 0.25rem 0.4rem;
+    background: var(--c-bg);
   }
   .ref {
     font-size: var(--text-lg);
@@ -505,7 +546,15 @@
     border: 1px solid var(--c-border);
     border-radius: var(--radius);
     background: var(--c-surface);
-    margin-bottom: 0.75rem;
+    /* Over the verses, wherever one is in the chapter. */
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    max-height: calc(100dvh - 11rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
   }
   .typed {
     display: flex;
@@ -623,6 +672,9 @@
     font-family: var(--font-hymn);
     font-size: var(--bb-size);
     line-height: 1.6;
+    /* A short chapter can be swiped too. Sideways is ours; up, down and pinch are the browser's. */
+    min-height: 50dvh;
+    touch-action: pan-y pinch-zoom;
   }
   .text p {
     margin: 0 0 0.4em;

@@ -4,9 +4,9 @@
   import { METHODS, incomeFunds, kwacha, parseAmount, type Entry } from '../../../shared/finance';
   import type { FinanceData } from '../../lib/data/finance.svelte';
   import Double from './Double.svelte';
-  import ServiceHint from './ServiceHint.svelte';
+  import ServicePick from './ServicePick.svelte';
   import ProjectPick from './ProjectPick.svelte';
-  import { recall, remember, serviceFor } from './remember';
+  import { recall, remember } from './remember';
 
   let {
     data,
@@ -18,9 +18,8 @@
   const funds = $derived(incomeFunds(data.funds));
   // Starting values; the person changes them from here.
   let date = $state(untrack(() => today));
-  // The service held on the date entered, until the person picks one.
-  let picked = $state('');
-  const service = $derived(picked || serviceFor(data.meetings, date));
+  // Follows the date (ServicePick).
+  let service = $state('');
   let fund = $state('General Offering');
   let amount = $state('');
   let method = $state('Cash');
@@ -99,14 +98,8 @@
 <Modal title="New collection (counted offering)" onclose={() => onclose()}>
   <form class="form" onsubmit={save} bind:this={form} oninput={() => (found = null)}>
     <div class="grid">
-      <label>
-        Service
-        <select value={service} onchange={(e) => (picked = e.currentTarget.value)}>
-          {#each data.meetings as m (m.slug)}<option>{m.name}</option>{/each}
-        </select>
-      </label>
       <label>Date <input type="date" bind:value={date} max={today} required /></label>
-      <ServiceHint meetings={data.meetings} {service} {date} onuse={(x) => (picked = x)} />
+      <ServicePick {data} bind:date bind:service />
       <label>
         Category
         <select bind:value={fund}>

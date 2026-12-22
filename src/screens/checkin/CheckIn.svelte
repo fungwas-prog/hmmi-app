@@ -86,29 +86,39 @@
   const svc = $derived<Service>({ id: serviceId(svcDate, meeting.slug), date: svcDate, meeting });
 
   // An usher adds an activity not in the list (a brick piling, a clean-up…).
-  let newAct = $state<{ name: string; startTime: string; endTime: string } | null>(null);
+  type NewActivity = { name: string; startTime: string; endTime: string };
+  let newAct = $state<NewActivity | null>(null);
+  // On a day with nothing scheduled, the page itself asks for the programme's name.
+  let programme = $state('');
   let actError = $state('');
-  async function addActivity(e: SubmitEvent) {
+  async function addActivity(e: SubmitEvent, a: NewActivity) {
     e.preventDefault();
-    const a = newAct!;
     const name = a.name.trim().replace(/\s+/g, ' ').slice(0, 80);
-    if (!name) return void (actError = 'Give the activity a name');
+    if (!name) return void (actError = 'Give the programme a name');
     const slug = activitySlug(name);
-    if (data.meetings.some((m) => m.slug === slug)) return void (actError = `${name} is already in the list`);
-    const id = activityId(today, slug);
-    await sync.submit({
-      path: `activities/${id}`,
-      data: { name, slug, date: today, startTime: a.startTime || null, endTime: a.endTime || null, planId: null },
-      byFields: ['by'],
-      stamp: ['at'],
-      label: `Activity: ${name}`,
-    });
-    picked = `act:${id}`;
+    const known = data.meetings.find((m) => m.slug === slug);
+    if (known) {
+      // A meeting that may be held any day: open it. One with its own day is not held today.
+      if (known.days.length && !heldOn(known, today)) return void (actError = `${known.name} is not held today`);
+      picked = known.slug;
+    } else {
+      const id = activityId(today, slug);
+      await sync.submit({
+        path: `activities/${id}`,
+        data: { name, slug, date: today, startTime: a.startTime || null, endTime: a.endTime || null, planId: null },
+        byFields: ['by'],
+        stamp: ['at'],
+        label: `Activity: ${name}`,
+      });
+      picked = `act:${id}`;
+    }
     newAct = null;
+    programme = '';
     actError = '';
   }
   function choose(v: string) {
     if (v === 'new') {
+      actError = '';
       newAct = { name: '', startTime: '', endTime: '' };
       return;
     }
@@ -256,7 +266,7 @@
 
   {#if newAct}
     <Modal title="Add an activity" onclose={() => (newAct = null)}>
-      <form class="form" onsubmit={addActivity}>
+      <form class="form" onsubmit={(e) => addActivity(e, newAct!)}>
         <p class="muted">
           For today: something not in the list (a brick piling, a clean-up, a funeral). It is added for every usher.
         </p>
@@ -285,6 +295,16 @@
   {#if !open}
     <div class="closed">
       <h3>{quiet ? 'No service today' : `No ${meeting.name} today`}</h3>
+      {#if quiet}
+        <form class="ask" onsubmit={(e) => addActivity(e, { name: programme, startTime: '', endTime: '' })}>
+          <label>
+            No programme is scheduled for today. If there is one, what is it called?
+            <input bind:value={programme} maxlength="80" autocomplete="off" placeholder="e.g. Brick piling" />
+          </label>
+          <button class="btn btn-primary">Take attendance</button>
+          {#if actError}<p class="error" role="alert">{actError}</p>{/if}
+        </form>
+      {/if}
       {#if !quiet}<p>
           {meeting.name} is held on {meeting.days.map((d) => DAY_LONG[d]).join(' and ')}, so nobody can be checked in to
           it today.
@@ -309,16 +329,16 @@
         </dl>
       {/if}
       {#if todays.length || anyDay.length}
-        <p>{todays.length ? "Today's meetings:" : 'Is one of these meeting today? Tap it to check people in.'}</p>
+        <p>{todays.length ? "Today's meetings:" : 'Or is one of these meeting today? Tap it to check people in.'}</p>
         <div class="pick">
           {#each [...todays, ...anyDay] as m (m.slug)}
             <button class="btn" onclick={() => (picked = m.slug)}>{m.name}</button>
           {/each}
         </div>
       {/if}
-      <p class="else">
-        <button class="btn" onclick={() => choose('new')}>+ Something else today…</button>
-      </p>
+      {#if !quiet}<p class="else">
+          <button class="btn" onclick={() => choose('new')}>+ Something else today…</button>
+        </p>{/if}
     </div>
   {:else if !data.ready}
     <p class="muted" aria-busy="true">Opening the roll…</p>
@@ -466,6 +486,26 @@
 {/if}
 
 <style>
+  .ask {
+    display: grid;
+    gap: 0.5rem;
+    justify-items: start;
+    margin: 0.5rem 0 1rem;
+  }
+  .ask label {
+    display: grid;
+    gap: 0.35rem;
+    width: 100%;
+  }
+  .ask input {
+    width: 100%;
+    max-width: 24rem;
+    min-height: var(--tap);
+    padding: 0 0.75rem;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+  }
   .known {
     font-weight: 500;
     color: var(--c-muted);

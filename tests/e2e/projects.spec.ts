@@ -41,6 +41,7 @@ test('a gift for a new project: the project knows the gift, never the giver; its
   const dlg = tess.getByRole('dialog', { name: 'New receipt' });
   await dlg.getByLabel("Giver (a member, or type a visitor's name)").fill('Gina Giver');
   await dlg.getByLabel('Category').selectOption('Building Fund');
+  await dlg.getByLabel('Service or programme').selectOption('Sabbath Service');
   await dlg.getByLabel('Amount (K)').fill('800');
   await dlg.getByLabel('For a project (optional)').selectOption({ label: '+ A new project…' });
   await dlg.getByLabel('Project name').fill('Church roof');
