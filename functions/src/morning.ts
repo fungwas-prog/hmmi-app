@@ -4,7 +4,7 @@
  * Home's "Waiting for you". Only phones with notifications on, once a day each.
  */
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { addDays, churchDate } from '../../shared/attendance.js';
 import { Tree, cardFrom, jobsOf, type MyJob } from '../../shared/cards.js';
 import type { CareRequest } from '../../shared/care.js';
@@ -126,3 +126,28 @@ export const morningNow = onCall({ region: 'africa-south1', maxInstances: 1 }, a
   if (!claims || !isAdmin(claims.roles)) throw new HttpsError('permission-denied', 'For Admins.');
   return morning();
 });
+
+/**
+ * The daily timer: a Cloud Scheduler job in each project ("morning-reminder", 07:00
+ * Africa/Lusaka) calls this. Google refuses every other caller. Cloud Scheduler is not in
+ * africa-south1, so the job lives in europe-west1 (it holds no church data); see
+ * docs/morning-reminder.md.
+ */
+const TIMER: Record<string, string> = {
+  'hmmi-activity-book-test': '525275561857-compute@developer.gserviceaccount.com',
+  'hmmi-activity-book': '461134134909-compute@developer.gserviceaccount.com',
+};
+export const morningTimer = onRequest(
+  {
+    region: 'africa-south1',
+    maxInstances: 1,
+    timeoutSeconds: 120,
+    invoker: TIMER[process.env.GCLOUD_PROJECT ?? ''] ?? 'private',
+  },
+  async (req, res) => {
+    if (req.method !== 'POST') return void res.status(405).end();
+    const r = await morning();
+    console.log('Morning reminder', r);
+    res.json(r);
+  },
+);

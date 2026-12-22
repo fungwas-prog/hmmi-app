@@ -275,7 +275,7 @@ export const GUIDE: GuideTopic[] = [
     title: 'Notifications, sign-out and a lost phone',
     for: 'everyone',
     steps: [
-      'More → 🔔 Notifications → Turn on: announcements and anything waiting for you.',
+      'More → 🔔 Notifications → Turn on: announcements and anything waiting for you. If something is still waiting at 07:00, you get one reminder that morning.',
       'Sign out and remove my data: before giving your phone to someone else.',
       'Lost your phone? Sign in on another and tap “Sign out on all my phones”: the lost one removes your data when it next goes online.',
     ],

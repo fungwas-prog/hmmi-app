@@ -362,8 +362,8 @@
     <section class="panel" aria-labelledby="mr-title">
       <h3 id="mr-title">Morning reminder</h3>
       <p class="muted">
-        One notification each, to those with notifications on who have something waiting: approvals, money to confirm,
-        visits, planner jobs. Nobody gets it twice in a day.
+        Sent by itself at 07:00 every day: one notification each, to those with notifications on who have something
+        waiting (approvals, money to confirm, visits, planner jobs). Nobody gets it twice in a day.
       </p>
       <button class="btn small" disabled={reminding} onclick={remind}>Send today’s reminder now</button>
       {#if reminded}<p role="status">{reminded}</p>{/if}

@@ -110,6 +110,11 @@ describe('the morning reminder', () => {
     expect(await told('tina')).toBeUndefined();
     expect(((await at.admin!.call('morningNow')) as { told: number }).told).toBe(0);
   });
+  it('has a timer that tells nobody twice, and only answers a POST', async () => {
+    const url = `http://127.0.0.1:5001/${PROJECT}/africa-south1/morningTimer`;
+    expect((await fetch(url)).status).toBe(405);
+    expect(await (await fetch(url, { method: 'POST' })).json()).toEqual({ told: 0, waiting: 3 });
+  });
   it('is sent by an Admin only', async () => {
     await expect(at.eli!.call('morningNow')).rejects.toThrow(/For Admins/);
   });
