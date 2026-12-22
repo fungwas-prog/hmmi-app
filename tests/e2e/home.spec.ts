@@ -85,8 +85,10 @@ test('Home shows the week: service notes, announcements, programmes and where yo
   await expect(page.getByText('Prayer & Fasting')).toBeVisible();
   await expect(page.getByText('Old event')).toHaveCount(0);
   await expect(page.getByText('Chair · Ushers')).toBeVisible();
-  // The other screens are under More (not repeated on Home).
-  await expect(page.getByRole('navigation', { name: 'Shortcuts' })).toHaveCount(0);
+  // Up to four of the screens under More are one tap away on Home.
+  await expect(
+    page.getByRole('navigation', { name: 'Shortcuts' }).getByRole('button', { name: 'Hymns' }),
+  ).toBeVisible();
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'More' }).click();
   await page.getByRole('button', { name: 'Library' }).click();
   await expect(page.getByRole('tab', { name: /Notes/ })).toBeVisible();

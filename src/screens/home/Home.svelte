@@ -16,7 +16,7 @@
   import HomeEditor, { type Kind, type Values } from './HomeEditor.svelte';
   import { current, fastingLine, latestNotes, programmes, sabbathLine, upcoming } from '../../../shared/home';
   import { toActivity, type Activity } from '../../../shared/activities';
-  import { isCare, isLeader, isUsher, type Role, type Tab } from '../../../shared/roles';
+  import { isCare, isLeader, isUsher, screensFor, type Role, type Tab } from '../../../shared/roles';
   import { greeting as birthdayWish, upcomingBirthdays, type Birthday } from '../../../shared/birthdays';
   import { whatsApp } from '../../../shared/messages';
   import { readingRefs, type Ref } from '../../../shared/bible';
@@ -143,6 +143,25 @@
   }
 
   const first = $derived((name || fallbackName).split(/[\s@]/)[0] || 'friend');
+  // Shortcuts to the screens that are behind More on a phone (the first four have tabs).
+  const SHORT: Partial<Record<Tab, string>> = {
+    hymns: 'Hymns',
+    bible: 'Bible',
+    planner: 'Planner',
+    care: 'Care',
+    library: 'Library',
+    expenses: 'Approvals',
+    people: 'People',
+    register: 'Register',
+  };
+  const shortcuts = $derived(
+    screensFor(roles)
+      .slice(4)
+      .filter((t) => t in SHORT)
+      .sort((a, b) => Object.keys(SHORT).indexOf(a) - Object.keys(SHORT).indexOf(b))
+      .slice(0, 4)
+      .map((t) => [t, SHORT[t]!] as const),
+  );
   const greeting = $derived.by(() => {
     const h = Number(
       new Intl.DateTimeFormat('en-GB', { hour: 'numeric', timeZone: 'Africa/Lusaka' }).format(new Date()),
@@ -317,6 +336,17 @@
       {#each duties as d (d.id)}<span class="pill"><b>{d.role ?? 'Member'}</b> · {d.dept}</span>{/each}
     </div>
   </section>
+
+  {#if shortcuts.length}
+    <nav class="quick" aria-label="Shortcuts">
+      {#each shortcuts as [t, label] (t)}
+        <button onclick={() => ongo(t)}>
+          <span class="qi"><Icon name={t} size={24} /></span>
+          {label}
+        </button>
+      {/each}
+    </nav>
+  {/if}
 
   <TodayCard {uid} {elder} name={name || fallbackName} />
 
@@ -517,6 +547,48 @@
     background: linear-gradient(135deg, var(--c-header-bg), color-mix(in srgb, var(--c-header-bg) 62%, #4c9be8));
     color: var(--c-header-ink);
     box-shadow: var(--shadow-md);
+  }
+  /* Up to four screens that are not in the bar at the foot, one tap away. */
+  .quick {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  .quick button {
+    display: grid;
+    justify-items: center;
+    gap: 0.3rem;
+    padding: 0.6rem 0.2rem;
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: none;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--c-text);
+  }
+  .qi {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 18px;
+    background: var(--c-surface);
+    color: var(--c-brand);
+    box-shadow: var(--shadow-sm);
+    transition: transform 0.12s ease;
+  }
+  .quick button:active .qi {
+    transform: scale(0.94);
+  }
+  @media (hover: hover) {
+    .quick button:hover .qi {
+      background: var(--c-accent);
+    }
+  }
+  @media (min-width: 1024px) {
+    .quick {
+      display: none;
+    }
   }
   .hero-text {
     min-width: 0;
