@@ -171,6 +171,13 @@ export interface TuneList {
 }
 
 /**
+ * Hymns whose usual files are a different melody from the one printed with the hymn: 1908
+ * number -> the SDA Hymnal tune that is the right one. "Just As I Am" (145) is Bradbury's
+ * WOODWORTH, which is SDA Hymnal 314; its other files (and SDA 313) are SAFFRON WALDEN.
+ */
+const OWN_TUNE: Record<number, number> = { 145: 314 };
+
+/**
  * The tune file for an entry. The original tune comes first: the SDA Hymnal's (words not
  * under copyright), then the Christ in Song app's by pew-book number. A tune an Elder
  * uploaded in Version 55 plays only where the hymn has no other music (some were the wrong
@@ -179,6 +186,8 @@ export interface TuneList {
 export function tunePath(e: Entry, available: TuneList): string | null {
   const h = e.hymn;
   const elder = available.elder ?? [];
+  const own = OWN_TUNE[h.n];
+  if (own && available.sdah.includes(own)) return `tunes/sdah/${String(own).padStart(3, '0')}.mid`;
   if (h.sd && !h.cr && available.sdah.includes(h.sd)) return `tunes/sdah/${String(h.sd).padStart(3, '0')}.mid`;
   if (h.z && available.cis.includes(h.z)) return `tunes/cis/${h.z}.mid`;
   if (h.n < 2000 && elder.includes(h.n)) return `tunes/elder/${h.n}.mid`;

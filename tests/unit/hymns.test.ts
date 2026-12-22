@@ -79,7 +79,16 @@ describe('tunes', () => {
     const just = bookEntries(hymnal, 'z').find((e) => e.num === 26)!;
     expect(just.hymn.n).toBe(145);
     expect(tunePath(just, { cis: [26], sdah: [], elder: [145] })).toBe('tunes/cis/26.mid');
-    const sda = bookEntries(hymnal, 'sdah').find((e) => e.hymn.m && e.hymn.cr)!;
+    // Its own tune is Bradbury's Woodworth (SDA Hymnal 314); the Christ in Song file is another melody.
+    expect(tunePath(just, { cis: [26], sdah: [313, 314], elder: [145] })).toBe('tunes/sdah/314.mid');
+    // In the SDA Hymnal, 313 and 314 keep the two melodies that book prints.
+    const book = bookEntries(hymnal, 'sdah');
+    const both = { cis: [], sdah: [313, 314] };
+    const no = (n: number) => book.find((e) => e.num === n)!;
+    expect(tunePath(no(313), both)).toBe('tunes/sdah/313.mid');
+    expect(tunePath(no(314), both)).toBe('tunes/sdah/314.mid');
+    // A hymn whose SDA tune may not be used falls back to an Elder's upload for its 1908 twin.
+    const sda = book.find((e) => e.hymn.m && e.hymn.cr)!;
     expect(tunePath(sda, { cis: [], sdah: [sda.num] })).toBeNull();
     expect(tunePath(sda, { cis: [], sdah: [], elder: [sda.hymn.m!] })).toBe(`tunes/elder/${sda.hymn.m}.mid`);
   });
