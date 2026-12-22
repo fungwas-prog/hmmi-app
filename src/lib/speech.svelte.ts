@@ -9,7 +9,7 @@
 import { Capacitor } from '@capacitor/core';
 import { isNatural, rankVoices, respell, speechPieces, voiceLabel } from '../../shared/speech';
 import { CAST, PITCH, type Role } from '../../shared/cast';
-import { storedVoices, synthesize, voiceManifest, type PiperVoice } from './voice/piper';
+import { dropWaiting, storedVoices, synthesize, voiceManifest, type PiperVoice } from './voice/piper';
 
 const KEY = 'hmmi:voice';
 export const native = Capacitor.isNativePlatform();
@@ -31,6 +31,8 @@ export const speech = $state({
   /** Downloadable voices on offer, and those on this phone. */
   offered: [] as PiperVoice[],
   stored: [] as string[],
+  /** The next words are still being made (a slow phone, or the first use of a voice). */
+  waiting: false,
 });
 
 let webVoices: SpeechSynthesisVoice[] = [];
@@ -137,15 +139,29 @@ export const canSpeak = () => native || 'speechSynthesis' in window || speech.st
 // Speech made by a downloaded voice, kept for the next few pieces.
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, not shown on screen
 const made = new Map<string, Promise<Blob>>();
+// Those still being made.
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- not shown on screen
+const making = new Map<string, Promise<Blob>>();
+/** Pieces made ahead of the one being read; more are kept, to read a verse again. */
+const AHEAD = 6;
+const KEPT = 16;
 function make(id: string, text: string): Promise<Blob> {
   const key = `${id}|${text}`;
   let p = made.get(key);
   if (!p) {
     const { voice, sid } = split(id);
     p = synthesize(voice, text, sid);
-    p.catch(() => made.delete(key));
+    const mine = p;
+    making.set(key, mine);
+    const over = () => {
+      if (making.get(key) === mine) making.delete(key);
+    };
+    p.then(over, () => {
+      over();
+      if (made.get(key) === mine) made.delete(key);
+    });
     made.set(key, p);
-    while (made.size > 8) made.delete(made.keys().next().value!);
+    while (made.size > KEPT) made.delete(made.keys().next().value!);
   }
   return p;
 }
@@ -156,11 +172,27 @@ const split = (id: string) => {
   return { voice: voice!, sid: sid ? Number(sid) : undefined };
 };
 
-/** Gets the next text ready while the current one is read (downloaded voices only). */
-export function prepare(text: string, voiceKey = speech.choice) {
-  const id = piperOf(voiceKey);
-  const first = speechPieces(text)[0];
-  if (id && first) void make(id, first).catch(() => {});
+/**
+ * Gets what comes next ready while the current words are read (downloaded voices only), each
+ * part in the voice that will read it. Call it after `say`, so the words needed now are made
+ * first.
+ */
+export function prepare(parts: { text: string; key?: string }[]) {
+  let left = AHEAD;
+  for (const { text, key } of parts) {
+    const id = piperOf(key ?? speech.choice);
+    if (!id) continue;
+    for (const piece of speechPieces(text)) {
+      if (left-- <= 0) return;
+      void make(id, piece).catch(() => {});
+    }
+  }
+}
+/** Forgets what was asked for and not yet made, so the next reading starts at once. */
+function drop() {
+  for (const key of making.keys()) made.delete(key);
+  making.clear();
+  dropWaiting();
 }
 
 export interface Reading {
@@ -189,8 +221,20 @@ export function say(text: string, rate: number, voiceKey = speech.choice, pitch 
     if (!pieces.length) return;
     if (id) {
       for (let i = 0; i < pieces.length && !stopped; i++) {
-        const blob = await make(id, pieces[i]!);
+        const ready = make(id, pieces[i]!);
         if (i + 1 < pieces.length) void make(id, pieces[i + 1]!).catch(() => {});
+        // Said on screen when it takes long, so a wait is not taken for the end.
+        const slow = setTimeout(() => (speech.waiting = true), 600);
+        let blob: Blob;
+        try {
+          blob = await ready;
+        } catch (err) {
+          if (stopped) return;
+          throw err;
+        } finally {
+          clearTimeout(slow);
+          if (!stopped) speech.waiting = false;
+        }
         if (stopped) return;
         await play(blob, rate, (h) => (halt = h));
       }
@@ -216,7 +260,9 @@ export function say(text: string, rate: number, voiceKey = speech.choice, pitch 
     done,
     stop() {
       stopped = true;
+      speech.waiting = false;
       halt();
+      if (id) drop();
     },
   };
 }
@@ -264,6 +310,17 @@ function utter(text: string, rate: number, voice: SpeechSynthesisVoice | null, p
     const check = () => {
       if (!speechSynthesis.speaking && !speechSynthesis.pending) end();
       else timer = setTimeout(check, 1500);
+    };
+    // Once it has begun, look often: a finish the browser does not report is not a long silence.
+    u.onstart = () => {
+      let quiet = 0;
+      const look = () => {
+        if (over) return;
+        quiet = speechSynthesis.speaking || speechSynthesis.pending ? 0 : quiet + 1;
+        if (quiet >= 2) end();
+        else setTimeout(look, 200);
+      };
+      setTimeout(look, 400);
     };
     timer = setTimeout(check, Math.max(2500, (text.length / (13 * rate)) * 1000 + 2500));
     speechSynthesis.speak(u);

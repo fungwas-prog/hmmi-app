@@ -119,8 +119,8 @@
     at = i;
     playing = true;
     if (queue[i]!.part !== was) jump(queue[i]!.part);
-    if (queue[i + 1]) prepare(queue[i + 1]!.text);
     current = say(queue[i]!.text, rate);
+    prepare(queue.slice(i, i + 4));
     try {
       await current.done;
     } catch {

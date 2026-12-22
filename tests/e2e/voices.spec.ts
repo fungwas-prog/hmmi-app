@@ -90,7 +90,8 @@ test('download a reading voice from our own site; it reads the Bible, also with 
 
   // Reading the chapter aloud uses it, verse by verse.
   await page.getByRole('button', { name: 'Read aloud' }).click();
-  await expect(page.getByText(/Reading verse \d+…/)).toBeVisible();
+  // (“Getting the voice ready for verse 1…” while the engine starts.)
+  await expect(page.getByText(/Reading verse \d+…/)).toBeVisible({ timeout: 30_000 });
   await expect.poll(async () => (await plays(page)).length, { timeout: 60_000 }).toBeGreaterThan(2);
   await page.getByRole('button', { name: '❚❚ Pause' }).click();
   await expect(page.getByText(/Paused verse \d+…/)).toBeVisible();
@@ -170,5 +171,48 @@ test('character voices: in the BSB the narrator, the serpent and God each have t
       timeout: 90_000,
     })
     .toEqual(expect.arrayContaining([10, 90, 95]));
+  await page.getByRole('button', { name: '■ Stop' }).click();
+});
+
+test('two voices take turns without a long silence between them', async ({ page }) => {
+  test.setTimeout(120_000);
+  // When each piece of speech starts and ends.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __ev: { t: number; end: boolean }[] };
+    w.__ev = [];
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      this.muted = true;
+      this.addEventListener('playing', () => w.__ev.push({ t: performance.now(), end: false }), { once: true });
+      this.addEventListener('ended', () => w.__ev.push({ t: performance.now(), end: true }), { once: true });
+      return play.call(this);
+    };
+  });
+  await openBible(page);
+  await page.waitForFunction(async () => !!(await navigator.serviceWorker?.ready));
+  // Both voices straight into the phone's copy.
+  await page.evaluate(async () => {
+    const c = await caches.open('hmmi-voice-v1');
+    const m = (await (await fetch('/voice/manifest.json')).json()) as {
+      engine: { files: string[] };
+      voices: { files: string[]; cast?: boolean }[];
+    };
+    const files = [...m.engine.files, ...m.voices.filter((v) => !v.cast).flatMap((v) => v.files), 'manifest.json'];
+    for (const f of files) await c.add('/voice/' + f);
+    localStorage.setItem('hmmi:voice', 'piper:en_GB-cori-medium');
+    localStorage.setItem('hmmi:voice-christ', 'piper:en_GB-northern_english_male-medium');
+  });
+  await page.reload();
+  // John 3: the narrator, and the words of Christ in the second voice.
+  await expect(page.locator('#v16')).toBeVisible();
+  await page.waitForFunction(async () => (await caches.open('hmmi-voice-v1')).match('/voice/manifest.json'));
+  await page.waitForTimeout(1000);
+  await page.getByRole('button', { name: 'Read aloud' }).click();
+  const events = () => page.evaluate(() => (window as unknown as { __ev: { t: number; end: boolean }[] }).__ev);
+  await expect.poll(async () => (await events()).length, { timeout: 80_000 }).toBeGreaterThan(12);
+  const ev = await events();
+  const gaps = ev.flatMap((e, i) => (!e.end && ev[i - 1]?.end ? [Math.round(e.t - ev[i - 1]!.t)] : []));
+  // Seconds, when each change of voice loaded the voice again; a slow test machine is allowed for.
+  expect(Math.max(...gaps), `gaps: ${gaps.join(', ')} ms`).toBeLessThan(1500);
   await page.getByRole('button', { name: '■ Stop' }).click();
 });

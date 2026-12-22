@@ -179,14 +179,18 @@
       reading = { verse: i, paused: false };
       document.getElementById(`v${i}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
       const parts = voicesFor(i);
-      const coming = cast ? voicesFor(i + 1)[0] : null;
-      if (verses[i]) prepare(coming?.text ?? verses[i]!, coming?.key);
+      // What follows this verse, each part in its own voice.
+      const more = book && chapter < book.c.length ? chapter + 1 : 0;
+      const after = [1, 2, 3].flatMap((n) =>
+        i + n <= verses.length ? voicesFor(i + n) : more ? voicesFor(i + n - verses.length, more) : [],
+      );
       try {
         for (const [k, part] of parts.entries()) {
           // A moment when someone else starts to speak.
-          if (k > 0) await wait(200);
+          if (k > 0) await wait(120);
           if (token !== run || reading?.paused) return;
           current = say(part.text, rate, part.key, part.pitch);
+          prepare([...parts.slice(k), ...after]);
           await current.done;
           if (token !== run || reading?.paused) return;
         }
@@ -198,7 +202,7 @@
         return;
       }
       // A breath between verses.
-      await wait(350);
+      await wait(250);
       void next(i + 1);
     };
     reading = { verse: from, paused: false };
@@ -207,21 +211,21 @@
   // Character voices (BSB): who speaks, from the quotation marks (shared/cast.ts).
   // The whole book at once: a speech can carry on into the next chapter.
   const bsbCast = $derived(tr === 'BSB' && speech.cast && book ? castBook(book.c, book.christ) : null);
-  const cast = $derived(bsbCast?.[chapter - 1] ?? null);
   /** A verse in the voices that read it: by speaker (BSB), or the words of Christ (KJV). */
-  function voicesFor(i: number): { text: string; key?: string; pitch?: number }[] {
-    const verse = verses[i - 1];
+  function voicesFor(i: number, ch = chapter): { text: string; key?: string; pitch?: number }[] {
+    const verse = book?.c[ch - 1]?.[i - 1];
+    const cast = bsbCast?.[ch - 1];
     if (!verse) return [];
     // (A closing ” alone is not read.)
     if (cast?.[i - 1])
       return cast[i - 1]!.filter((s) => /[\p{L}\d]/u.test(s.text)).map((s) => ({ text: s.text, ...castVoice(s.role) }));
     // KJV: who speaks is stored with our text (content/bible/KJV-voices.json).
-    const kjv = tr === 'KJV' && speech.cast ? book?.voices?.[String(chapter)]?.[String(i)] : undefined;
+    const kjv = tr === 'KJV' && speech.cast ? book?.voices?.[String(ch)]?.[String(i)] : undefined;
     if (kjv)
       return kjv
         .map(([role, end], k) => ({ text: verse.slice(k ? kjv[k - 1]![1] : 0, end), ...castVoice(role as Role) }))
         .filter((p) => /[\p{L}\d]/u.test(p.text));
-    const mark = tr === 'KJV' && speech.christ ? book?.red?.[String(chapter)]?.[String(i)] : undefined;
+    const mark = tr === 'KJV' && speech.christ ? book?.red?.[String(ch)]?.[String(i)] : undefined;
     const parts: { text: string; key?: string }[] = [];
     for (const seg of mark ? segments(verse, mark) : [{ text: verse, red: false }]) {
       const key = seg.red ? speech.christ : undefined;
@@ -244,6 +248,12 @@
     current = null;
     reading = null;
   }
+  /** Where the reading is; a wait for the voice is said, so it is not taken for the end. */
+  const readingText = $derived(
+    !reading
+      ? ''
+      : `${reading.paused ? 'Paused' : speech.waiting ? 'Getting the voice ready for' : 'Reading'} verse ${reading.verse}…`,
+  );
   onDestroy(stopReading);
 
   async function saveOffline() {
@@ -335,7 +345,7 @@
     {#if reading}
       <button class="btn" onclick={pause}>{reading.paused ? '▶ Resume' : '❚❚ Pause'}</button>
       <button class="btn" onclick={stopReading}>■ Stop</button>
-      <span class="hint" aria-live="polite">{reading.paused ? 'Paused' : 'Reading'} verse {reading.verse}…</span>
+      <span class="hint" aria-live="polite">{readingText}</span>
     {:else}
       <button class="btn" onclick={() => speak(verse ?? 1)} disabled={!verses.length}>
         <Icon name="speaker" size={18} /> Read aloud

@@ -127,3 +127,8 @@ export function synthesize(id: string, text: string, sid?: number): Promise<Blob
     engine().postMessage({ n, id, text, sid });
   });
 }
+
+/** The reading was stopped or moved on: speech asked for and not yet begun is not made. */
+export function dropWaiting() {
+  if (worker && waiting.size) worker.postMessage({ drop: seq });
+}

@@ -26,7 +26,14 @@ interface Phonemizer {
 
 let phonemizer: Promise<Phonemizer> | null = null;
 let printed: string[] = [];
-let voice: { id: string; config: VoiceConfig; session: Promise<ort.InferenceSession> } | null = null;
+interface Voice {
+  config: VoiceConfig;
+  session: ort.InferenceSession;
+}
+/** The voices in memory, the one used last at the end. Two: a narrator and a second speaker
+ * take turns, and loading a voice again at every turn would be seconds of silence. */
+const loaded = new Map<string, Voice>();
+const KEEP = 2;
 
 function phonemize(): Promise<Phonemizer> {
   return (phonemizer ??= createPiperPhonemize({
@@ -37,14 +44,47 @@ function phonemize(): Promise<Phonemizer> {
   }) as Promise<Phonemizer>);
 }
 
-async function load(id: string) {
-  if (voice?.id === id) return voice;
+/** Lets go of the voices used longest ago (their memory too), until `keep` are left. */
+async function letGo(keep: number) {
+  for (const [id, v] of loaded) {
+    if (loaded.size <= keep) return;
+    loaded.delete(id);
+    await v.session.release().catch(() => {});
+  }
+}
+async function load(id: string): Promise<Voice> {
+  const had = loaded.get(id);
+  if (had) {
+    loaded.delete(id);
+    loaded.set(id, had);
+    return had;
+  }
+  await letGo(KEEP - 1);
   const config = (await (await fetch(`${BASE}${id}.onnx.json`)).json()) as VoiceConfig;
-  const session = fetch(`${BASE}${id}.onnx`)
-    .then((r) => r.arrayBuffer())
-    .then((model) => ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ['wasm'] }));
-  voice = { id, config, session };
-  return voice;
+  const open = async () => {
+    const model = await (await fetch(`${BASE}${id}.onnx`)).arrayBuffer();
+    return ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ['wasm'] });
+  };
+  // A phone without the memory for two voices keeps one at a time.
+  const session = await open().catch(async (err: unknown) => {
+    if (!loaded.size) throw err;
+    await letGo(0);
+    return open();
+  });
+  const v = { config, session };
+  loaded.set(id, v);
+  return v;
+}
+
+/** The speech without the silence the voice leaves around it, but for a natural breath. */
+function trim(pcm: Float32Array, rate: number): Float32Array {
+  const quiet = 0.01;
+  let from = 0;
+  let to = pcm.length - 1;
+  while (from < to && Math.abs(pcm[from]!) < quiet) from++;
+  while (to > from && Math.abs(pcm[to]!) < quiet) to--;
+  if (from >= to) return pcm;
+  return pcm.subarray(Math.max(0, from - Math.round(rate * 0.03)), Math.min(pcm.length, to + Math.round(rate * 0.12)));
 }
 
 /** Sound ids for one sentence, numbered by the voice's own table (^ start, _ between, $ end). */
@@ -89,8 +129,7 @@ async function speak(id: string, text: string, sid = 0): Promise<ArrayBuffer> {
   const v = await load(id);
   const ids = await soundIds(text, v.config);
   const { noise_scale, length_scale, noise_w } = v.config.inference;
-  const session = await v.session;
-  const result = await session.run({
+  const result = await v.session.run({
     input: new ort.Tensor('int64', BigInt64Array.from(ids, BigInt), [1, ids.length]),
     input_lengths: new ort.Tensor('int64', BigInt64Array.from([BigInt(ids.length)]), [1]),
     scales: new ort.Tensor('float32', Float32Array.from([noise_scale, length_scale, noise_w]), [3]),
@@ -98,15 +137,22 @@ async function speak(id: string, text: string, sid = 0): Promise<ArrayBuffer> {
       ? { sid: new ort.Tensor('int64', BigInt64Array.from([BigInt(sid)]), [1]) }
       : {}),
   });
-  return wav(result.output!.data as Float32Array, v.config.audio.sample_rate);
+  const rate = v.config.audio.sample_rate;
+  return wav(trim(result.output!.data as Float32Array, rate), rate);
 }
 
 // One request at a time, in order: { n, id, text, sid } → { n, wav } or { n, error }.
+// { drop: n } passes over every request up to n not yet begun (the reading was stopped).
 let queue = Promise.resolve();
-self.onmessage = (e: MessageEvent<{ n: number; id: string; text: string; sid?: number }>) => {
+let dropped = 0;
+self.onmessage = (e: MessageEvent<{ n: number; id: string; text: string; sid?: number } | { drop: number }>) => {
+  if ('drop' in e.data) {
+    dropped = e.data.drop;
+    return;
+  }
   const { n, id, text, sid } = e.data;
   queue = queue.then(() =>
-    speak(id, text, sid).then(
+    (n <= dropped ? Promise.reject(new Error('Not needed any more')) : speak(id, text, sid)).then(
       (audio) => self.postMessage({ n, wav: audio }, [audio]),
       (err: unknown) => self.postMessage({ n, error: String(err) }),
     ),
