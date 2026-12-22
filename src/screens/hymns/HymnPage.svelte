@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { immerse, readingMode } from '../../lib/reading.svelte';
   import Icon from '../../lib/Icon.svelte';
   import { onMount } from 'svelte';
   import { BOOK_TAG, stanzas, type Entry } from '../../../shared/hymns';
@@ -102,6 +103,9 @@
     <button class="btn btn-tonal" onclick={favourite} aria-pressed={fav}>
       {fav ? '★ Favourite' : '☆ Add to favourites'}
     </button>
+    <button class="btn btn-quiet" aria-pressed={readingMode.on} onclick={readingMode.toggle}>
+      Reading mode{readingMode.on ? ': on' : ''}
+    </button>
     {#if parts.length}<button class="btn btn-quiet" onclick={() => (presenting = true)}>
         <Icon name="screen" size={18} /> Present
       </button>{/if}
@@ -137,7 +141,7 @@
         Show the refrain after every verse
       </label>
     {/if}
-    <div class="text" bind:this={textEl}>
+    <div class="text" bind:this={textEl} use:immerse={true}>
       {#each parts as p, i (i)}
         <section
           class="stanza"

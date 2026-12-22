@@ -487,6 +487,21 @@ dialog .form .actions {
   box-shadow: inset 100vw 0 0 0 color-mix(in srgb, var(--c-ok) 30%, var(--c-surface));
 }
 
+/* Reading mode (src/lib/reading.svelte.ts): the bars slide away while reading, and come back. */
+.immerse-hide {
+  transition:
+    transform 0.22s ease,
+    opacity 0.22s ease;
+}
+body.immerse .immerse-hide:not(.keep) {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(140%);
+}
+body.immerse .immerse-hide.up:not(.keep) {
+  transform: translateY(-140%);
+}
+
 /* A person's initials in a soft colour of their own (src/lib/Avatar.svelte). */
 .avatar {
   flex: none;

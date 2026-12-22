@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { immerse, readingMode } from '../../lib/reading.svelte';
   import Icon from '../../lib/Icon.svelte';
   import { onDestroy, tick, untrack } from 'svelte';
   import {
@@ -342,7 +343,7 @@
   </div>
 
   <!-- Always in reach at the top of the screen, as the player is at the foot. -->
-  <div class="nav" data-testid="bible-nav">
+  <div class="nav immerse-hide up" data-testid="bible-nav">
     <button class="btn" onclick={() => next(-1)} aria-label="Previous chapter">‹</button>
     <button class="btn ref" onclick={() => (picking = picking ? null : 'book')} aria-expanded={!!picking}>
       <span id="bb-title">{BOOKS[bookNo - 1]} {chapter}</span> ▾
@@ -399,6 +400,14 @@
     <button class="btn" onclick={() => ((size = Math.min(28, size + 2)), remember())} aria-label="Larger text">
       A+
     </button>
+    <button
+      class="btn"
+      aria-pressed={readingMode.on}
+      onclick={readingMode.toggle}
+      title="While you scroll down, the bars are put away; scroll up a little to bring them back"
+    >
+      Reading mode{readingMode.on ? ': on' : ''}
+    </button>
     {#if tr === 'KJV'}
       <label class="check">
         <input type="checkbox" bind:checked={red} onchange={remember} /> Words of Christ in red
@@ -415,7 +424,7 @@
   {:else}
     <!-- A swipe is a second way: the arrows above do the same by tap or keyboard. -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="text" lang="en" bind:this={textEl} ontouchstart={touchStart} ontouchend={touchEnd}>
+    <div class="text" lang="en" bind:this={textEl} use:immerse ontouchstart={touchStart} ontouchend={touchEnd}>
       {#each verses as v, i (i)}
         <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
         <p
@@ -467,7 +476,7 @@
   </details>
 
   <!-- Always in reach at the foot of the screen, wherever one is in the chapter. -->
-  <div class="dock" data-testid="bible-player">
+  <div class="dock immerse-hide" class:keep={!!reading} data-testid="bible-player">
     {#if chosen.length}
       <div class="chosenbar" role="toolbar" aria-label="Selected verses">
         <b>{versesLabel(bookNo, chapter, chosen)}</b>

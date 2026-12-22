@@ -40,6 +40,7 @@ export const GUIDE: GuideTopic[] = [
     title: 'Home',
     for: 'everyone',
     steps: [
+      'Under the greeting are shortcuts to up to four screens that are not in the bar at the foot of a phone.',
       'Home shows today: the service and who is on duty, today’s word (the reading and devotion), service notes, announcements and what is coming up.',
       'Read the study (on a service’s notes) opens the whole message as a page to read: jump between its parts, make the text bigger with A+, tap a Bible reference to read it, or Listen to have it read aloud. Back closes it.',
       'The magnifying glass at the top searches the whole app: a name, a hymn number or its words, a verse (John 3:16), a planner card, or a receipt or request number. Tap what you want and it opens. You only find what you may open.',
@@ -54,6 +55,7 @@ export const GUIDE: GuideTopic[] = [
     title: 'Bible',
     for: 'everyone',
     steps: [
+      'Reading mode (beside A− A+, also on a hymn): while you scroll down through the words the bars are put away, so the page is only text; scroll up a little and they come back. It stays as you set it on this phone.',
       'Choose the translation (KJV or BSB), then the book and chapter, or type a passage such as “John 3:16”.',
       'Tap or click verses to select them (several at once). Then Copy, Share (WhatsApp and others) or Read from there aloud. Tap a verse again to leave it out; Clear to start again.',
       'A A changes the text size. Read aloud stays at the foot of the screen as you scroll: it starts from the verse in view and goes on into the next chapter; Pause and Resume start the verse again.',
@@ -181,6 +183,7 @@ export const GUIDE: GuideTopic[] = [
     title: 'People and families',
     for: ['usher', 'deacon', 'elder'],
     steps: [
+      'On a phone, a page’s main “+” button (+ Member / Visitor, + Receipt, + Raise a request, + Add item) floats at the bottom right.',
       '+ Member / Visitor adds someone new. If the name or number is on the roll already, the app shows who it may be: tap Open to use that record instead.',
       'Open a person to edit their details, photo and status. History shows every change.',
       'Names to check: a title alone (“Bana”), one name only (“Kalenga”) or “Bana / Bashi X” (the mother or father of X), each with who it might be. Open it and give the full name; if it is someone already on the roll, merge the two (Same person?). Ushers and Elders merge: the ushers keep the register.',

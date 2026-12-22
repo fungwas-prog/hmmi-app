@@ -472,7 +472,7 @@
     {/await}
   {/if}
 
-  <nav aria-label="Main">
+  <nav aria-label="Main" class="immerse-hide">
     {#each tabs as tab (tab)}
       {@const isActive = current === tab || (tab === 'more' && inExtra)}
       <button class:active={isActive} aria-current={current === tab ? 'page' : undefined} onclick={() => go(tab)}>
