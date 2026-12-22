@@ -90,8 +90,9 @@
     margin-top: 0.75rem;
     padding: 0.75rem 0.9rem;
     border-radius: var(--radius);
-    background: #fdebd0;
-    color: #6b3d00;
+    /* (From the look's own warning colour: readable in every look, light or dark.) */
+    background: color-mix(in srgb, var(--c-wait) 18%, var(--c-surface));
+    color: var(--c-text);
   }
   p {
     margin: 0;

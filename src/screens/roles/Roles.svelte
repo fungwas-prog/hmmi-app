@@ -211,6 +211,8 @@
     await deleteDoc(doc(await getDb(), 'roster', e.id));
     say('Removed');
   }
+  // Ending a role asks once more: a second tap on the same button.
+  let sureEnd = $state('');
 </script>
 
 {#snippet entry(e: RosterEntry, withDept: boolean)}
@@ -228,7 +230,15 @@
     </div>
     <div class="acts">
       <button class="btn small" onclick={() => open(e)}>Edit</button>
-      {#if st !== 'ended'}<button class="btn small" onclick={() => end(e)}>End</button>{/if}
+      {#if st !== 'ended'}
+        <button
+          class="btn small"
+          onclick={() => (sureEnd === e.id ? (end(e), (sureEnd = '')) : (sureEnd = e.id))}
+          onblur={() => (sureEnd = '')}
+        >
+          {sureEnd === e.id ? 'Sure? End today' : 'End'}
+        </button>
+      {/if}
       <button class="btn small" aria-label="Remove (entered by mistake)" onclick={() => remove(e)}>
         {sure === e.id ? 'Sure? ✕' : '✕'}
       </button>

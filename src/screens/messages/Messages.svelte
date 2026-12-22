@@ -91,10 +91,15 @@
   const svc = $derived(serviceId(date, meeting.slug));
   const day = $derived(dayWords(date, today));
   const list = $derived(
-    audience === 'came'
+    (audience === 'came'
       ? people.filter((p) => marks[p.id] === 'present')
       : // Members not checked in (those marked away gave a reason, so are left out).
-        people.filter((p) => p.kind === 'member' && p.status === 'active' && missed(marks[p.id])),
+        people.filter((p) => p.kind === 'member' && p.status === 'active' && missed(marks[p.id]))
+    )
+      // Those who can be sent a message come first; those with no number are together at the end.
+      .map((p, i) => ({ p, i, no: whatsApp(p.phone, '') ? 0 : 1 }))
+      .sort((a, b) => a.no - b.no || a.i - b.i)
+      .map((x) => x.p),
   );
   const done = $derived(list.filter((p) => sent.has(p.id)).length);
   const withPhone = $derived(list.filter((p) => whatsApp(p.phone, '')).length);

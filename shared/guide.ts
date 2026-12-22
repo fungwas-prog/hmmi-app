@@ -90,7 +90,7 @@ export const GUIDE: GuideTopic[] = [
   },
   {
     id: 'care-team',
-    icon: 'home',
+    icon: 'care',
     title: 'Care team: requests and visits',
     for: ['care', 'elder'],
     steps: [
@@ -280,7 +280,7 @@ export const GUIDE: GuideTopic[] = [
     for: 'everyone',
     steps: [
       'More → Look: choose how the app looks on this phone (Classic, Light and airy, Warm and reverent, Bold and joyful). It changes at once and stays when you sign out.',
-      'More → 🔔 Notifications → Turn on: announcements and anything waiting for you. If something is still waiting at 07:00, you get one reminder that morning.',
+      'More → Notifications → Turn on: announcements and anything waiting for you. If something is still waiting at 07:00, you get one reminder that morning.',
       'Sign out: before giving your phone to someone else.',
       'Lost your phone? Sign in on another and tap “Sign out on all my phones”: the lost one removes your data when it next goes online.',
     ],

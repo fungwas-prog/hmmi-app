@@ -118,8 +118,9 @@
     margin: 0;
     padding: 0.45rem 0.7rem;
     border-radius: var(--radius);
-    background: #fdebd0;
-    color: #6b3d00;
+    /* (From the look's own warning colour: readable in every look, light or dark.) */
+    background: color-mix(in srgb, var(--c-wait) 18%, var(--c-surface));
+    color: var(--c-text);
     font-size: var(--text-sm);
   }
 </style>

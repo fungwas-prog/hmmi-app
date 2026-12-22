@@ -536,7 +536,9 @@
   }
   .looks {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    /* Two by two, so the four keep the same size. */
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 34rem;
     gap: 0.5rem;
   }
   .looks button {

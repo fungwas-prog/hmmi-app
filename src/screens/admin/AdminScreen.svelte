@@ -289,6 +289,7 @@
 
   const isNewMeeting = (m: Meeting) => !m.slug;
   const isNewFund = (f: Fund) => !(JSON.parse(savedFunds || '[]') as Fund[]).some((x) => x.name === f.name && f.name);
+  let sureClear = $state(false);
 </script>
 
 <section class="admin" aria-labelledby="admin-title">
@@ -385,7 +386,13 @@
             </li>
           {/each}
         </ul>
-        <button class="btn small" onclick={clearErrors}>Clear the log</button>
+        <button
+          class="btn small"
+          onclick={() => (sureClear ? (clearErrors(), (sureClear = false)) : (sureClear = true))}
+          onblur={() => (sureClear = false)}
+        >
+          {sureClear ? 'Sure? Clear the log' : 'Clear the log'}
+        </button>
       {/if}
     </section>
 

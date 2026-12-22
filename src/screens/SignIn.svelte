@@ -27,6 +27,7 @@
 
 <main class="signin">
   <TestCopyNotice />
+  <img class="crest" src="/logo-256.png" alt="Heavenly Messengers Ministries Int'l" width="96" height="96" />
   <h1>HMMI Activity Book</h1>
   <p class="lead">Check-in, register, care and hymns for our church family.</p>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
@@ -34,10 +35,20 @@
     {busy ? 'Signing in…' : 'Sign in with Google'}
   </button>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  <p class="small">Use the Google account the church has on record for you.</p>
+  <p class="small">
+    Use the Google account the church has on record for you. If it does not let you in, ask an Elder to add your email
+    address.
+  </p>
 </main>
 
 <style>
+  .crest {
+    display: block;
+    margin: 0 auto 0.75rem;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: var(--shadow-sm);
+  }
   .signin {
     display: flex;
     flex-direction: column;

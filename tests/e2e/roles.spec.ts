@@ -63,6 +63,7 @@ test('Elders see who serves where, which app access is missing, add, end and rem
   ).toContainText('Treasurer');
 
   await page.getByRole('region', { name: 'Choir' }).getByRole('button', { name: 'End' }).click();
+  await page.getByRole('region', { name: 'Choir' }).getByRole('button', { name: 'Sure? End today' }).click();
   await expect(page.getByRole('region', { name: 'Choir' })).toHaveCount(0);
   await page.getByLabel('Show ended roles').check();
   await expect(page.getByRole('region', { name: 'Choir' }).getByTestId('roster-entry')).toContainText('Ended');
