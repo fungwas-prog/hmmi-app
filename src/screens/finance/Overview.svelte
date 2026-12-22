@@ -171,10 +171,6 @@
     gap: 0.6rem;
   }
   .tiles {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  .tiles {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 0.6rem;
@@ -184,7 +180,11 @@
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
       align-items: stretch;
     }
-    .tile {
+    .tiles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .tile {
     background: var(--c-surface);
     border: 1px solid var(--c-border);
     border-radius: 0.75rem;
