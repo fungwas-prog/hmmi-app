@@ -206,7 +206,7 @@
       <label class="stack">
         Towards a pledge (optional)
         <select bind:value={pledgeId} data-testid="receipt-pledge">
-          <option value="">—</option>
+          <option value="">— not towards a pledge —</option>
           {#each openPledges as p (p.id)}<option value={p.id}>
               {p.giverName} · {kwacha(p.amount)} · {p.fund}
             </option>{/each}

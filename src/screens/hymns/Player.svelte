@@ -281,7 +281,7 @@
   {#if !path}
     <p class="none">No music for this hymn yet.</p>
   {:else}
-    <div class="main">
+    <div class="main" title="Music: {source}">
       <button class="btn btn-primary" onclick={() => (playing ? stopByHand() : play())}>
         {playing ? '■ Stop' : loading ? 'Loading…' : '▶ Play'}
       </button>
@@ -369,13 +369,19 @@
         <p class="hint">Changes apply the next time you press Play.</p>
       </div>
     {/if}
-    <p class="src">Music: {source}</p>
+    <!-- (Where the music is from: told when Settings is open, so less stands above the words.) -->
+    {#if open}<p class="src">Music: {source}</p>{/if}
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </div>
 
 <style>
+  /* Play, Settings and Auto DJ share one row where they fit: more of the hymn shows on opening it. */
   .player {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.6rem;
     margin: 0.75rem 0;
     padding: 0.5rem 0.75rem;
     border-radius: var(--radius);
@@ -396,6 +402,7 @@
     }
   }
   .main {
+    flex: 1 1 14rem;
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -410,10 +417,13 @@
   }
   .dj {
     display: flex;
+    flex: 1 1 auto;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
-    margin-top: 0.5rem;
+  }
+  .player > :global(:not(.main, .dj)) {
+    flex: 1 1 100%;
   }
   .dj select {
     min-height: var(--tap);

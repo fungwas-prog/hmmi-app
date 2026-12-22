@@ -31,7 +31,7 @@
   <h1>HMMI Activity Book</h1>
   <p class="lead">Check-in, register, care and hymns for our church family.</p>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
-  <button class="btn btn-primary" onclick={signIn} disabled={busy}>
+  <button class="btn btn-primary big" onclick={signIn} disabled={busy}>
     {busy ? 'Signing in…' : 'Sign in with Google'}
   </button>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -42,6 +42,12 @@
 </main>
 
 <style>
+  /* The one thing to do on this page. */
+  .big {
+    min-height: 56px;
+    padding: 0 2rem;
+    font-size: var(--text-lg);
+  }
   .crest {
     display: block;
     margin: 0 auto 0.75rem;

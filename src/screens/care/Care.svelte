@@ -83,7 +83,7 @@
         class:on={view === 'visits'}
         onclick={() => (view = 'visits')}
       >
-        <Icon name="home" size={18} /> Visits &amp; calls
+        <Icon name="call" size={18} /> Visits &amp; calls
       </button>
     </div>
   {/if}

@@ -117,7 +117,7 @@
   {#if !paid.length}<p class="muted">Nothing has been paid yet.</p>{/if}
   {#each paid.slice(0, showPaid) as r (r.id)}
     <article class="req" data-testid="paid">
-      <div class="top"><b>{r.purpose}</b><span class="amt ok">{kwacha(r.amount)}</span></div>
+      <div class="top"><b>{r.purpose}</b><span class="amt">{kwacha(r.amount)}</span></div>
       <p class="meta">
         {[
           `Paid${r.paidDate ? ` ${short(r.paidDate)}` : ''} by ${r.paidName ?? 'the Treasury'}`,
@@ -160,9 +160,6 @@
   .amt {
     font-weight: 700;
     font-variant-numeric: tabular-nums;
-  }
-  .ok {
-    color: var(--c-ok);
   }
   .meta,
   .muted {

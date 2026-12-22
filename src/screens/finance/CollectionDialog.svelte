@@ -113,7 +113,7 @@
           {#each METHODS as m (m)}<option>{m}</option>{/each}
         </select>
       </label>
-      <label>Reference (bank / mobile money) <input bind:value={reference} autocomplete="off" maxlength="60" /></label>
+      <label>Reference (mobile money / bank) <input bind:value={reference} autocomplete="off" maxlength="60" /></label>
       <label>Counted by <input bind:value={countedBy} list="fin-counters" autocomplete="off" maxlength="80" /></label>
       <label>Verified by <input bind:value={verifiedBy} list="fin-counters" autocomplete="off" maxlength="80" /></label>
       <datalist id="fin-counters">

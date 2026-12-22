@@ -201,7 +201,9 @@
 
     {#if mode === 'number'}
       <div class="keypad">
-        <output class="display" aria-live="polite" aria-label="Hymn number">{digits || 'Type the hymn number'}</output>
+        <output class="display" class:ask={!digits} aria-live="polite" aria-label="Hymn number">
+          {digits || 'Type the hymn number'}
+        </output>
         <div class="keys">
           {#each ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as d (d)}
             <button onclick={() => press(d)}>{d}</button>
@@ -342,6 +344,12 @@
     border-radius: var(--radius);
     background: var(--c-surface);
     border: 1px solid var(--c-border);
+  }
+  /* (The prompt is quieter than the digits it makes way for.) */
+  .display.ask {
+    font-size: var(--text-lg);
+    font-weight: 500;
+    color: var(--c-muted);
   }
   .keys {
     display: grid;

@@ -294,6 +294,17 @@
 
 <section class="admin" aria-labelledby="admin-title">
   <h2 id="admin-title" class="visually-hidden">Admin</h2>
+  <!-- A long page: jump to the part wanted. -->
+  <nav class="jump" aria-label="Parts of this page">
+    {#each [['acc-title', 'Access'], ['va-title', 'View as'], ['mr-title', 'Reminder'], ['err-title', 'Errors'], ['mt-title', 'Meetings'], ['fund-title', 'Categories']] as [id, label] (id)}
+      <button
+        class="btn small btn-quiet"
+        onclick={() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+      >
+        {label}
+      </button>
+    {/each}
+  </nav>
 
   <section class="panel" aria-labelledby="acc-title">
     <h3 id="acc-title">Who has access ({accounts.length})</h3>
@@ -572,6 +583,12 @@
   }
   .row .label {
     width: 6rem;
+  }
+  .jump {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.1rem;
+    margin-bottom: 0.25rem;
   }
   .days {
     display: grid;

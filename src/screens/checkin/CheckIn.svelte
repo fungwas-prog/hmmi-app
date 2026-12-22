@@ -154,7 +154,7 @@
       return `${mark.reason} today${mark.note ? ` — ${mark.note}` : ''}`;
     }
     const seen = data.lastSeen.get(p.id);
-    const when = seen ? `Last here ${fmtDate(seen)}` : 'Not here in the last 5 weeks';
+    const when = seen ? `Last here ${fmtDate(seen)}` : 'Absent 5+ weeks';
     return p.kind === 'visitor' ? `Visitor${seen ? ` · last here ${fmtDate(seen)}` : ''}` : when;
   }
 
@@ -260,14 +260,15 @@
     <div class="chips" aria-live="polite">
       {#if open}<span class="chip"><strong data-testid="here-count">{hereCount}</strong> here today</span>{/if}
       <span class="chip"><strong>{memberCount}</strong> members</span>
+      <!-- (An office job, not the door's: a quiet chip beside the counts, not a row of its own.) -->
+      {#if data.ready && noPhone}
+        <button class="chip phones" onclick={() => (phones = true)}>
+          <Icon name="phone" size={14} />
+          {noPhone}
+          {noPhone === 1 ? 'number' : 'numbers'} missing
+        </button>
+      {/if}
     </div>
-    {#if data.ready && noPhone}
-      <button class="btn small phones" onclick={() => (phones = true)}>
-        <Icon name="phone" size={16} />
-        {noPhone}
-        {noPhone === 1 ? 'number' : 'numbers'} missing
-      </button>
-    {/if}
   </div>
 
   {#if newAct}
@@ -608,7 +609,8 @@
   }
   .chips {
     display: flex;
-    gap: 0.5rem;
+    flex-wrap: wrap;
+    gap: 0.4rem;
   }
   .chip {
     padding: 0.25rem 0.75rem;
@@ -634,7 +636,12 @@
   .phones {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.3rem;
+    min-height: 0;
+    border: 1px solid var(--c-border);
+    background: var(--c-surface);
+    color: var(--c-muted);
+    cursor: pointer;
   }
   .near {
     display: grid;
