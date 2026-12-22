@@ -1300,3 +1300,38 @@ export function taskFields(c: Card): Record<string, unknown> {
     confirmed: named(c).length > 0 && named(c).every((p) => p.confirmed === 'Yes'),
   };
 }
+
+/** The cards a card can be put inside, in tree order: not itself, nor anything already in it. */
+export function moveTargets(tree: Tree, id: string): { card: Card; depth: number }[] {
+  const inside = new Set([id, ...tree.walkRaw(id)]);
+  return tree
+    .walkRaw()
+    .filter((k) => !inside.has(k))
+    .map((k) => ({ card: tree.byId.get(k)!, depth: tree.path(k).length }));
+}
+/** Why a card has to stay where it is (its money was asked for with the card above it), or ''. */
+export function moveBlocked(tree: Tree, id: string, parentId: string | null): string {
+  if (!(tree.roll(id).cost > 0)) return '';
+  const stay = new Set(parentId ? [parentId, ...tree.path(parentId).map((c) => c.id)] : []);
+  const left = tree.path(id).find((c) => !stay.has(c.id) && (tree.treasury.requested[c.id] ?? 0) > 0);
+  return left ? `The money asked for on “${left.title}” includes this card, so it stays inside it.` : '';
+}
+/**
+ * Puts a card at a place (0 first) among the cards of a parent (null: the top level), and says
+ * which cards change. Impossible moves (into itself) change nothing.
+ */
+export function placeCard(
+  tree: Tree,
+  id: string,
+  parentId: string | null,
+  at: number,
+): { id: string; order: number; parentId: string | null }[] {
+  const c = tree.byId.get(id);
+  if (!c || (parentId && (!tree.byId.has(parentId) || parentId === id || tree.walkRaw(id).includes(parentId))))
+    return [];
+  const list = tree.kidsRaw(parentId ?? '').filter((k) => k !== id);
+  list.splice(Math.max(0, Math.min(at, list.length)), 0, id);
+  return list
+    .map((k, i) => ({ id: k, order: (i + 1) * 10, parentId: k === id ? parentId : tree.byId.get(k)!.parentId }))
+    .filter((x) => x.order !== tree.byId.get(x.id)!.order || x.parentId !== tree.byId.get(x.id)!.parentId);
+}

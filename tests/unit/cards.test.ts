@@ -12,10 +12,13 @@ import {
   facts,
   guessType,
   nameForms,
+  moveBlocked,
+  moveTargets,
   normName,
   nudgeText,
   jobOf,
   liveDates,
+  placeCard,
   planState,
   qtyFromTitle,
   stateOf,
@@ -333,5 +336,43 @@ describe('cards', () => {
     expect(sam.perm('cables')).toMatchObject({ see: true, edit: false });
     expect(sam.roll('sound').cost).toBe(0);
     expect(sam.blockers(sam.byId.get('sound')!)).toEqual([]);
+  });
+});
+
+describe('moving a card', () => {
+  const cards = [
+    card({ id: 'a', title: 'Order of service', order: 10 }),
+    card({ id: 'a1', title: 'Prayer', order: 10, parentId: 'a' }),
+    card({ id: 'a2', title: 'Hall', order: 20, parentId: 'a', budget: 100 }),
+    // Two that were given the same place.
+    card({ id: 'b', title: 'Facebook', order: 20 }),
+    card({ id: 'c', title: 'Sound', order: 20 }),
+  ];
+  const tree = new Tree(cards);
+  const after = (id: string, parent: string | null, at: number) => {
+    const ch = new Map(placeCard(tree, id, parent, at).map((x) => [x.id, x]));
+    return new Tree(cards.map((c) => ({ ...c, ...ch.get(c.id) })));
+  };
+  it('goes up and down among the cards beside it', () => {
+    expect(after('c', null, 1).kids('')).toEqual(['a', 'c', 'b']);
+    expect(after('a', null, 1).kids('')).toEqual(['b', 'a', 'c']);
+    // Only what changes is written.
+    expect(placeCard(tree, 'a', null, 0).map((x) => x.id)).toEqual(['c']);
+  });
+  it('goes into another card with all it holds, and back out', () => {
+    const t = after('a', 'c', Infinity);
+    expect(t.walk()).toEqual(['b', 'c', 'a', 'a1', 'a2']);
+    expect(after('a1', null, Infinity).kids('')).toEqual(['a', 'b', 'c', 'a1']);
+  });
+  it('never goes inside itself', () => {
+    expect(placeCard(tree, 'a', 'a1', 0)).toEqual([]);
+    expect(placeCard(tree, 'a', 'a', 0)).toEqual([]);
+    expect(moveTargets(tree, 'a').map((x) => x.card.id)).toEqual(['b', 'c']);
+  });
+  it('stays with the card its money was asked for on', () => {
+    const asked = new Tree(cards, true, { requested: { a: 100 }, paidLine: {} });
+    expect(moveBlocked(asked, 'a2', 'c')).toContain('Order of service');
+    expect(moveBlocked(asked, 'a2', 'a1')).toBe('');
+    expect(moveBlocked(asked, 'a1', 'c')).toBe('');
   });
 });

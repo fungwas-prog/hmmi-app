@@ -78,9 +78,11 @@
   // A helper who asked for the whole plan, past their own jobs.
   let whole = $state(saved.whole ?? false);
   $effect(() => {
+    // Nothing to open yet (not on an event): the first one still starts open when it comes.
+    const opened = open.size || !firstOpen ? [...open] : undefined;
     sessionStorage.setItem(
       'hmmi:cards',
-      JSON.stringify({ view, plan: cur?.plan, card: cur?.card, proj, who, open: [...open], scope, from, whole }),
+      JSON.stringify({ view, plan: cur?.plan, card: cur?.card, proj, who, open: opened, scope, from, whole }),
     );
   });
 

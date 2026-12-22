@@ -5,6 +5,7 @@
    */
   import Self from './CardRow.svelte';
   import AddCard from './AddCard.svelte';
+  import MoveCard from './MoveCard.svelte';
   import Quick from './Quick.svelte';
   import { can } from './can';
   import { churchDate } from '../../../shared/attendance';
@@ -65,7 +66,14 @@
     {/if}
   </div>
 {:else}
-  <div class="pc" class:group={ks.length > 0} class:isdone={c.done} class:isopen={isOpen} data-testid="card">
+  <div
+    class="pc"
+    class:group={ks.length > 0}
+    class:isdone={c.done}
+    class:isopen={isOpen}
+    data-testid="card"
+    data-card={id}
+  >
     <div class="row">
       {#if !ks.length}
         <button
@@ -105,6 +113,7 @@
           >
             Details ›
           </button>
+          {#if access.edit}<MoveCard {data} {plan} {tree} card={c} {nav} />{/if}
           {#if phone}
             <a class="btn sm" href="tel:+{phone}">Call</a>
             <a class="btn sm" href="https://wa.me/{phone}" target="_blank" rel="noopener">WhatsApp</a>

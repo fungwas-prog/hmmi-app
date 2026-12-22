@@ -18,7 +18,9 @@ import {
   cardFrom,
   editIdsFor,
   hasPeople,
+  isCardType,
   normName,
+  placeCard,
   qtyFromTitle,
   taskFields,
   type Card,
@@ -447,6 +449,33 @@ export class CardsData {
     this.loaded = { ...this.loaded, [p.id]: true };
     await this.sync.submit({ path: `plans/${p.id}/tasks/${id}`, data, label: `${p.title}: ${title}` });
     return id;
+  }
+
+  /** Moves a card (with everything inside it) to a place among the cards of a parent. */
+  async move(p: PlanDoc, id: string, parentId: string | null, at: number) {
+    const tree = this.tree(p);
+    const c = tree.byId.get(id);
+    const changes = placeCard(tree, id, parentId, at).map((x) => {
+      const change: Record<string, unknown> = { order: x.order };
+      if (x.id === id && x.parentId !== c!.parentId) {
+        change.parentId = x.parentId;
+        // A card from before cards had types took its type from where it was: it keeps it.
+        const raw = this.tasks[p.id]?.find((t) => t.id === id);
+        if (!isCardType(raw?.type)) Object.assign(change, { type: c!.type, d: c!.d });
+      }
+      return { id: x.id, change };
+    });
+    // All shown at once, then sent.
+    for (const x of changes) this.patchLocal(p.id, x.id, x.change);
+    for (const x of changes)
+      await this.sync.submit({
+        path: `plans/${p.id}/tasks/${x.id}`,
+        data: x.change,
+        merge: true,
+        label: `${p.title}: move ${c!.title}`,
+      });
+    // In another item, that item's team may change it (and the old one's may not).
+    if (changes.some((x) => 'parentId' in x.change)) await this.syncEditors(p, id);
   }
 
   /** Removes a card and every card under it. */

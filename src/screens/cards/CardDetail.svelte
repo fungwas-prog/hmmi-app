@@ -3,6 +3,7 @@
   import AddCard from './AddCard.svelte';
   import Pills from './Pills.svelte';
   import NamePick from './NamePick.svelte';
+  import MoveCard from './MoveCard.svelte';
   import TeamSection from './TeamSection.svelte';
   import Attachments from '../../lib/Attachments.svelte';
   import {
@@ -678,6 +679,7 @@
 
   {#if access.edit}
     <div class="foot">
+      <MoveCard {data} {plan} {tree} card={c} {nav} />
       {#if !sure}
         <button type="button" class="btn danger" onclick={() => (sure = true)}>Delete card</button>
       {:else}

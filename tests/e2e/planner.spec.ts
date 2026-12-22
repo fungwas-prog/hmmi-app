@@ -347,3 +347,46 @@ test('who is coming: asked in the app and by one WhatsApp message; Home shows th
   await zed.getByTestId('my-job').getByRole('button', { name: 'Yes, I’ll be there' }).click();
   await expect(row('Zed Member')).toContainText('Coming', { timeout: 15_000 });
 });
+
+test('cards move up, down and into one another', async ({ browser }, info) => {
+  const pat = await as(browser, info.project.use.baseURL, 'pat@example.com');
+  await openPlanner(pat);
+  await pat.getByRole('button', { name: '+ New event or project' }).click();
+  const form = pat.getByTestId('start-plan');
+  await form.getByLabel('Name').fill('Moving day');
+  await form.getByLabel('Date').fill('2027-11-30');
+  await form.getByRole('button', { name: 'Start it' }).click();
+  const plan = pat.getByTestId('plan-card').filter({ hasText: 'Moving day' });
+  for (const n of ['Stage', 'Lights', 'Cables']) {
+    await addCard(plan, pat, n, 'General');
+    await expect(plan.getByTestId('card').filter({ hasText: n })).toBeVisible();
+  }
+  const names = () => plan.getByTestId('card').locator('.tt').allTextContents();
+  await open(pat, 'Cables');
+  await pat.getByRole('button', { name: 'Move Cables' }).click();
+  const move = pat.getByRole('group', { name: 'Move Cables' });
+  await expect(move.getByRole('button', { name: 'Down' })).toBeDisabled();
+  await move.getByRole('button', { name: 'Up' }).click();
+  await expect.poll(names).toEqual(['Stage', 'Cables', 'Lights']);
+  await move.getByRole('button', { name: 'Up' }).click();
+  await expect.poll(names).toEqual(['Cables', 'Stage', 'Lights']);
+  await expect(move.getByRole('button', { name: 'Up' })).toBeDisabled();
+  await shot(pat, 'pl-move');
+  // Into Lights, which opens to show it there.
+  await move.getByLabel('Move into another card').selectOption({ label: '\u00a0\u00a0\u00a0Lights' });
+  await expect.poll(names).toEqual(['Stage', 'Lights', 'Cables']);
+  await expect(card(pat, 'Lights').getByTestId('card')).toContainText('Cables');
+  const saved = async () => {
+    const id = (await readAll('plans')).find((p) => p.data.title === 'Moving day')!.id;
+    const tasks = await readAll(`plans/${id}/tasks`);
+    const at = (t: string) => tasks.find((x) => x.data.title === t)!;
+    return at('Cables').data.parentId === at('Lights').id;
+  };
+  await expect.poll(saved).toBe(true);
+  // From its details, back to the top level.
+  await pat.getByRole('button', { name: 'Details for Cables' }).click();
+  await pat.getByTestId('card-page').getByRole('button', { name: 'Move Cables' }).click();
+  await pat.getByLabel('Move into another card').selectOption('top');
+  await expect(pat.getByTestId('card-page').getByRole('status')).toContainText('Moved into Moving day');
+  await expect.poll(saved).toBe(false);
+});
