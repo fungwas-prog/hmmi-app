@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Loading from '../../lib/Loading.svelte';
   import { onDestroy } from 'svelte';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
@@ -26,10 +27,10 @@
 </script>
 
 {#await ready}
-  <p class="muted" aria-busy="true">Opening the hymnal…</p>
+  <Loading label="Opening the hymnal…" />
 {:then prefs}
   {#if hymnsContent.status === 'loading'}
-    <p class="muted" aria-busy="true">Opening the hymnal…</p>
+    <Loading label="Opening the hymnal…" />
   {:else if hymnsContent.status === 'not-on-phone'}
     <p class="muted" role="alert">
       No internet, and the hymnal is not on this phone yet. Open Hymns once where there is a signal.

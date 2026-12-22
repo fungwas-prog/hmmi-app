@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Loading from '../../lib/Loading.svelte';
   import Icon from '../../lib/Icon.svelte';
   /**
    * The Elders' workspace: sermons, Bible studies, Sabbath School and devotionals,
@@ -502,7 +503,7 @@
         : 'Your own space: write devotionals, studies, notes. Saved as you type, even offline. Tick “Share with the Elders” to send one for them to read and publish.'}
     </p>
     {#if !ready}
-      <p class="muted" aria-busy="true">Opening…</p>
+      <Loading label="Opening…" />
     {:else if !shown.length}
       <p class="muted">
         {q || kindFilter ? 'Nothing found.' : 'Nothing written yet. Tap “+ New” to start a sermon or study.'}

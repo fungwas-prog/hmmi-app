@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Loading from '../../lib/Loading.svelte';
   import { onDestroy } from 'svelte';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
@@ -25,16 +26,9 @@
 </script>
 
 {#await ready}
-  <p class="muted" aria-busy="true">Opening People…</p>
+  <Loading label="Opening People…" />
 {:then { data, sync }}
   <People {data} {sync} {elder} {merger} {admin} />
 {:catch}
   <p role="alert">People could not open. Close the app and open it again.</p>
 {/await}
-
-<style>
-  .muted {
-    color: var(--c-muted);
-    text-align: center;
-  }
-</style>

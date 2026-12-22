@@ -3,6 +3,7 @@
   import { onDestroy, untrack } from 'svelte';
   import Modal from './Modal.svelte';
   import Icon from './Icon.svelte';
+  import Avatar from './Avatar.svelte';
   import { getDb } from './firebase';
   import { syncFor } from './sync/index.svelte';
   import { CardsData } from './data/cards.svelte';
@@ -129,10 +130,10 @@
   $effect(() => box?.focus());
 </script>
 
-{#snippet hit(icon: IconName, title: string, sub: string, go: () => void)}
+{#snippet hit(icon: IconName, title: string, sub: string, go: () => void, person = false)}
   <li>
     <button class="hit" onclick={go} data-testid="found">
-      <Icon name={icon} size={20} />
+      {#if person}<Avatar name={title} size={34} />{:else}<span class="ico"><Icon name={icon} size={20} /></span>{/if}
       <span class="txt">
         <b>{title}</b>{#if sub}<span class="sub">{sub}</span>{/if}
       </span>
@@ -175,6 +176,7 @@
           p.name,
           [p.knownAs !== p.name ? p.knownAs : '', p.phone].filter(Boolean).join(' · '),
           () => open('people', 'hmmi:open-person', p.id),
+          true,
         )}
       {/each}
       {#each planner as c (`${c.plan}/${c.card}`)}
@@ -227,6 +229,16 @@
   }
   .hit:hover {
     background: var(--c-accent);
+  }
+  .ico {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: var(--c-accent);
+    color: var(--c-brand);
   }
   .txt {
     display: grid;

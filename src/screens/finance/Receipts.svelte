@@ -160,12 +160,12 @@
             ✓ One amount entered twice: approve it once
           </button>
         {/if}
-        <button class="btn small" disabled={reviewing === e.id} onclick={() => approve(e)}>
+        <button class="btn small btn-tonal" disabled={reviewing === e.id} onclick={() => approve(e)}>
           {sure === e.id ? 'Not a double: approve it' : '✓ Approve'}
         </button>
-        <button class="btn small" onclick={() => ((voiding = e), (voidReason = ''))}>Void…</button>
+        <button class="btn small btn-quiet" onclick={() => ((voiding = e), (voidReason = ''))}>Void…</button>
       {/if}
-      {#if link}<a class="btn small" href={link} target="_blank" rel="noopener">
+      {#if link}<a class="btn small btn-quiet" href={link} target="_blank" rel="noopener">
           <Icon name="chat" size={18} /> Receipt
         </a>{/if}
     </div>
@@ -174,9 +174,11 @@
 
 <section class="finance" aria-label="Receipts">
   <div class="bar">
-    <button class="btn" onclick={() => offset--} aria-label="Previous week">◀</button>
+    <button class="btn" onclick={() => offset--} aria-label="Previous week"><Icon name="back" size={20} /></button>
     <span class="wk">Week {weekNum(ws)} · {short(ws)} – {short(we)}</span>
-    <button class="btn" onclick={() => offset++} disabled={offset >= 0} aria-label="Next week">▶</button>
+    <button class="btn" onclick={() => offset++} disabled={offset >= 0} aria-label="Next week">
+      <Icon name="forward" size={20} />
+    </button>
     {#if offset}<button class="btn" onclick={() => (offset = 0)}>This week</button>{/if}
     <span class="grow"></span>
     <button class="btn" onclick={() => (showYear = !showYear)} aria-pressed={showYear}>

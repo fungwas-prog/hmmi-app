@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Loading from '../../lib/Loading.svelte';
   import Icon from '../../lib/Icon.svelte';
   import type { SyncEngine } from '../../lib/sync/engine';
   import type { HistoryEntry, PeopleData, RollEntry } from '../../lib/data/people.svelte';
@@ -172,7 +173,7 @@
         <DetailsFields bind:details />
       </details>
     {:else}
-      <p class="hint" aria-busy="true">Loading details…</p>
+      <Loading label="Loading details…" />
     {/if}
 
     {#if elder && loaded}

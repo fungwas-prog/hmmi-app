@@ -849,7 +849,8 @@ function summary(cards: Card[], tree: Tree, today: string, r: Roll): State {
   const late = seen.filter((c) => overdueSince(c, tree, today)).length;
   if (late) return { text: `${late} overdue`, tone: 'bad' };
   const sort = seen.filter((c) => tree.blockers(c).length).length;
-  if (sort) return { text: `${sort} to sort out`, tone: 'warn' };
+  // (Each card inside says what it is missing: the count is said quietly.)
+  if (sort) return { text: `${sort} to sort out`, tone: '' };
   if (r.bal > 0) return { text: `Balance ${kwachaShort(r.bal)}`, tone: 'bad' };
   const todo = seen.filter((c) => c.type === 'general' && !c.done && !tree.kids(c.id).length).length;
   return todo ? { text: `${todo} to do`, tone: '' } : { text: 'Ready', tone: 'ok' };

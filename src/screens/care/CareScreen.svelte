@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Loading from '../../lib/Loading.svelte';
   import { onDestroy } from 'svelte';
   import { doc, getDoc } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
@@ -35,15 +36,7 @@
 </script>
 
 {#await ready}
-  <p class="muted" aria-busy="true">Opening Care…</p>
+  <Loading label="Opening Care…" />
 {:then { data, visits }}
   <Care {data} {visits} />
 {/await}
-
-<style>
-  .muted {
-    color: var(--c-muted);
-    text-align: center;
-    margin: 2rem auto;
-  }
-</style>

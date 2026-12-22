@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Loading from '../../lib/Loading.svelte';
   import { flushSync, onDestroy } from 'svelte';
   import Icon from '../../lib/Icon.svelte';
   import type { RegisterData } from '../../lib/data/register.svelte';
@@ -284,7 +285,9 @@
       </select>
     </label>
     <div class="nav">
-      <button class="btn" onclick={() => (offset -= n)} aria-label="Earlier weeks">◀</button>
+      <button class="btn" onclick={() => (offset -= n)} aria-label="Earlier weeks">
+        <Icon name="back" size={20} />
+      </button>
       <button class="btn" onclick={() => (offset = 0)} disabled={offset === 0}>This week</button>
       <button
         class="btn"
@@ -292,7 +295,7 @@
         disabled={offset === 0}
         aria-label="Later weeks"
       >
-        ▶
+        <Icon name="forward" size={20} />
       </button>
     </div>
     <button class="btn" onclick={() => window.print()} aria-label="Print or save as PDF">
@@ -320,7 +323,7 @@
   {/if}
 
   <div class="toolbar no-print">
-    <div class="seg" role="tablist" aria-label="Order">
+    <div class="segs" role="tablist" aria-label="Order">
       <button role="tab" aria-selected={view === 'name'} class:on={view === 'name'} onclick={() => (view = 'name')}>
         By name
       </button>
@@ -349,7 +352,7 @@
   </div>
 
   {#if !data.ready}
-    <p class="hint" aria-busy="true">Opening the Register…</p>
+    <Loading label="Opening the Register…" />
   {:else}
     <div class="scroll" tabindex="-1" use:latest={weeks}>
       <table>
@@ -577,12 +580,6 @@
     gap: 0.5rem;
     margin-bottom: 0.45rem;
   }
-  .seg {
-    display: inline-flex;
-    border: 1px solid var(--c-border);
-    border-radius: var(--radius);
-    overflow: hidden;
-  }
   .legend {
     display: flex;
     flex-wrap: wrap;
@@ -608,18 +605,6 @@
     border-radius: 3px;
     background: color-mix(in srgb, var(--c-accent) 75%, var(--c-surface));
     border: 1px solid color-mix(in srgb, var(--c-brand) 35%, var(--c-border));
-  }
-  .seg button {
-    min-height: 40px;
-    padding: 0 0.9rem;
-    border: 0;
-    background: var(--c-surface);
-    color: var(--c-muted);
-    font-weight: 600;
-  }
-  .seg button.on {
-    background: var(--c-brand);
-    color: var(--c-brand-ink);
   }
   .missed li {
     display: flex;

@@ -115,8 +115,8 @@
           </button>
           {#if access.edit}<MoveCard {data} {plan} {tree} card={c} {nav} />{/if}
           {#if phone}
-            <a class="btn sm" href="tel:+{phone}">Call</a>
-            <a class="btn sm" href="https://wa.me/{phone}" target="_blank" rel="noopener">WhatsApp</a>
+            <a class="btn sm btn-quiet" href="tel:+{phone}">Call</a>
+            <a class="btn sm btn-quiet" href="https://wa.me/{phone}" target="_blank" rel="noopener">WhatsApp</a>
           {/if}
           {#if may.full && (ks.length || c.type === 'general')}
             <AddCard key={key.replace('/', '-')} defType="general" into={c.title} roll={data.roll} onadd={add} />

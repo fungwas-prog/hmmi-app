@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Loading from '../../lib/Loading.svelte';
   import { onDestroy } from 'svelte';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
@@ -20,16 +21,9 @@
 </script>
 
 {#await ready}
-  <p class="muted" aria-busy="true">Opening the Register…</p>
+  <Loading label="Opening the Register…" />
 {:then data}
   <Register {data} {today} />
 {:catch}
   <p role="alert">The Register could not open. Close the app and open it again.</p>
 {/await}
-
-<style>
-  .muted {
-    color: var(--c-muted);
-    text-align: center;
-  }
-</style>

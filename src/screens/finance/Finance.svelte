@@ -37,7 +37,7 @@
 
 <section class="fin" aria-labelledby="fin-title">
   <h2 id="fin-title" class="visually-hidden">Finance</h2>
-  <nav class="views" aria-label="Parts of Finance">
+  <nav class="segs" aria-label="Parts of Finance">
     {#each VIEWS as [k, label] (k)}
       <button
         type="button"
@@ -66,36 +66,6 @@
     margin: 0 auto;
     display: grid;
     gap: 0.75rem;
-  }
-  .views {
-    display: flex;
-    border: 1px solid var(--c-border);
-    border-radius: var(--radius);
-    overflow: hidden;
-    background: var(--c-surface);
-  }
-  .views button {
-    min-height: var(--tap);
-    border: 0;
-    background: none;
-    color: var(--c-muted);
-    font: inherit;
-    font-weight: 600;
-    font-size: var(--text-sm);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.3rem;
-    /* Each as wide as its words need, sharing what is left: none slides under its neighbour. */
-    flex: 1 1 auto;
-    min-width: 0;
-    padding: 0 0.45rem;
-    white-space: nowrap;
-  }
-  .views button.on {
-    background: var(--c-brand);
-    color: var(--c-brand-ink);
   }
   .count {
     min-width: 1.3rem;

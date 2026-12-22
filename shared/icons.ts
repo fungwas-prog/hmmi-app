@@ -58,6 +58,11 @@ export const LUCIDE_NAMES = [
   'next',
   'search',
   'language',
+  'forward',
+  'down',
+  'dots',
+  'plus',
+  'check',
 ] as const;
 
 export type LucideName = (typeof LUCIDE_NAMES)[number];

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Empty from '../../lib/Empty.svelte';
   import Icon from '../../lib/Icon.svelte';
   import {
     CARE_FILTERS,
@@ -67,7 +68,7 @@
   <h2 id="care-title" class="visually-hidden">Care</h2>
 
   {#if visits}
-    <div class="views" role="tablist" aria-label="Care">
+    <div class="segs" role="tablist" aria-label="Care">
       <button
         role="tab"
         aria-selected={view === 'requests'}
@@ -171,7 +172,7 @@
           {#if r.doneNote}<p class="muted">↳ {r.doneNote}</p>{/if}
         </article>
       {:else}
-        <p class="muted">Nothing yet. Your requests and what happens to them will show here.</p>
+        <Empty icon="care" title="Nothing yet"><p>Your requests and what happens to them will show here.</p></Empty>
       {/each}
     </section>
   {/if}
@@ -215,24 +216,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 0.75rem;
-  }
-  .views {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    border: 1px solid var(--c-border);
-    border-radius: var(--radius);
-    overflow: hidden;
-  }
-  .views button {
-    min-height: var(--tap);
-    border: 0;
-    background: var(--c-surface);
-    font-weight: 600;
-    color: var(--c-muted);
-  }
-  .views button.on {
-    background: var(--c-brand);
-    color: var(--c-brand-ink);
   }
   .panel,
   .req {

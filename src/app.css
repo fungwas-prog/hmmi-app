@@ -371,3 +371,133 @@ dialog .form .actions {
     color: #000;
   }
 }
+
+/*
+ * One look for every row of tabs (People / Families, the parts of Finance, Library…): a soft
+ * track, with the chosen one lifted out of it. Buttons are marked aria-selected, aria-current
+ * or .on.
+ */
+.segs {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--c-muted) 14%, var(--c-bg));
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.segs::-webkit-scrollbar {
+  display: none;
+}
+.segs > button {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-width: max-content;
+  min-height: var(--tap);
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--c-muted);
+  font-weight: 600;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+.segs > button:is([aria-selected='true'], [aria-current='page'], .on) {
+  background: var(--c-surface);
+  color: var(--c-brand);
+  box-shadow: var(--shadow-sm);
+}
+@media (hover: hover) {
+  .segs > button:not([aria-selected='true'], [aria-current='page'], .on):hover {
+    color: var(--c-text);
+    background: color-mix(in srgb, var(--c-surface) 55%, transparent);
+  }
+}
+/* On a wide screen a row of tabs is as wide as its words, not the page. */
+@media (min-width: 720px) {
+  .segs {
+    width: fit-content;
+    max-width: 100%;
+  }
+  .segs > button {
+    padding: 0 1.1rem;
+  }
+}
+
+/* Buttons by strength: one filled (.btn-primary) for the main thing, outlined (.btn) for the
+   next, and these two for everything else. */
+.btn-tonal {
+  background: var(--c-accent);
+  border-color: transparent;
+  color: var(--c-brand);
+}
+.btn-quiet {
+  background: none;
+  border-color: transparent;
+  color: var(--c-brand);
+  padding: 0 0.7rem;
+}
+@media (hover: hover) {
+  .btn-tonal:hover:not(:disabled),
+  .btn-quiet:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--c-brand) 13%, var(--c-surface));
+    border-color: transparent;
+  }
+}
+
+/* A person's initials in a soft colour of their own (src/lib/Avatar.svelte). */
+.avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--av, 40px);
+  height: var(--av, 40px);
+  border-radius: 50%;
+  background: hsl(var(--hue) 55% 90%);
+  color: hsl(var(--hue) 55% 28%);
+  font-weight: 700;
+  font-size: calc(var(--av, 40px) * 0.38);
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+@media (prefers-color-scheme: dark) {
+  .avatar {
+    background: hsl(var(--hue) 35% 24%);
+    color: hsl(var(--hue) 65% 82%);
+  }
+}
+
+/* Nothing here yet (src/lib/Empty.svelte). */
+.empty-state {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  max-width: 26rem;
+  margin: 1.5rem auto;
+  padding: 1.5rem 1rem;
+  text-align: center;
+  color: var(--c-muted);
+}
+.empty-state .ico {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--c-accent);
+  color: var(--c-brand);
+}
+.empty-state b {
+  color: var(--c-text);
+  font-size: var(--text-lg);
+}
+.empty-state p {
+  margin: 0;
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Loading from '../../lib/Loading.svelte';
   import { onDestroy } from 'svelte';
   import {
     collection,
@@ -222,7 +223,7 @@
         {#each options as m (m.slug)}<option value={m.slug}>{m.name}</option>{/each}
       </select>
     </label>
-    <div class="seg" role="tablist" aria-label="Who">
+    <div class="segs" role="tablist" aria-label="Who">
       <button
         role="tab"
         aria-selected={audience === 'came'}
@@ -262,7 +263,7 @@
       ✓ shows who has had it, so nobody gets it twice.
     </p>
     {#if !ready || looking}
-      <p class="muted" aria-busy="true">Reading the roll…</p>
+      <Loading label="Reading the roll…" />
     {:else if !list.length}
       <p class="muted">
         {audience === 'came'
@@ -320,24 +321,6 @@
     border-radius: var(--radius);
     background: var(--c-surface);
     padding: 0 0.5rem;
-  }
-  .seg {
-    display: flex;
-    border: 1px solid var(--c-border);
-    border-radius: var(--radius);
-    overflow: hidden;
-  }
-  .seg button {
-    min-height: var(--tap);
-    padding: 0 0.9rem;
-    border: 0;
-    background: var(--c-surface);
-    color: var(--c-muted);
-    font-weight: 600;
-  }
-  .seg button.on {
-    background: var(--c-brand);
-    color: var(--c-brand-ink);
   }
   .panel {
     background: var(--c-surface);

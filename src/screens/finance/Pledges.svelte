@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Empty from '../../lib/Empty.svelte';
   /** Pledges: money promised by a member, a family or a name; receipts count against them. */
   import { churchDate } from '../../../shared/attendance';
   import { incomeFunds, kwacha, parseAmount } from '../../../shared/finance';
@@ -74,7 +75,9 @@
     <h3 id="pl-open">Open pledges: {open.length}{open.length ? ` · ${kwacha(owed)} still promised` : ''}</h3>
     <button class="btn btn-primary small" onclick={startAdd}>+ Pledge</button>
   </div>
-  {#if !open.length}<p class="muted">No pledges yet. Record one when someone promises to give.</p>{/if}
+  {#if !open.length}
+    <Empty icon="finance" title="No pledges yet"><p>Record one when someone promises to give.</p></Empty>
+  {/if}
   {#each open as p (p.id)}
     {@const g = got(p)}
     <article class="pl" data-testid="pledge">

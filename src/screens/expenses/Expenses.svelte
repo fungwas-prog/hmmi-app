@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Loading from '../../lib/Loading.svelte';
   /**
    * Approvals: requests for church money, approved by the church's rules (shared/approvals.ts).
    * Anyone with a church role raises one; Elders and Treasurers see and decide them all;
@@ -195,7 +196,7 @@
   <MoneyIn />
 
   {#if !data.ready}
-    <p class="muted" aria-busy="true">Loading requests…</p>
+    <Loading label="Loading requests…" />
   {/if}
 
   {#if data.ready && !decider && !data.requests.length}

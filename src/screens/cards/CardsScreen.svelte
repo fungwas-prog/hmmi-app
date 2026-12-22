@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Loading from '../../lib/Loading.svelte';
+  import Empty from '../../lib/Empty.svelte';
   /**
    * The Planner: church events and projects as cards inside cards. One line of totals, then
    * the cards; a card's Details page, or a list (what to sort out, transport, reminders, the
@@ -355,7 +357,7 @@
     </div>
   {/if}
   {#if !data || !data.ready || (loading && !cur)}
-    <p class="muted" aria-busy="true">Opening the planner…</p>
+    <Loading label="Opening the planner…" />
   {:else if cur && current && !beside}
     {@render detail()}
   {:else if view === 'program'}
@@ -471,9 +473,9 @@
           {/each}
         {:else}
           {#if !shown.length}
-            <p class="empty">
-              {canStart ? 'No events or projects yet. Start one below.' : 'No events or projects for you yet.'}
-            </p>
+            <Empty icon="planner" title={canStart ? 'No events or projects yet' : 'No events or projects for you yet'}>
+              {#if canStart}<p>Start one below.</p>{/if}
+            </Empty>
           {/if}
           {#each shown as e (e.plan.id)}
             {@const k = `${e.plan.id}/`}
@@ -493,9 +495,7 @@
               </div>
               {#if open.has(k)}
                 <div class="kids">
-                  {#if !data.loaded[e.plan.id] && !e.tree.cards.length}<p class="muted" aria-busy="true">
-                      Loading…
-                    </p>{/if}
+                  {#if !data.loaded[e.plan.id] && !e.tree.cards.length}<Loading label="Loading…" />{/if}
                   {#each e.tree.kids('') as id (id)}
                     <CardRow {data} plan={e.plan} tree={e.tree} access={e.access} {id} {nav} />
                   {/each}

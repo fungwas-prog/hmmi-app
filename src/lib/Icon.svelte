@@ -3,6 +3,11 @@
   import {
     AlarmClock,
     Languages,
+    ChevronRight,
+    ChevronDown,
+    Ellipsis,
+    Plus,
+    Check,
     Search,
     Banknote,
     Briefcase,
@@ -118,6 +123,11 @@
     next: SkipForward,
     search: Search,
     language: Languages,
+    forward: ChevronRight,
+    down: ChevronDown,
+    dots: Ellipsis,
+    plus: Plus,
+    check: Check,
   } satisfies Record<LucideName, IconNode>;
 
   export type { IconName };

@@ -46,7 +46,7 @@
 
 <button
   type="button"
-  class="btn sm"
+  class="btn sm btn-quiet"
   aria-expanded={open}
   aria-label="Move {card.title}"
   onclick={() => ((open = !open), (msg = ''))}

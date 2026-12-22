@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Empty from '../../lib/Empty.svelte';
   /**
    * Payments: requests approved (or routine, sent straight here) waiting for the Treasury to pay,
    * and what has been paid. Paying needs the cash in hand, the internet and a recent sign-in.
@@ -57,7 +58,7 @@
 <section class="panel" aria-labelledby="to-pay">
   <h3 id="to-pay">Approved, waiting to be paid: {toPay.length}{toPay.length ? ` · ${kwacha(total(toPay))}` : ''}</h3>
   <p class="muted">Cash in hand: <b>{kwacha(cash)}</b></p>
-  {#if !toPay.length}<p class="muted">Nothing is waiting to be paid.</p>{/if}
+  {#if !toPay.length}<Empty icon="check" title="Nothing is waiting to be paid" />{/if}
   {#each toPay as r (r.id)}
     <article class="req" data-testid="to-pay">
       <div class="top">

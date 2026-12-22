@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Loading from '../../lib/Loading.svelte';
   import { onDestroy } from 'svelte';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
@@ -25,15 +26,7 @@
 </script>
 
 {#await ready}
-  <p class="muted" aria-busy="true">Opening Approvals…</p>
+  <Loading label="Opening Approvals…" />
 {:then data}
   <Expenses {data} {ongo} />
 {/await}
-
-<style>
-  .muted {
-    color: var(--c-muted);
-    text-align: center;
-    margin: 2rem auto;
-  }
-</style>

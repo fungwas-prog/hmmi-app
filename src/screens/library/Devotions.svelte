@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Loading from '../../lib/Loading.svelte';
   import Icon from '../../lib/Icon.svelte';
   /**
    * Devotions (as in Version 55): the theme of the month and each day's reading,
@@ -213,7 +214,9 @@
 
 <div class="dev">
   <div class="bar">
-    <button class="btn" onclick={() => (month = addMonth(month, -1))} aria-label="Previous month">◀</button>
+    <button class="btn" onclick={() => (month = addMonth(month, -1))} aria-label="Previous month">
+      <Icon name="back" size={20} />
+    </button>
     <b class="month">{monthName(month)}</b>
     <button
       class="btn"
@@ -221,7 +224,7 @@
       disabled={!elder && month >= today.slice(0, 7)}
       aria-label="Next month"
     >
-      ▶
+      <Icon name="forward" size={20} />
     </button>
     {#if elder}
       <span class="grow"></span>
@@ -254,7 +257,7 @@
   {/if}
 
   {#if !ready}
-    <p class="muted" aria-busy="true">Opening…</p>
+    <Loading label="Opening…" />
   {:else if !shown.length}
     <p class="muted">
       {elder

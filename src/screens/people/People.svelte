@@ -1,8 +1,10 @@
 <script lang="ts">
+  import Loading from '../../lib/Loading.svelte';
   import type { SyncEngine } from '../../lib/sync/engine';
   import type { PeopleData, RollEntry } from '../../lib/data/people.svelte';
   import { FAMILY_ROLE_LABEL, STATUS_LABEL, byFamilyRole, matchesName } from '../../../shared/people';
   import { needsPhone } from '../../../shared/messages';
+  import Avatar from '../../lib/Avatar.svelte';
   import PersonSheet from './PersonSheet.svelte';
   import FamilySheet from './FamilySheet.svelte';
   import MergeSheet from './MergeSheet.svelte';
@@ -106,7 +108,7 @@
 <section class="people" aria-labelledby="people-title">
   <h2 id="people-title" class="visually-hidden">People</h2>
 
-  <div class="seg" role="tablist" aria-label="People or families">
+  <div class="segs" role="tablist" aria-label="People or families">
     <button role="tab" aria-selected={view === 'people'} onclick={() => (view = 'people')}>
       People ({data.people.length})
     </button>
@@ -140,7 +142,7 @@
   {/if}
 
   {#if !data.ready}
-    <p class="muted" aria-busy="true">Opening People…</p>
+    <Loading label="Opening People…" />
   {:else if view === 'people'}
     <div class="filters" role="radiogroup" aria-label="Show">
       {#each [['all', 'Everyone'], ['members', 'Active members'], ['visitors', 'Visitors'], ['left', 'Inactive or left'], ['nophone', `No phone number (${noPhone})`]] as [key, label] (key)}
@@ -154,10 +156,13 @@
       {#each shown as p (p.id)}
         <li>
           <button class="row" onclick={() => (open = p)} data-testid="person-row">
-            <span class="name">
-              {p.name}{#if p.knownAs && p.knownAs !== p.name}<span class="known"> · {p.knownAs}</span>{/if}
+            <Avatar name={p.name} />
+            <span class="txt">
+              <span class="name">
+                {p.name}{#if p.knownAs && p.knownAs !== p.name}<span class="known"> · {p.knownAs}</span>{/if}
+              </span>
+              <span class="sub">{sub(p)}</span>
             </span>
-            <span class="sub">{sub(p)}</span>
           </button>
         </li>
       {:else}
@@ -299,24 +304,6 @@
     max-width: var(--measure-wide);
     margin: 0 auto 5rem;
   }
-  .seg {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    border: 1px solid var(--c-border);
-    border-radius: var(--radius);
-    overflow: hidden;
-    margin-bottom: 0.75rem;
-  }
-  .seg button {
-    border: 0;
-    background: var(--c-surface);
-    font-weight: 600;
-    color: var(--c-muted);
-  }
-  .seg button[aria-selected='true'] {
-    background: var(--c-brand);
-    color: var(--c-brand-ink);
-  }
   .search input,
   .new input {
     width: 100%;
@@ -330,13 +317,24 @@
     margin-top: 0.75rem;
   }
   .dups {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
     width: 100%;
-    margin: 0.75rem 0 0;
-    border: 1px solid var(--c-wait);
+    margin: 0.5rem 0 0;
+    padding: 0 0.9rem;
+    border: 0;
     border-radius: var(--radius);
-    background: var(--c-surface);
+    background: var(--c-accent);
     font-weight: 600;
     color: var(--c-text);
+    text-align: left;
+  }
+  .dups::after {
+    content: '›';
+    color: var(--c-brand);
+    font-size: 1.3rem;
   }
   .filters {
     display: flex;
@@ -389,14 +387,19 @@
   }
   .row {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
+    gap: 0.75rem;
     width: 100%;
     min-height: 60px;
     padding: 0.5rem 0.75rem;
     border: 0;
     background: none;
     text-align: left;
+  }
+  .txt {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
   }
   .name {
     font-weight: 600;

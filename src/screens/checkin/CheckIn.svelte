@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Loading from '../../lib/Loading.svelte';
   import Icon from '../../lib/Icon.svelte';
   import { onDestroy } from 'svelte';
   import type { SyncEngine } from '../../lib/sync/engine';
@@ -17,6 +18,7 @@
   import AwayDialog from './AwayDialog.svelte';
   import AddPersonDialog from './AddPersonDialog.svelte';
   import AskPhone from './AskPhone.svelte';
+  import Avatar from '../../lib/Avatar.svelte';
   import PhonesDialog from './PhonesDialog.svelte';
   import { needsPhone } from '../../../shared/messages';
   import FamilyCheckIn from './FamilyCheckIn.svelte';
@@ -344,7 +346,7 @@
         </p>{/if}
     </div>
   {:else if !data.ready}
-    <p class="muted" aria-busy="true">Opening the roll…</p>
+    <Loading label="Opening the roll…" />
   {:else}
     <div class="tools">
       <label class="search">
@@ -363,7 +365,10 @@
         class:is-away={mark?.state === 'away'}
         data-testid="row"
       >
-        <span class="flag {f}" role="img" aria-label={FLAG_LABEL[f]} title={FLAG_LABEL[f]}></span>
+        <span class="av">
+          <Avatar name={p.name} size={38} />
+          <span class="flag {f}" role="img" aria-label={FLAG_LABEL[f]} title={FLAG_LABEL[f]}></span>
+        </span>
         <div class="who">
           <span class="name">
             {p.name}{#if p.knownAs && p.knownAs !== p.name}<span class="known"> · {p.knownAs}</span>{/if}
@@ -717,6 +722,18 @@
     width: 12px;
     height: 12px;
     border-radius: 50%;
+  }
+  /* On a person's circle: a small dot at its corner, as chat apps show who is about. */
+  .av {
+    position: relative;
+    flex: none;
+    display: inline-flex;
+  }
+  .av .flag {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    box-shadow: 0 0 0 2px var(--c-surface);
   }
   .flag.green {
     background: var(--c-ok);

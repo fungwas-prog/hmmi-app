@@ -617,6 +617,11 @@
   color: inherit;
   text-decoration: none;
 }
+.cards .btn.btn-quiet {
+  background: none;
+  border-color: transparent;
+  color: var(--c-brand);
+}
 .cards [data-testid='ask-person'] .actrow {
   margin-top: 0.5rem;
 }

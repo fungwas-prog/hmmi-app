@@ -179,7 +179,7 @@
       </select>
     </label>
 
-    <div class="modes" role="tablist" aria-label="Find a hymn by">
+    <div class="segs" role="tablist" aria-label="Find a hymn by">
       {#each [['number', 'Number'], ['titles', 'Titles'], ['favourites', '★ Favourites'], ['topics', 'Topics']] as [m, label] (m)}
         <button role="tab" aria-selected={mode === m} onclick={() => ((mode = m as typeof mode), (topic = null))}>
           {label}
@@ -315,27 +315,6 @@
   }
   .search input {
     font-weight: 400;
-  }
-  .modes {
-    display: grid;
-    grid-template-columns: repeat(4, auto);
-    margin: 0.75rem 0;
-    border: 1px solid var(--c-border);
-    border-radius: var(--radius);
-    overflow: hidden;
-  }
-  .modes button {
-    border: 0;
-    background: var(--c-surface);
-    font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--c-muted);
-    padding: 0 0.25rem;
-    white-space: nowrap;
-  }
-  .modes button[aria-selected='true'] {
-    background: var(--c-brand);
-    color: var(--c-brand-ink);
   }
   .keypad {
     max-width: 20rem;

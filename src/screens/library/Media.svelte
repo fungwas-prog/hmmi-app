@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Loading from '../../lib/Loading.svelte';
+  import Empty from '../../lib/Empty.svelte';
   import Icon from '../../lib/Icon.svelte';
   import { onDestroy } from 'svelte';
   import { collection, deleteDoc, doc, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
@@ -243,11 +245,13 @@
     {/if}
   </div>
   {#if !ready}
-    <p class="muted" aria-busy="true">Opening…</p>
+    <Loading label="Opening…" />
   {:else if !shown.length}
-    <p class="muted">
-      {q ? `Nothing found for “${q}”.` : `No ${WORD[kind]}s yet.`}
-    </p>
+    {#if q}
+      <p class="muted">Nothing found for “{q}”.</p>
+    {:else}
+      <Empty icon="library" title="No {WORD[kind]}s yet" />
+    {/if}
   {/if}
   {#each shown as i (i.id)}
     <article class="item" data-testid="library-item">

@@ -239,7 +239,7 @@
 <section class="roles" aria-labelledby="roles-title">
   <h2 id="roles-title" class="visually-hidden">Roles</h2>
   <div class="bar">
-    <div class="seg" role="tablist" aria-label="Show">
+    <div class="segs" role="tablist" aria-label="Show">
       <button role="tab" aria-selected={view === 'dept'} class:on={view === 'dept'} onclick={() => (view = 'dept')}>
         By department
       </button>
@@ -346,24 +346,6 @@
     gap: 0.5rem;
     justify-content: space-between;
     align-items: center;
-  }
-  .seg {
-    display: flex;
-    border: 1px solid var(--c-border);
-    border-radius: var(--radius);
-    overflow: hidden;
-  }
-  .seg button {
-    min-height: var(--tap);
-    padding: 0 1rem;
-    border: 0;
-    background: var(--c-surface);
-    color: var(--c-muted);
-    font-weight: 600;
-  }
-  .seg button.on {
-    background: var(--c-brand);
-    color: var(--c-brand-ink);
   }
   .panel {
     background: var(--c-surface);

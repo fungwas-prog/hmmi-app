@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Loading from '../../lib/Loading.svelte';
   import Icon from '../../lib/Icon.svelte';
   import { untrack } from 'svelte';
   import { churchDate, addDays } from '../../../shared/attendance';
@@ -203,7 +204,7 @@
 
   <section class="panel" aria-labelledby="who-title">
     <h3 id="who-title">Who to visit ({toVisit.length})</h3>
-    {#if !visits.ready}<p class="muted" aria-busy="true">Reading the roll…</p>{/if}
+    {#if !visits.ready}<Loading label="Reading the roll…" />{/if}
     {#each toVisit as t (t.personId)}
       <div class="row" data-testid="to-visit">
         <div>

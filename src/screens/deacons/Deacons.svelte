@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Loading from '../../lib/Loading.svelte';
+  import Empty from '../../lib/Empty.svelte';
   import Icon from '../../lib/Icon.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { collection, doc, getDoc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
@@ -291,7 +293,7 @@
     Practical help people ask of the Deacons (setting up, repairs, transport, cleaning) comes under Care.
   </p>
 
-  {#if !ready}<p class="muted" aria-busy="true">Opening the register…</p>{/if}
+  {#if !ready}<Loading label="Opening the register…" />{/if}
   {#each shown as a (a.id)}
     <article class="item" data-testid="asset">
       <div class="top">
@@ -366,11 +368,15 @@
     </article>
   {:else}
     {#if ready}
-      <p class="muted">
-        {assets.length ? 'Nothing here.' : 'No items yet.'}{can && !assets.length
-          ? ' Tap “+ Add item” to start the register: chairs, sound system, instruments, Communion ware…'
-          : ''}
-      </p>
+      {#if assets.length}
+        <p class="muted">Nothing here.</p>
+      {:else}
+        <Empty icon="deacons" title="No items yet">
+          {#if can}<p>
+              Tap “+ Add item” to start the register: chairs, sound system, instruments, Communion ware…
+            </p>{/if}
+        </Empty>
+      {/if}
     {/if}
   {/each}
 </section>

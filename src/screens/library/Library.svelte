@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Loading from '../../lib/Loading.svelte';
+  import Empty from '../../lib/Empty.svelte';
   import Icon from '../../lib/Icon.svelte';
   import type { IconName } from '../../../shared/icons';
   import { onDestroy } from 'svelte';
@@ -100,7 +102,7 @@
 
 <section class="library" aria-labelledby="lib-title">
   <h2 id="lib-title" class="visually-hidden">Library</h2>
-  <div class="views" role="tablist" aria-label="Library">
+  <div class="segs" role="tablist" aria-label="Library">
     {#each views as [v, label, icon] (v)}
       <button role="tab" aria-selected={view === v} class:on={view === v} onclick={() => (view = v)}>
         <Icon name={icon} size={18} />
@@ -126,9 +128,13 @@
       aria-label="Search sermon notes"
     />
     {#if !ready}
-      <p class="muted" aria-busy="true">Opening the notes…</p>
+      <Loading label="Opening the notes…" />
     {:else if !found.length}
-      <p class="muted">{q ? `Nothing found for “${q}”.` : 'No sermon notes yet.'}</p>
+      {#if q}
+        <p class="muted">Nothing found for “{q}”.</p>
+      {:else}
+        <Empty icon="notes" title="No sermon notes yet"><p>Notes the Elders write after a service show here.</p></Empty>
+      {/if}
     {:else}
       <p class="muted">{found.length} service{found.length === 1 ? '' : 's'}</p>
     {/if}
@@ -204,29 +210,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 0.6rem;
-  }
-  .views {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
-    border: 1px solid var(--c-border);
-    border-radius: var(--radius);
-    overflow: hidden;
-  }
-  .views button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.35rem;
-    white-space: nowrap;
-    min-height: var(--tap);
-    border: 0;
-    background: var(--c-surface);
-    color: var(--c-muted);
-    font-weight: 600;
-  }
-  .views button.on {
-    background: var(--c-brand);
-    color: var(--c-brand-ink);
   }
   input[type='search'] {
     min-height: var(--tap);
