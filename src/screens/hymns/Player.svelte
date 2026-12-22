@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from '../../lib/Icon.svelte';
   import { onDestroy } from 'svelte';
-  import { BOOK_TAG, tunePath, type Entry } from '../../../shared/hymns';
+  import { BOOK_TAG, FROM_PRINT, tunePath, type Entry } from '../../../shared/hymns';
   import { hymnsContent } from '../../lib/content/hymns.svelte';
   import type { PlayOptions, Player as SynthPlayer, Tune, Voice } from '../../lib/music/synth';
   import type { Follow, Segment, Shape } from '../../lib/music/follow';
@@ -70,7 +70,9 @@
       ? 'added by HMMI Elders'
       : path?.startsWith('tunes/sdah')
         ? 'SDA Hymnal accompaniment (Christ In Song app)'
-        : 'Christ In Song app',
+        : path && FROM_PRINT.includes(Number(path.match(/cis\/(\d+)\.mid$/)?.[1]))
+          ? 'the melody, set from the printed music in Christ in Song (1908)'
+          : 'Christ In Song app',
   );
 
   // A new hymn: stop, and default the verses to how many it has.

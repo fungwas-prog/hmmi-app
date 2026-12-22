@@ -70,7 +70,7 @@ test('after saving the tunes once, hymns and music work with no network (Phase 2
   await page.getByText(/Music on this phone/).click();
   await page.getByRole('button', { name: 'Save all tunes' }).click();
   await expect(page.getByText('Saved on this phone for offline use.')).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText(/Music on this phone: 953 of 953 tunes/)).toBeVisible();
+  await expect(page.getByText(/Music on this phone: 954 of 954 tunes/)).toBeVisible();
   await page.waitForFunction(async () => !!(await navigator.serviceWorker?.ready));
 
   await context.setOffline(true);
@@ -217,5 +217,5 @@ test('on Wi-Fi the music saves itself in the background', async ({ page }) => {
     }),
   );
   await openHymns(page);
-  await expect(page.getByText(/Music on this phone: 953 of 953 tunes/)).toBeVisible({ timeout: 100_000 });
+  await expect(page.getByText(/Music on this phone: 954 of 954 tunes/)).toBeVisible({ timeout: 100_000 });
 });

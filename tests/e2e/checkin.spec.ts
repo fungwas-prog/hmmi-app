@@ -357,7 +357,7 @@ test('on a day with no service, Check-In shows the next service and the last one
   await expect(page.getByTestId('next-service')).toContainText('Sabbath Service');
   await expect(page.getByTestId('last-service')).toContainText('1 came');
   await page.getByRole('button', { name: 'See the Register' }).click();
-  await expect(page.getByRole('heading', { name: 'Register' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Register', level: 1 })).toBeVisible();
   // A department meeting today: one tap opens the roll for it.
   await openTab(page, 'Check-In');
   await page.getByRole('button', { name: 'Youth Meeting' }).click();

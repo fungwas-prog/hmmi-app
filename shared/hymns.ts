@@ -171,6 +171,12 @@ export interface TuneList {
 }
 
 /**
+ * Tunes set by hand from the printed music in Christ in Song (1908), where no recording could
+ * be found: the melody alone. By pew-book number (the file is tunes/cis/<n>.mid).
+ */
+export const FROM_PRINT: readonly number[] = [213];
+
+/**
  * Hymns whose usual files are a different melody from the one printed with the hymn: 1908
  * number -> the SDA Hymnal tune that is the right one. "Just As I Am" (145) is Bradbury's
  * WOODWORTH, which is SDA Hymnal 314; its other files (and SDA 313) are SAFFRON WALDEN.

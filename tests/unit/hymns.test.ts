@@ -87,6 +87,10 @@ describe('tunes', () => {
     const no = (n: number) => book.find((e) => e.num === n)!;
     expect(tunePath(no(313), both)).toBe('tunes/sdah/313.mid');
     expect(tunePath(no(314), both)).toBe('tunes/sdah/314.mid');
+    // "My Song" (213 in our book) has its melody, set from the printed page.
+    const song = bookEntries(hymnal, 'z').find((e) => e.num === 213)!;
+    expect(song.title).toBe('My Song');
+    expect(tunePath(song, { cis: [213], sdah: [], elder: [] })).toBe('tunes/cis/213.mid');
     // A hymn whose SDA tune may not be used falls back to an Elder's upload for its 1908 twin.
     const sda = book.find((e) => e.hymn.m && e.hymn.cr)!;
     expect(tunePath(sda, { cis: [], sdah: [sda.num] })).toBeNull();
