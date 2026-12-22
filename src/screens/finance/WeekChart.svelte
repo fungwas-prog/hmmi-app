@@ -33,7 +33,7 @@
         onclick={() => (sel = i)}
       >
         <span class="bar" style="height:{w.amount > 0 ? Math.max(3, (w.amount / max) * 100) : 0}%"></span>
-        <span class="x" aria-hidden="true">{w.label.split(' ')[0]}</span>
+        <span class="x" aria-hidden="true">{w.label}</span>
       </button>
     {/each}
   </div>
@@ -106,7 +106,8 @@
   .x {
     height: 1.45rem;
     line-height: 1.45rem;
-    font-size: 0.75rem;
+    font-size: 0.7rem;
+    white-space: nowrap;
     color: var(--c-muted);
   }
   .col.on .x {

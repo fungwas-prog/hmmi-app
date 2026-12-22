@@ -170,12 +170,7 @@
     display: grid;
     gap: 0.6rem;
   }
-  @media (min-width: 900px) {
-    .lead {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-      align-items: stretch;
-    }
-    .tiles {
+  .tiles {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
@@ -184,7 +179,12 @@
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 0.6rem;
   }
-  .tile {
+  @media (min-width: 900px) {
+    .lead {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+      align-items: stretch;
+    }
+    .tile {
     background: var(--c-surface);
     border: 1px solid var(--c-border);
     border-radius: 0.75rem;

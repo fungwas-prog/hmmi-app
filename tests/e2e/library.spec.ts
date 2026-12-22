@@ -82,7 +82,7 @@ test('Elders upload recordings and documents; members play and open them', async
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'More' }).click();
   await page.getByRole('button', { name: 'Library' }).click();
   await page.getByRole('tab', { name: /Recordings/ }).click();
-  await expect(page.getByText('No recordings yet.')).toBeVisible();
+  await expect(page.getByText('No recordings yet')).toBeVisible();
 
   await page.getByRole('button', { name: '+ Upload recording' }).click();
   // A tiny MP3-typed file stands in for a sermon recording.

@@ -108,7 +108,7 @@
 <section class="people" aria-labelledby="people-title">
   <h2 id="people-title" class="visually-hidden">People</h2>
 
-  <div class="segs" role="tablist" aria-label="People or families">
+  <div class="segs gap" role="tablist" aria-label="People or families">
     <button role="tab" aria-selected={view === 'people'} onclick={() => (view = 'people')}>
       People ({data.people.length})
     </button>

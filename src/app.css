@@ -386,6 +386,10 @@ dialog .form .actions {
   overflow-x: auto;
   scrollbar-width: none;
 }
+/* Room before what follows, where the page does not space its parts itself. */
+.segs.gap {
+  margin-bottom: 0.75rem;
+}
 .segs::-webkit-scrollbar {
   display: none;
 }
@@ -413,6 +417,11 @@ dialog .form .actions {
   background: var(--c-surface);
   color: var(--c-brand);
   box-shadow: var(--shadow-sm);
+}
+@media (prefers-color-scheme: dark) {
+  .segs > button:is([aria-selected='true'], [aria-current='page'], .on) {
+    background: color-mix(in srgb, var(--c-brand) 24%, var(--c-surface));
+  }
 }
 @media (hover: hover) {
   .segs > button:not([aria-selected='true'], [aria-current='page'], .on):hover {

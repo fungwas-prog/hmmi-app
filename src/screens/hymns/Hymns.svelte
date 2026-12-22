@@ -179,7 +179,7 @@
       </select>
     </label>
 
-    <div class="segs" role="tablist" aria-label="Find a hymn by">
+    <div class="segs gap" role="tablist" aria-label="Find a hymn by">
       {#each [['number', 'Number'], ['titles', 'Titles'], ['favourites', '★ Favourites'], ['topics', 'Topics']] as [m, label] (m)}
         <button role="tab" aria-selected={mode === m} onclick={() => ((mode = m as typeof mode), (topic = null))}>
           {label}
