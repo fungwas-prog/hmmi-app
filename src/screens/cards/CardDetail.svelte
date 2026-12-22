@@ -176,6 +176,7 @@
     refreshments: 'Cost is number of people times cost per head.',
     permit: 'Stays blocked until the approval status is Approved.',
   };
+  let sureAsk = $state(false);
 </script>
 
 <button type="button" class="btn sm" onclick={onback}>← {backLabel}</button>
@@ -549,8 +550,19 @@
         </p>
       {/if}
       {#if owed > 0 && canAsk}
-        <button type="button" class="btn btn-primary sm" disabled={asking} onclick={ask}>
-          Request {kwachaShort(owed)}{ks.length ? ' for this card and everything under it' : ' for this card'}
+        <!-- It goes to the Treasury at once, so it asks once more: a second tap sends it. -->
+        <button
+          type="button"
+          class="btn btn-primary sm"
+          disabled={asking}
+          onclick={() => (sureAsk ? ((sureAsk = false), ask()) : (sureAsk = true))}
+          onblur={() => (sureAsk = false)}
+        >
+          {#if sureAsk}
+            Sure? Send {kwachaShort(owed)} to the Treasury
+          {:else}
+            Request {kwachaShort(owed)}{ks.length ? ' for this card and everything under it' : ' for this card'}
+          {/if}
         </button>
       {:else if !cover && !asked && owed <= 0}
         <p class="muted">Nothing is owed on this card{ks.length ? ' or under it' : ''}.</p>

@@ -237,7 +237,10 @@
 
 <div class="media">
   <div class="bar">
-    <input type="search" bind:value={q} placeholder={`Search ${WORD[kind]}s…`} aria-label={`Search ${WORD[kind]}s`} />
+    <!-- (Nothing to search yet: the box waits until there is.) -->
+    {#if items.length}
+      <input type="search" bind:value={q} placeholder={`Search ${WORD[kind]}s…`} aria-label={`Search ${WORD[kind]}s`} />
+    {/if}
     {#if elder}
       <button class="btn btn-primary" onclick={openAdd}>
         {kind === 'video' ? '+ Add video link' : `+ Upload ${WORD[kind]}`}

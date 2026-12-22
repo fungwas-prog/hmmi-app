@@ -136,6 +136,7 @@ test('an event as cards: details, blockers, money, the program on the night', as
   // What is still owed goes to the Treasury as a request, through Approvals.
   const money = page1.getByTestId('money-request');
   await money.getByRole('button', { name: 'Request K500 for this card' }).click();
+  await money.getByRole('button', { name: 'Sure? Send K500 to the Treasury' }).click();
   await expect(money.getByRole('status')).toContainText(/Request REQ-\d{4}-\w{5} for K500 sent/);
   await expect(money).toContainText('K500 has been asked of the Treasury for this card', { timeout: 30_000 });
   await expect(money.getByRole('button', { name: /^Request K/ })).toHaveCount(0);

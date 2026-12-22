@@ -304,11 +304,11 @@
       </div>
       <p class="muted">
         {[
-          a.no,
           a.category,
           a.location && `at ${a.location}`,
           a.value && `${kwacha(a.value)}${a.qty > 1 ? ' each' : ''}`,
           a.acquired && `since ${a.acquired}`,
+          a.no && `No. ${a.no}`,
         ]
           .filter(Boolean)
           .join(' · ')}

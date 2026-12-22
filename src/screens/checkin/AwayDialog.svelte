@@ -73,14 +73,16 @@
     font-weight: 600;
     margin-bottom: 0.5rem;
   }
+  /* Even columns: three and two on a phone, not two, two and one. */
   .reasons {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
     gap: 0.5rem;
   }
   .reason {
-    display: inline-flex;
+    display: flex;
     align-items: center;
+    justify-content: center;
     gap: 0.4rem;
     min-height: var(--tap);
     padding: 0 0.9rem;

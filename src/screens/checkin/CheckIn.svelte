@@ -805,6 +805,16 @@
     color: var(--c-bg);
     box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
   }
+  /* A computer: in the corner, clear of the two columns of names and their buttons. */
+  @media (min-width: 900px) {
+    .toast {
+      left: auto;
+      right: 1.5rem;
+      bottom: 1.5rem;
+      transform: none;
+      max-width: 28rem;
+    }
+  }
   /* Phones: the full width, the words on one line and the buttons under them, so it stays low. */
   @media (max-width: 600px) {
     .toast {

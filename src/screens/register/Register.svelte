@@ -546,9 +546,10 @@
     stroke-dasharray: 4 3;
     vector-effect: non-scaling-stroke;
   }
+  /* (At the old end of the chart: the newest bar, the one looked at, stays clear.) */
   .avg-tag {
     position: absolute;
-    right: 0;
+    left: 0;
     transform: translateY(-100%);
     padding: 0.05rem 0.35rem;
     border-radius: 4px;

@@ -196,6 +196,10 @@
 </Modal>
 
 <style>
+  /* (The sheet has its own close: the browser's cross inside the box is one too many.) */
+  input[type='search']::-webkit-search-cancel-button {
+    display: none;
+  }
   .q input {
     width: 100%;
     min-height: var(--tap);

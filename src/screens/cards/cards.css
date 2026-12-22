@@ -300,6 +300,8 @@
 }
 .cards .pbox > .quick {
   margin-top: 0.6rem;
+  /* (A name or a date: no need for the full width of a computer screen.) */
+  max-width: 34rem;
 }
 .cards .ask {
   display: flex;

@@ -369,6 +369,7 @@
   .new {
     display: flex;
     gap: 0.5rem;
+    max-width: 32rem;
     margin-top: 0.75rem;
   }
   .grow {
