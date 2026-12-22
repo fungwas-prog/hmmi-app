@@ -174,7 +174,9 @@ export interface TuneList {
  * Tunes set by hand from the printed music in Christ in Song (1908), where no recording could
  * be found: the melody alone. By pew-book number (the file is tunes/cis/<n>.mid).
  */
-export const FROM_PRINT: readonly number[] = [213];
+export const FROM_PRINT: readonly number[] = [
+  69, 105, 112, 116, 129, 145, 153, 157, 158, 159, 163, 174, 213, 229, 232, 235, 240, 266, 278, 280, 281, 286, 293, 298,
+];
 
 /**
  * Hymns whose usual files are a different melody from the one printed with the hymn: 1908

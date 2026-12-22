@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { bookEntries, search, stanzas, topicCounts, tunePath, type Hymnal } from '../../shared/hymns';
+import { FROM_PRINT, bookEntries, search, stanzas, topicCounts, tunePath, type Hymnal } from '../../shared/hymns';
 
 const hymnal: Hymnal = {
   cis: JSON.parse(readFileSync('content/hymns/cis.json', 'utf8')),
@@ -91,6 +91,12 @@ describe('tunes', () => {
     const song = bookEntries(hymnal, 'z').find((e) => e.num === 213)!;
     expect(song.title).toBe('My Song');
     expect(tunePath(song, { cis: [213], sdah: [], elder: [] })).toBe('tunes/cis/213.mid');
+    // Every tune set from print is there, and only one hymn of our book is still without music.
+    const tunes = (b: string) => readdirSync(`content/tunes/${b}`).map((x) => Number(x.replace('.mid', '')));
+    const have = { cis: tunes('cis'), sdah: tunes('sdah'), elder: tunes('elder') };
+    for (const z of FROM_PRINT) expect(have.cis).toContain(z);
+    const silent = bookEntries(hymnal, 'z').filter((e) => !tunePath(e, have));
+    expect(silent.map((e) => e.num)).toEqual([186]);
     // A hymn whose SDA tune may not be used falls back to an Elder's upload for its 1908 twin.
     const sda = book.find((e) => e.hymn.m && e.hymn.cr)!;
     expect(tunePath(sda, { cis: [], sdah: [sda.num] })).toBeNull();
