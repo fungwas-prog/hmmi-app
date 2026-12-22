@@ -125,7 +125,7 @@ test('Elders upload recordings and documents; members play and open them', async
   await mo.getByRole('button', { name: '▶ Listen' }).click();
   await expect(mo.locator('audio')).toHaveAttribute('src', /library%2F.+sabbath_sermon\.mp3/);
   await mo.getByRole('tab', { name: /Documents/ }).click();
-  await expect(mo.getByText('No documents yet.')).toBeVisible();
+  await expect(mo.getByText('No documents yet')).toBeVisible();
   await ctx.close();
 });
 
