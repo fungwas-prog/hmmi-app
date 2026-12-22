@@ -17,9 +17,11 @@ test.beforeAll(async () => {
         prayerPoints: '• Lord we thank you • Give us grace',
         leadersOnly: false,
       },
-      [`serviceNotes/${addDays(today, -2)}~midweek-service`]: {
+      // (A service of its own name: notes written "today" in a later test take the day's usual
+      // service, which from Wednesday to Friday is the midweek one, and would stand in for these.)
+      [`serviceNotes/${addDays(today, -2)}~bible-study`]: {
         date: addDays(today, -2),
-        service: 'Midweek Service',
+        service: 'Bible Study',
         sermonTitle: 'Faith that waits',
         preacher: 'Elder Banda',
         readings: 'Matthew 25:1-13',

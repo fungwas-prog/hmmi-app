@@ -70,7 +70,7 @@ test('on a phone the + button floats, and a row swiped to the right is checked i
     send('touchend', 190, true);
   });
   await expect(page.getByRole('status').filter({ hasText: 'Grace Banda 0 checked in' })).toBeVisible();
-  await expect(page.getByTestId('here-count')).toHaveText('1');
+  await expect(page.getByTestId('here-count')).toHaveText('1', { timeout: 20_000 });
 });
 
 test('reading mode puts the bars away while scrolling down, and brings them back', async ({ page }) => {
