@@ -23,6 +23,7 @@
     takesAttendance,
     type Meeting,
   } from '../../../shared/attendance';
+  import { asMeeting, toActivity, type Activity } from '../../../shared/activities';
   import { onRoll } from '../../../shared/people';
   import { TEMPLATES, dayWords, fill, messageId, whatsApp, type Audience } from '../../../shared/messages';
 
@@ -55,6 +56,7 @@
   let people = $state<Person[]>([]);
   let ready = $state(false);
   let meetings = $state<Meeting[]>(DEFAULT_MEETINGS);
+  let activities = $state<Activity[]>([]);
   let date = $state(today);
   // Opens on the last service with attendance, until the person chooses a date or a service.
   let chosen = false;
@@ -70,7 +72,10 @@
   const stops: Unsubscribe[] = [];
   let serviceStops: Unsubscribe[] = [];
 
-  const meeting = $derived(meetings.find((m) => m.slug === slug) ?? meetings[0]!);
+  // A programme with its own attendance (an overnight, a brick piling), on its own date.
+  const programmes = $derived(activities.filter((a) => a.date === date).map(asMeeting));
+  const options = $derived([...programmes, ...meetings]);
+  const meeting = $derived(options.find((m) => m.slug === slug) ?? options[0]!);
   const svc = $derived(serviceId(date, meeting.slug));
   const day = $derived(dayWords(date, today));
   const list = $derived(
@@ -100,6 +105,11 @@
           .sort((a, b) => a.name.localeCompare(b.name));
         ready = true;
       }),
+      onSnapshot(
+        collection(db, 'activities'),
+        (snap) => (activities = snap.docs.map((d) => toActivity(d.id, d.data()))),
+        () => {},
+      ),
       onSnapshot(
         doc(db, 'config', 'meetings'),
         (snap) => {
@@ -162,8 +172,8 @@
   // Default to the meeting held that day.
   $effect(() => {
     const d = date;
-    if (!meetings.some((m) => m.slug === slug && heldOn(m, d)))
-      slug = (serviceOn(meetings, d) ?? meetings[0])?.slug ?? '';
+    if (!options.some((m) => m.slug === slug && heldOn(m, d)))
+      slug = (serviceOn(meetings, d) ?? options[0])?.slug ?? '';
   });
 
   onDestroy(() => [...stops, ...serviceStops].forEach((s) => s()));
@@ -196,7 +206,7 @@
     <label>
       Service
       <select bind:value={slug} onchange={() => (chosen = true)}>
-        {#each meetings as m (m.slug)}<option value={m.slug}>{m.name}</option>{/each}
+        {#each options as m (m.slug)}<option value={m.slug}>{m.name}</option>{/each}
       </select>
     </label>
     <div class="seg" role="tablist" aria-label="Who">

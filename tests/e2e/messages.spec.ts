@@ -21,6 +21,21 @@ test.beforeAll(async () => {
       'people/p-dee': { name: 'Dee Mwale', kind: 'member', status: 'active', phone: null },
       [`attendance/${SVC}_p-ann`]: att('p-ann', 'present'),
       [`attendance/${SVC}_p-bo`]: att('p-bo', 'away'),
+      'activities/plan-o1': {
+        name: 'Overnight Prayer',
+        slug: 'plan-o1',
+        date: '2026-12-03',
+        startTime: '19:00',
+        endTime: '05:00',
+        planId: 'o1',
+      },
+      'attendance/2026-12-03~plan-o1_p-cy': {
+        serviceId: '2026-12-03~plan-o1',
+        serviceDate: '2026-12-03',
+        meeting: 'Overnight Prayer',
+        personId: 'p-cy',
+        state: 'present',
+      },
     },
   );
   await makeAdmin('pat@example.com', 'p-admin');
@@ -58,4 +73,11 @@ test('an Elder thanks those who came and checks on members who missed, on WhatsA
   );
   await expect(page.getByTestId('msg-row').filter({ hasText: 'Dee Mwale' }).getByRole('link')).toHaveCount(0);
   await expect(page.getByTestId('msg-row').filter({ hasText: 'Dee Mwale' })).toContainText('No phone on record');
+
+  // A programme with its own attendance: thanked by its own name.
+  await page.getByRole('tab', { name: 'Thank those who came' }).click();
+  await page.getByLabel('Date', { exact: true }).fill('2026-12-03');
+  await expect(page.getByRole('combobox', { name: 'Service' })).toHaveValue('plan-o1');
+  await expect(page.getByTestId('msg-row')).toHaveText([/Cy Zulu/]);
+  await expect(page.getByTestId('msg-row').getByRole('link')).toHaveAttribute('href', /Overnight%20Prayer/);
 });

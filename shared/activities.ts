@@ -5,7 +5,7 @@
  * kept in step with the plan's name, date and times. Attendance for an activity is
  * an ordinary service: <date>~<slug>.
  */
-import { addDays, serviceOn, takesAttendance, type Meeting } from './attendance.js';
+import { addDays, serviceNear, serviceOn, takesAttendance, type Meeting } from './attendance.js';
 
 export interface Activity {
   id: string;
@@ -61,6 +61,18 @@ export function programmeOn(
 ): string {
   const service = serviceOn(meetings.filter(takesAttendance), date);
   return service?.name ?? activitiesFor(list, date)[0]?.name.slice(0, 60) ?? '';
+}
+
+/** The latest gathering up to a date: that day's, else the last regular service before it. */
+export function lastGathering(
+  meetings: readonly Pick<Meeting, 'name' | 'days' | 'label' | 'attendance'>[],
+  date: string,
+): { name: string; date: string } | null {
+  const held = meetings.filter(takesAttendance);
+  const on = serviceOn(held, date);
+  if (on) return { name: on.name, date };
+  const before = serviceNear(held, date, -1);
+  return before ? { name: before.meeting.name, date: before.date } : null;
 }
 
 /** An activity as a meeting (held on its own date). */

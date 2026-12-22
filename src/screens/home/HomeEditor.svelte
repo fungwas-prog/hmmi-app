@@ -6,7 +6,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import Modal from '../../lib/Modal.svelte';
-  import { serviceId, slugify, type Meeting } from '../../../shared/attendance';
+  import { serviceId, serviceOn, slugify, takesAttendance, type Meeting } from '../../../shared/attendance';
+  import { lastGathering } from '../../../shared/activities';
 
   let {
     kind,
@@ -41,8 +42,9 @@
   // Starting values; the Elder edits them from here.
   const v = $state<Values>(
     untrack(() => ({
-      date: today,
-      service: meetings[0]?.name ?? 'Sabbath Service',
+      // Notes are written on the day of a service or in the days after it.
+      date: kind === 'notes' ? (lastGathering(meetings, today)?.date ?? today) : today,
+      service: lastGathering(meetings, today)?.name ?? 'Sabbath Service',
       leadersOnly: false,
       ...initial,
     })),
@@ -52,6 +54,11 @@
   let busy = $state(false);
   let confirmRemove = $state(false);
 
+  /** The service follows the date (one held any day stays as chosen). */
+  function follow() {
+    const on = serviceOn(meetings.filter(takesAttendance), String(v.date ?? ''));
+    if (on && meetings.find((m) => m.name === v.service)?.days.length) v.service = on.name;
+  }
   const text = (k: string) => (typeof v[k] === 'string' ? (v[k] as string).trim() : '') || null;
 
   async function save(e: SubmitEvent) {
@@ -137,7 +144,7 @@
   <form class="form" onsubmit={save}>
     {#if kind === 'notes'}
       <div class="grid">
-        <label>Date <input type="date" bind:value={v.date} required disabled={!!id} /></label>
+        <label>Date <input type="date" bind:value={v.date} required disabled={!!id} onchange={follow} /></label>
         <label>
           Service
           <select bind:value={v.service} disabled={!!id}>

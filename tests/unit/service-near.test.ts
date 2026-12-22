@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { serviceFix, serviceNear, serviceOn, takesAttendance } from '../../shared/attendance';
-import { programmeOn, toActivity } from '../../shared/activities';
+import { lastGathering, programmeOn, toActivity } from '../../shared/activities';
 
 // As on the church's list: the midweek service first, Communion on some Saturdays only.
 const M = [
@@ -56,5 +56,10 @@ describe('the service on or near a date', () => {
     expect(programmeOn(M, acts, '2027-01-02')).toBe('Sabbath Service');
     expect(programmeOn(M, acts, '2026-12-19')).toBe('Sabbath Service');
     for (const d of ['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-25']) expect(programmeOn(M, acts, d)).toBe('');
+  });
+  it('opens service notes on the last service, whatever day they are written', () => {
+    expect(lastGathering(M, '2026-12-19')).toEqual({ name: 'Sabbath Service', date: '2026-12-19' });
+    expect(lastGathering(M, '2026-12-21')).toEqual({ name: 'Sabbath Service', date: '2026-12-19' });
+    expect(lastGathering(M, '2026-12-24')).toEqual({ name: 'Midweek Service', date: '2026-12-23' });
   });
 });

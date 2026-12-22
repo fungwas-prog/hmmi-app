@@ -49,7 +49,7 @@
 
 {#if !perm.see}
   <!-- On the way to one's own cards: its name only. -->
-  <div class="pc group" data-testid="card-outline">
+  <div class="pc group" class:isopen={isOpen} data-testid="card-outline">
     <div class="row">
       <button type="button" class="tog" aria-expanded={isOpen} onclick={() => nav.toggle(key)}>
         <span class="ttl"><span class="tt">{c.title}</span><small>You only see your own cards here</small></span>

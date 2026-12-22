@@ -53,7 +53,7 @@
 <div class="addrow">
   {#if !adding}
     <button type="button" class="btn sm dashed addto" onclick={start}>
-      {into ? `+ Add to ${into}` : '+ Add card'}
+      <span>{into ? `+ Add to ${into}` : '+ Add card'}</span>
     </button>
   {:else}
     {#if isPerson}

@@ -73,9 +73,42 @@
 .cards .pc .pc {
   border-top: 1px solid var(--c-border);
 }
-.cards .pc.group.isopen > .kids {
-  margin: 0 0 0 0.75rem;
-  border-left: 3px solid var(--c-border);
+/* The levels: what is inside an open card steps in, behind a line in the church's blue that
+   grows fainter the deeper it goes. Its Details and + Add belong to it, so they step in too. */
+.cards .pc.isopen:is(.plan, .group) > :is(.kids, .under) {
+  --line: 55%;
+  margin-left: 1.1rem;
+  border-left: 2px solid color-mix(in srgb, var(--c-brand) var(--line), var(--c-surface));
+}
+.cards .plan .group.isopen > :is(.kids, .under) {
+  --line: 32%;
+}
+.cards .plan .group .group.isopen > :is(.kids, .under) {
+  --line: 18%;
+}
+.cards .plan.isopen > .row {
+  background: color-mix(in srgb, var(--c-brand) 9%, var(--c-surface));
+  border-radius: 11px 11px 0 0;
+}
+.cards .group.isopen > .row {
+  background: color-mix(in srgb, var(--c-brand) 4%, var(--c-surface));
+}
+/* Cards that hold others have their arrow where the rest have their tick: names line up. */
+.cards :is(.plan, .group) > .row .tog {
+  padding-left: 0;
+}
+.cards :is(.plan, .group) > .row .chev {
+  order: -1;
+  margin: 0 calc((46px - 5px) / 2 - 0.5rem + 0.2rem) 0 calc((46px - 5px) / 2);
+}
+.cards .plan > .row .chev {
+  margin: 0 0.4rem 0 0.9rem;
+}
+/* On a phone the steps are smaller, so names keep their room. */
+@media (max-width: 600px) {
+  .cards .pc.isopen:is(.plan, .group) > :is(.kids, .under) {
+    margin-left: 0.7rem;
+  }
 }
 .cards .row {
   display: flex;
@@ -122,7 +155,10 @@
   transform: rotate(90deg);
 }
 .cards .addto {
-  max-width: 15rem;
+  max-width: 100%;
+  min-width: 0;
+}
+.cards .addto span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -137,7 +173,7 @@
   border-top: 1px solid var(--c-border);
   padding-top: 0.6rem;
 }
-.cards .pc:not(.group).isopen > .under {
+.cards .pc:not(.group, .plan).isopen > .under {
   background: color-mix(in srgb, var(--c-accent) 45%, transparent);
   padding-top: 0.6rem;
 }
@@ -158,6 +194,10 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* A job inside a card reads lighter than the card that holds it. */
+.cards .plan .pc:not(.group) > .row .tt {
+  font-weight: 500;
 }
 .cards .isdone > .row .tt {
   text-decoration: line-through;

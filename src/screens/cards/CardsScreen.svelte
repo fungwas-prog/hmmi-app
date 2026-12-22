@@ -461,7 +461,7 @@
             {@const k = `${e.plan.id}/`}
             {@const r = e.tree.total()}
             {@const st = planState(e.tree, today)}
-            <div class="pc plan" data-testid="plan-card">
+            <div class="pc plan" class:isopen={open.has(k)} data-testid="plan-card">
               <div class="row">
                 <button type="button" class="tog" aria-expanded={open.has(k)} onclick={() => nav.toggle(k)}>
                   <span class="ttl">
