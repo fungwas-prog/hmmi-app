@@ -1,0 +1,188 @@
+/*
+ * The looks a person can choose (More → Look): Classic is app.css as it stands; these three
+ * change its colours, lettering and shapes. Each has its own dark version, used when the
+ * phone is in dark mode. A look is set as data-theme on <html> (src/lib/theme.svelte.ts).
+ *
+ * The lettering is kept with the app, so it is there with no internet.
+ */
+@font-face {
+  font-family: 'Figtree';
+  font-weight: 300 900;
+  font-display: swap;
+  src: url('../node_modules/@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Jakarta';
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('../node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2')
+    format('woff2');
+}
+@font-face {
+  font-family: 'Fraunces';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../node_modules/@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2') format('woff2');
+}
+
+/* ---- Light and airy: near-white, a white top bar, soft blue and lilac. ---- */
+:root[data-theme='airy'] {
+  --c-brand: #2743b8;
+  --c-brand-dark: #1e3496;
+  --c-brand-hover: #1e3496;
+  --c-brand-ink: #ffffff;
+  --c-band: #dfe8ff;
+  --c-accent: #eaf0ff;
+  --c-bg: #f5f6fa;
+  --c-surface: #ffffff;
+  --c-surface-hover: #eef1f8;
+  --c-text: #141a2e;
+  --c-muted: #5b6275;
+  --c-border: #e6e9f1;
+  --c-focus: #2743b8;
+  --c-header-bg: #ffffff;
+  --c-header-ink: #141a2e;
+  --shadow-sm: 0 1px 2px rgb(20 30 70 / 0.04), 0 6px 18px rgb(20 30 70 / 0.06);
+  --shadow-md: 0 10px 30px rgb(20 30 70 / 0.12);
+  --radius: 12px;
+  --radius-lg: 20px;
+  --font: 'Figtree', Roboto, 'Segoe UI', Arial, sans-serif;
+  --head-space: -0.01em;
+  --hero-bg: linear-gradient(135deg, #e4ecff, #f4e9ff);
+  --hero-ink: #141a2e;
+  --hero-pill: rgb(255 255 255 / 0.7);
+  --hero-shadow: none;
+  --header-line: 1px solid var(--c-border);
+}
+
+/* ---- Warm and reverent: cream paper, the crest's indigo, a flame of gold, book headings. ---- */
+:root[data-theme='warm'] {
+  --c-brand: #27348b;
+  --c-brand-dark: #1d2870;
+  --c-brand-hover: #1d2870;
+  --c-brand-ink: #ffffff;
+  --c-band: #e8dfc9;
+  --c-accent: #f1e9d8;
+  --c-bg: #f7f1e6;
+  --c-surface: #fffdf8;
+  --c-surface-hover: #f3ecdd;
+  --c-text: #2a2420;
+  --c-muted: #6b6257;
+  --c-border: #e7ddc9;
+  --c-wait: #c9781a;
+  --c-focus: #27348b;
+  --c-header-bg: #232d7a;
+  --c-header-ink: #ffffff;
+  --shadow-sm: 0 1px 2px rgb(60 40 10 / 0.05), 0 6px 16px rgb(60 40 10 / 0.06);
+  --shadow-md: 0 12px 30px rgb(40 30 80 / 0.18);
+  --radius: 14px;
+  --radius-lg: 22px;
+  --font: 'Jakarta', Roboto, 'Segoe UI', Arial, sans-serif;
+  --font-head: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --head-weight: 600;
+  --head-space: -0.01em;
+  --hero-bg: linear-gradient(135deg, #232d7a 0%, #3a2c86 60%, #6a3a8a 100%);
+  --hero-ink: #ffffff;
+  --hero-edge: 3px solid #e9a23b;
+  --fab-bg: #e08a1e;
+  --fab-ink: #201400;
+}
+
+/* ---- Bold and joyful: lavender, vivid indigo, orange, very round shapes. ---- */
+:root[data-theme='bold'] {
+  --c-brand: #3b35c9;
+  --c-brand-dark: #2f2aa6;
+  --c-brand-hover: #2f2aa6;
+  --c-brand-ink: #ffffff;
+  --c-band: #d6cffc;
+  --c-accent: #e4dffd;
+  --c-bg: #f0edff;
+  --c-surface: #ffffff;
+  --c-surface-hover: #ece8ff;
+  --c-text: #17142e;
+  --c-muted: #5a5676;
+  --c-border: #e2dcfa;
+  --c-focus: #3b35c9;
+  --c-header-bg: #3b35c9;
+  --c-header-ink: #ffffff;
+  --shadow-sm: 0 2px 4px rgb(40 30 120 / 0.06), 0 8px 20px rgb(40 30 120 / 0.07);
+  --shadow-md: 0 14px 34px rgb(40 30 120 / 0.22);
+  --radius: 18px;
+  --radius-lg: 28px;
+  --font: 'Jakarta', Roboto, 'Segoe UI', Arial, sans-serif;
+  --head-weight: 800;
+  --head-space: -0.02em;
+  --btn-radius: 999px;
+  --seg-radius: 999px;
+  --hero-bg: linear-gradient(135deg, #3b35c9, #7a3fe0 70%, #ff7a59 130%);
+  --hero-ink: #ffffff;
+  --fab-bg: #ff7a1a;
+  --fab-ink: #ffffff;
+}
+
+/* The same three with the phone in dark mode. Every colour set above is set again here. */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='airy'] {
+    --c-brand: #9db4ff;
+    --c-brand-dark: #c4d2ff;
+    --c-brand-hover: #b4c6ff;
+    --c-brand-ink: #0b1433;
+    --c-band: #222c4d;
+    --c-accent: #1b2440;
+    --c-bg: #0f1218;
+    --c-surface: #181c25;
+    --c-surface-hover: #222835;
+    --c-text: #eef1f7;
+    --c-muted: #a7b0c0;
+    --c-border: #2a303c;
+    --c-focus: #c4d2ff;
+    --c-header-bg: #0f1218;
+    --c-header-ink: #eef1f7;
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
+    --shadow-md: 0 10px 28px rgb(0 0 0 / 0.5);
+    --hero-bg: linear-gradient(135deg, #1c2748, #2a2148);
+    --hero-ink: #eef1f7;
+    --hero-pill: rgb(255 255 255 / 0.12);
+  }
+  :root[data-theme='warm'] {
+    --c-brand: #b9c2ff;
+    --c-brand-dark: #d5daff;
+    --c-brand-hover: #c9d0ff;
+    --c-brand-ink: #121a52;
+    --c-band: #3a3120;
+    --c-accent: #2c2519;
+    --c-bg: #17130f;
+    --c-surface: #211c16;
+    --c-surface-hover: #2c261d;
+    --c-text: #f3ece0;
+    --c-muted: #b9ad9b;
+    --c-border: #3a3227;
+    --c-wait: #f0b050;
+    --c-focus: #d5daff;
+    --c-header-bg: #1a2060;
+    --c-header-ink: #ffffff;
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
+    --shadow-md: 0 10px 28px rgb(0 0 0 / 0.5);
+    --hero-bg: linear-gradient(135deg, #1a2060 0%, #2e2470 60%, #54306f 100%);
+  }
+  :root[data-theme='bold'] {
+    --c-brand: #b3adff;
+    --c-brand-dark: #d2ceff;
+    --c-brand-hover: #c4bfff;
+    --c-brand-ink: #14104a;
+    --c-band: #2f2960;
+    --c-accent: #25204a;
+    --c-bg: #100e1f;
+    --c-surface: #1a1730;
+    --c-surface-hover: #25213f;
+    --c-text: #efedff;
+    --c-muted: #aaa6c8;
+    --c-border: #2e2a4d;
+    --c-focus: #d2ceff;
+    --c-header-bg: #2a258f;
+    --c-header-ink: #ffffff;
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
+    --shadow-md: 0 10px 28px rgb(0 0 0 / 0.5);
+    --hero-bg: linear-gradient(135deg, #2a258f, #5a2fb0 70%, #c85a45 130%);
+  }
+}

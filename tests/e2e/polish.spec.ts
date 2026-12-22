@@ -103,3 +103,40 @@ test('on a computer, Messages and Approvals use the width', async ({ browser }, 
   await openTab(page, 'Home');
   await page.waitForTimeout(800);
 });
+
+test('a look chosen under More changes the app at once and stays', async ({ page }) => {
+  await signIn(page, 'uma@example.com');
+  const html = page.locator('html');
+  const bar = page.locator('.shell > header');
+  await expect(bar).toHaveCSS('background-color', 'rgb(26, 86, 168)');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'More' }).click();
+  const looks = page.getByRole('radiogroup', { name: 'Look' });
+  for (const [name, id, colour] of [
+    ['Light and airy', 'airy', 'rgb(255, 255, 255)'],
+    ['Bold and joyful', 'bold', 'rgb(59, 53, 201)'],
+    ['Warm and reverent', 'warm', 'rgb(35, 45, 122)'],
+  ] as const) {
+    await looks.getByRole('radio', { name: new RegExp(name) }).click();
+    await expect(html).toHaveAttribute('data-theme', id);
+    await expect(bar).toHaveCSS('background-color', colour);
+    await shot(page, `look-${id}-more`);
+    if (SHOTS) {
+      await openTab(page, 'Home');
+      await page.waitForTimeout(1500);
+      await shot(page, `look-${id}-home`);
+      await openTab(page, 'Check-In');
+      await page.waitForTimeout(1200);
+      await shot(page, `look-${id}-checkin`);
+      await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'More' }).click();
+    }
+  }
+  // Headings take the look's own lettering, kept with the app.
+  await expect(page.getByRole('heading', { name: 'Look' })).toHaveCSS('font-family', /Fraunces/);
+  // It is still there after the app is opened again, and Classic puts everything back.
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', 'warm');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'More' }).click();
+  await page.getByRole('radio', { name: /Classic/ }).click();
+  await expect(html).not.toHaveAttribute('data-theme');
+  await expect(bar).toHaveCSS('background-color', 'rgb(26, 86, 168)');
+});

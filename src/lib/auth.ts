@@ -1,3 +1,4 @@
+import { THEME_KEY } from './theme.svelte';
 import { Capacitor } from '@capacitor/core';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import {
@@ -74,7 +75,10 @@ export async function signOutAndWipe(notice?: string): Promise<void> {
   await signOut(auth);
   const keepNotice = sessionStorage.getItem('hmmi:notice');
   const signInAs = sessionStorage.getItem('hmmi:sign-in-as');
+  // The look chosen for this phone is not anyone's data: it stays.
+  const look = localStorage.getItem(THEME_KEY);
   localStorage.clear();
+  if (look) localStorage.setItem(THEME_KEY, look);
   sessionStorage.clear();
   if (keepNotice) sessionStorage.setItem('hmmi:notice', keepNotice);
   // Test copy: the next account to sign in as, once this one's data is gone.

@@ -543,10 +543,14 @@
     gap: 0.6rem 1rem;
     padding: 1rem 1.25rem;
     border-radius: var(--radius-lg);
-    /* The header's own colour, deepening to one side: the greeting reads as part of the top of the app. */
-    background: linear-gradient(135deg, var(--c-header-bg), color-mix(in srgb, var(--c-header-bg) 62%, #4c9be8));
-    color: var(--c-header-ink);
-    box-shadow: var(--shadow-md);
+    /* The header's own colour, deepening to one side (or the chosen look's own banner). */
+    background: var(
+      --hero-bg,
+      linear-gradient(135deg, var(--c-header-bg), color-mix(in srgb, var(--c-header-bg) 62%, #4c9be8))
+    );
+    color: var(--hero-ink, var(--c-header-ink));
+    border-bottom: var(--hero-edge, 0);
+    box-shadow: var(--hero-shadow, var(--shadow-md));
   }
   /* Up to four screens that are not in the bar at the foot, one tap away. */
   .quick {
@@ -611,7 +615,7 @@
   .pill {
     padding: 0.15rem 0.65rem;
     border-radius: 999px;
-    background: rgb(255 255 255 / 0.16);
+    background: var(--hero-pill, rgb(255 255 255 / 0.16));
     font-size: var(--text-sm);
   }
   .idea {

@@ -138,9 +138,13 @@
     gap: 0.1rem;
     padding: 1rem 1.1rem;
     border-radius: var(--radius-lg);
-    background: linear-gradient(135deg, var(--c-header-bg), color-mix(in srgb, var(--c-header-bg) 62%, #4c9be8));
-    color: var(--c-header-ink);
-    box-shadow: var(--shadow-md);
+    background: var(
+      --hero-bg,
+      linear-gradient(135deg, var(--c-header-bg), color-mix(in srgb, var(--c-header-bg) 62%, #4c9be8))
+    );
+    color: var(--hero-ink, var(--c-header-ink));
+    border-bottom: var(--hero-edge, 0);
+    box-shadow: var(--hero-shadow, var(--shadow-md));
   }
   .cash .lbl {
     font-size: var(--text-sm);
@@ -152,12 +156,12 @@
     font-variant-numeric: tabular-nums;
   }
   .cash .neg {
-    color: #ffd2cc;
+    color: color-mix(in srgb, var(--c-bad) 55%, var(--hero-ink, #fff));
   }
   .free {
     margin-top: 0.35rem;
     padding-top: 0.5rem;
-    border-top: 1px solid rgb(255 255 255 / 0.25);
+    border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent);
     display: flex;
     justify-content: space-between;
     gap: 1rem;

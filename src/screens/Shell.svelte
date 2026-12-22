@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { THEMES, theme } from '../lib/theme.svelte';
   import TestCopyNotice from '../lib/TestCopyNotice.svelte';
   import type { User } from 'firebase/auth';
   import { canMerge, isElder, screensFor, tabsFor, type AccessClaims, type Role, type Tab } from '../../shared/roles';
@@ -378,6 +379,25 @@
             <Conflicts uid={user.uid} />
           {/await}
         {/if}
+        <section class="card" aria-labelledby="look-title">
+          <h2 id="look-title">Look</h2>
+          <p class="muted">Choose how the app looks on this phone. It changes at once.</p>
+          <div class="looks" role="radiogroup" aria-label="Look">
+            {#each THEMES as t (t.id)}
+              <button
+                role="radio"
+                aria-checked={theme.id === t.id}
+                class:on={theme.id === t.id}
+                onclick={() => theme.set(t.id)}
+              >
+                <span class="sw" aria-hidden="true">
+                  {#each t.swatch as c (c)}<i style="background:{c}"></i>{/each}
+                </span>
+                <span class="lk"><b>{t.name}</b><small>{t.note}</small></span>
+              </button>
+            {/each}
+          </div>
+        </section>
         {#if pushSupported()}
           <section class="card" aria-labelledby="push-title">
             <h2 id="push-title" class="with-icon"><Icon name="bell" size={20} /> Notifications</h2>
@@ -491,7 +511,46 @@
     grid-template-columns: minmax(0, 1fr);
     min-height: 100dvh;
   }
+  .looks {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.5rem;
+  }
+  .looks button {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.55rem 0.7rem;
+    border: 2px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+    text-align: left;
+  }
+  .looks button.on {
+    border-color: var(--c-brand);
+    background: var(--c-accent);
+  }
+  .sw {
+    flex: none;
+    display: flex;
+    overflow: hidden;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.12);
+  }
+  .sw i {
+    flex: 1;
+  }
+  .lk {
+    display: grid;
+    min-width: 0;
+  }
+  .lk small {
+    color: var(--c-muted);
+  }
   header {
+    border-bottom: var(--header-line, 0);
     display: flex;
     align-items: center;
     justify-content: space-between;
