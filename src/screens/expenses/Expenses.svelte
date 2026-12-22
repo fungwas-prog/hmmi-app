@@ -458,6 +458,22 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 0.75rem;
   }
+  /* A computer: the page in two balanced columns under its heading. */
+  @media (min-width: 1100px) {
+    .appr {
+      max-width: var(--measure-wide);
+      display: block;
+      columns: 2;
+      column-gap: 1rem;
+    }
+    .appr > :global(*) {
+      break-inside: avoid;
+      margin-bottom: 0.75rem;
+    }
+    .appr > .phead {
+      column-span: all;
+    }
+  }
   .phead {
     background: var(--c-surface);
     border: 1px solid var(--c-border);

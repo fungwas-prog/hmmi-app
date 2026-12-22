@@ -64,7 +64,7 @@
   }
 </script>
 
-<section class="care" aria-labelledby="care-title">
+<section class="care" class:two={data.kinds.length > 0 && view !== 'visits'} aria-labelledby="care-title">
   <h2 id="care-title" class="visually-hidden">Care</h2>
 
   {#if visits}
@@ -99,63 +99,64 @@
       </button>
     </div>
 
-    {#if data.kinds.length}
-      <div class="bar">
-        <div class="chips" role="tablist" aria-label="Show">
-          {#each Object.keys(LABEL) as CareFilter[] as f (f)}
-            <button role="tab" aria-selected={filter === f} class:on={filter === f} onclick={() => (filter = f)}>
-              {LABEL[f]} ({count(f)})
-            </button>
-          {/each}
+    <div class="team">
+      {#if data.kinds.length}
+        <div class="bar">
+          <div class="chips" role="tablist" aria-label="Show">
+            {#each Object.keys(LABEL) as CareFilter[] as f (f)}
+              <button role="tab" aria-selected={filter === f} class:on={filter === f} onclick={() => (filter = f)}>
+                {LABEL[f]} ({count(f)})
+              </button>
+            {/each}
+          </div>
+          {#if data.kinds.length > 1}
+            <select bind:value={kindFilter} aria-label="Kind">
+              <option value="">All kinds</option>
+              {#each data.kinds as k (k)}<option value={k}>{CARE_KINDS[k].label}</option>{/each}
+            </select>
+          {/if}
         </div>
-        {#if data.kinds.length > 1}
-          <select bind:value={kindFilter} aria-label="Kind">
-            <option value="">All kinds</option>
-            {#each data.kinds as k (k)}<option value={k}>{CARE_KINDS[k].label}</option>{/each}
-          </select>
-        {/if}
-      </div>
-      <p class="muted">
-        Your team sees: {data.kinds.map((k) => CARE_KINDS[k].label).join(' · ')}.
-      </p>
-      {#each shown as r (r.id)}
-        <article class="req" data-testid="care-request">
-          <div class="top">
-            <b>{r.name ?? 'A member'}</b>
-            <span class="tag"><Icon name={CARE_KINDS[r.kind].icon} size={16} /> {CARE_KINDS[r.kind].label}</span>
-            {#if r.private}<span class="tag bad">Confidential</span>{/if}
-            <span class="tag st {r.status}">{STATUS_LABEL[r.status]}</span>
-          </div>
-          <p class="body">{r.body}</p>
-          <p class="muted">
-            {when(r.createdAt)}{r.takenName
-              ? ` · ${r.status === 'done' ? 'handled' : 'being handled'} by ${r.takenName}`
-              : ''}
-          </p>
-          {#if r.doneNote}<p class="muted">↳ {r.doneNote}</p>{/if}
-          <div class="acts">
-            {#if r.status === 'open'}
-              <button class="btn" onclick={() => step(r, 'inprogress')}>I'll handle it</button>
-            {/if}
-            {#if r.status !== 'done'}
-              <input
-                bind:value={notes[r.id]}
-                placeholder="What was done (optional)"
-                aria-label="What was done"
-                maxlength="500"
-              />
-              <button class="btn btn-primary" onclick={() => step(r, 'done')}>Mark done</button>
-            {:else}
-              <button class="btn" onclick={() => step(r, 'open')}>Reopen</button>
-            {/if}
-          </div>
-        </article>
-      {:else}
-        <p class="muted">Nothing here.</p>
-      {/each}
-    {/if}
-
-    <section class="panel" aria-labelledby="mine-title">
+        <p class="muted">
+          Your team sees: {data.kinds.map((k) => CARE_KINDS[k].label).join(' · ')}.
+        </p>
+        {#each shown as r (r.id)}
+          <article class="req" data-testid="care-request">
+            <div class="top">
+              <b>{r.name ?? 'A member'}</b>
+              <span class="tag"><Icon name={CARE_KINDS[r.kind].icon} size={16} /> {CARE_KINDS[r.kind].label}</span>
+              {#if r.private}<span class="tag bad">Confidential</span>{/if}
+              <span class="tag st {r.status}">{STATUS_LABEL[r.status]}</span>
+            </div>
+            <p class="body">{r.body}</p>
+            <p class="muted">
+              {when(r.createdAt)}{r.takenName
+                ? ` · ${r.status === 'done' ? 'handled' : 'being handled'} by ${r.takenName}`
+                : ''}
+            </p>
+            {#if r.doneNote}<p class="muted">↳ {r.doneNote}</p>{/if}
+            <div class="acts">
+              {#if r.status === 'open'}
+                <button class="btn" onclick={() => step(r, 'inprogress')}>I'll handle it</button>
+              {/if}
+              {#if r.status !== 'done'}
+                <input
+                  bind:value={notes[r.id]}
+                  placeholder="What was done (optional)"
+                  aria-label="What was done"
+                  maxlength="500"
+                />
+                <button class="btn btn-primary" onclick={() => step(r, 'done')}>Mark done</button>
+              {:else}
+                <button class="btn" onclick={() => step(r, 'open')}>Reopen</button>
+              {/if}
+            </div>
+          </article>
+        {:else}
+          <p class="muted">Nothing here.</p>
+        {/each}
+      {/if}
+    </div>
+    <section class="panel mine" aria-labelledby="mine-title">
       <h3 id="mine-title">My requests</h3>
       {#each data.mine as r (r.id)}
         <article class="mine" data-testid="my-request">
@@ -216,6 +217,35 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 0.75rem;
+  }
+  .team {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  .team:empty {
+    display: none;
+  }
+  /* A computer, for the team: asking and one's own requests on the left, the team's list on the right. */
+  @media (min-width: 1100px) {
+    .care.two {
+      max-width: var(--measure-wide);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+      grid-template-rows: auto auto 1fr;
+      column-gap: 1rem;
+      align-items: start;
+    }
+    .care.two > :global(.segs) {
+      grid-column: 1 / -1;
+    }
+    .care.two > .ask,
+    .care.two > .mine {
+      grid-column: 1;
+    }
+    .care.two > .team {
+      grid-column: 2;
+      grid-row: 2 / span 2;
+    }
   }
   .panel,
   .req {

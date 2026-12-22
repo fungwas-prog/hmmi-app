@@ -303,6 +303,24 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 0.75rem;
   }
+  /* A computer: the message on the left stays in view while the names scroll on the right. */
+  @media (min-width: 1100px) {
+    .messages {
+      max-width: var(--measure-wide);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+      grid-template-rows: auto auto 1fr;
+      column-gap: 1rem;
+      align-items: start;
+    }
+    .messages > .bar,
+    .messages > .panel:first-of-type {
+      grid-column: 1;
+    }
+    .messages > .panel:last-of-type {
+      grid-column: 2;
+      grid-row: 1 / span 3;
+    }
+  }
   .bar {
     display: flex;
     flex-wrap: wrap;
