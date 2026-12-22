@@ -97,8 +97,14 @@
             </button>
           </div>
         {:else}
-          <button class="btn btn-primary" disabled={!!busy} onclick={() => confirm(e)}>
-            {busy === e.id ? 'Confirming…' : '✓ Confirm the amount'}
+          <!-- (The amount is on the button: what is being confirmed is in view at the moment of the tap.) -->
+          <button
+            class="btn btn-primary"
+            disabled={!!busy}
+            aria-label="✓ Confirm the amount"
+            onclick={() => confirm(e)}
+          >
+            {busy === e.id ? 'Confirming…' : `✓ Confirm ${kwacha(e.amount)}`}
           </button>
         {/if}
       </article>

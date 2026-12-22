@@ -136,7 +136,7 @@
             {#if r.doneNote}<p class="muted">↳ {r.doneNote}</p>{/if}
             <div class="acts">
               {#if r.status === 'open'}
-                <button class="btn" onclick={() => step(r, 'inprogress')}>I'll handle it</button>
+                <button class="btn btn-primary" onclick={() => step(r, 'inprogress')}>I'll handle it</button>
               {/if}
               {#if r.status !== 'done'}
                 <input
@@ -145,7 +145,10 @@
                   aria-label="What was done"
                   maxlength="500"
                 />
-                <button class="btn btn-primary" onclick={() => step(r, 'done')}>Mark done</button>
+                <!-- (One clear next step: taking it on first, finishing it once it is taken.) -->
+                <button class="btn" class:btn-primary={r.status !== 'open'} onclick={() => step(r, 'done')}>
+                  Mark done
+                </button>
               {:else}
                 <button class="btn" onclick={() => step(r, 'open')}>Reopen</button>
               {/if}

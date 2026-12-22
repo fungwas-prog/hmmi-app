@@ -211,10 +211,10 @@ test('an Elder applies a late change from the Conflicts list', async ({ page }) 
     (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('pat@example.com'),
   );
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'More' }).click();
-  await expect(page.getByRole('heading', { name: 'Conflicts (1)' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Late changes to review (1)' })).toBeVisible();
   await expect(page.getByText('Check in Joseph Banda 1')).toBeVisible();
   await page.getByRole('button', { name: 'Apply' }).click();
-  await expect(page.getByRole('heading', { name: 'Conflicts (0)' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Late changes to review (0)' })).toBeVisible();
   // The Elder's write was accepted: nothing waits or needs attention.
   await expect(page.getByRole('button', { name: 'Changes on this phone' })).not.toContainText(/\d/, {
     timeout: 15_000,

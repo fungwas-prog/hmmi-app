@@ -367,6 +367,7 @@
     <TodayWord {onbible} {ongo} />
     {#each shownNotes as n (n.id)}
       <section class="panel" aria-label="Service notes">
+        <p class="kind">Service notes</p>
         <h3>
           {n.service} · {short(n.date)}
           {#if n.leadersOnly}<span class="tag">Leaders only</span>{/if}
@@ -691,6 +692,14 @@
     border-radius: var(--radius-lg);
     padding: 0.85rem 1.1rem;
     box-shadow: var(--shadow-sm);
+  }
+  .kind {
+    margin: 0 0 0.1rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--c-muted);
   }
   .panel h3 {
     margin: 0 0 0.5rem;

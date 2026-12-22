@@ -54,6 +54,8 @@
   async function rename() {
     if (name.trim() && name.trim() !== family?.name) await renameFamily(sync, familyId, name);
   }
+  // Taking someone out of a family asks once more: a second tap on the same button.
+  let sureRemove = $state('');
 </script>
 
 <Modal title={family?.name ?? 'Family'} onclose={() => onclose()}>
@@ -82,7 +84,14 @@
             <button class="btn" onclick={() => (tree = m.id)} aria-label="Family tree of {m.name}">
               <Icon name="tree" size={18} />
             </button>
-            <button class="btn" onclick={() => remove(m)} aria-label="Remove {m.name} from this family">Remove</button>
+            <button
+              class="btn"
+              aria-label="Remove {m.name} from this family"
+              onclick={() => (sureRemove === m.id ? (remove(m), (sureRemove = '')) : (sureRemove = m.id))}
+              onblur={() => (sureRemove = '')}
+            >
+              {sureRemove === m.id ? 'Sure? Remove' : 'Remove'}
+            </button>
           </li>
         {/each}
       </ul>

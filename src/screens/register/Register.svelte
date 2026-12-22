@@ -755,6 +755,14 @@
     max-width: 13rem;
     border-right: 1px solid var(--c-border);
   }
+  /* Phones: the names take a third of the width, so three or four weeks show beside them. */
+  @media (max-width: 600px) {
+    .nm {
+      max-width: 8.2rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
   thead .nm {
     z-index: 3;
   }

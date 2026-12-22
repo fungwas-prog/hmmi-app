@@ -46,9 +46,9 @@
 </script>
 
 <section class="card" aria-labelledby="conflicts-title">
-  <h2 id="conflicts-title">Conflicts ({items.length})</h2>
+  <h2 id="conflicts-title">Late changes to review ({items.length})</h2>
   {#if items.length === 0}
-    <p>No late changes to review.</p>
+    <p>None. A change an usher made too long after the service waits here for an Elder.</p>
   {:else}
     <p>These changes reached the database after the time allowed for ushers. Apply the ones that are right.</p>
     <ul>

@@ -723,7 +723,9 @@
   }
   sup {
     font-family: var(--font);
-    font-size: 0.6em;
+    /* (Large enough to find a verse by its number when the preacher names it.) */
+    font-size: 0.72em;
+    font-weight: 600;
     color: var(--c-muted);
     margin-right: 0.2em;
   }

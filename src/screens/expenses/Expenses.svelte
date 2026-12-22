@@ -285,8 +285,13 @@
             {#if steps.length || (r.status === 'approved' && isTreasurer(data.roles) && r.requestedBy !== data.uid)}
               <div class="buttons">
                 {#if steps.includes('approve')}
-                  <button class="btn btn-primary small" disabled={busy || short_(r)} onclick={() => act(r, 'approve')}>
-                    ✓ Approve
+                  <button
+                    class="btn btn-primary small"
+                    aria-label="✓ Approve"
+                    disabled={busy || short_(r)}
+                    onclick={() => act(r, 'approve')}
+                  >
+                    ✓ Approve {kwacha(r.amount)}
                   </button>
                 {/if}
                 {#if steps.includes('send')}
