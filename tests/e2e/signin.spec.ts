@@ -77,7 +77,7 @@ test('sign-out removes the church data from the phone', async ({ page }) => {
   await expect.poll(() => cachedDocs(page), { timeout: 10_000 }).toBeGreaterThan(0);
 
   await page.getByRole('button', { name: 'More' }).click();
-  await page.getByRole('button', { name: /Sign out and remove my data/ }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
 
   // Only Firestore's own tab-coordination keys for the new, empty session may exist.
