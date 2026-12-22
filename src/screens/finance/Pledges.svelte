@@ -68,6 +68,8 @@
     await data.updatePledge(editing, { amount: amt });
     editing = null;
   }
+  // Closing a pledge asks once more: a second tap on the same button.
+  let sureClose = $state('');
 </script>
 
 <section class="panel" aria-labelledby="pl-open">
@@ -97,7 +99,13 @@
         <button class="btn small" onclick={() => ((editing = p), (editAmount = String(p.amount)))}>
           Change amount
         </button>
-        <button class="btn small" onclick={() => data.updatePledge(p, { status: 'closed' })}>Close</button>
+        <button
+          class="btn small"
+          onclick={() => (sureClose === p.id ? data.updatePledge(p, { status: 'closed' }) : (sureClose = p.id))}
+          onblur={() => (sureClose = '')}
+        >
+          {sureClose === p.id ? 'Sure? Close pledge' : 'Close pledge'}
+        </button>
       </div>
     </article>
   {/each}

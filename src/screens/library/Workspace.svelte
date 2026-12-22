@@ -492,7 +492,7 @@
     <div class="bar">
       <input type="search" bind:value={q} placeholder="Search sermons and studies…" aria-label="Search the workspace" />
       <select bind:value={kindFilter} aria-label="Kind">
-        <option value="">All</option>
+        <option value="">All kinds</option>
         {#each Object.entries(DOC_KINDS) as [k, label] (k)}<option value={k}>{label}</option>{/each}
       </select>
       <button class="btn btn-primary" onclick={() => (creating = true)}>+ New</button>

@@ -58,7 +58,7 @@
     {#if mark?.state === 'away'}<button class="btn" onclick={clear}>Clear</button>{/if}
     <span class="grow"></span>
     <button class="btn" onclick={() => onclose()}>Cancel</button>
-    <button class="btn btn-primary" onclick={save}>Save</button>
+    <button class="btn btn-primary" disabled={!reason} onclick={save}>Save</button>
   </div>
 </Modal>
 

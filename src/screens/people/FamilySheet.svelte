@@ -82,7 +82,7 @@
               </select>
             </label>
             <button class="btn" onclick={() => (tree = m.id)} aria-label="Family tree of {m.name}">
-              <Icon name="tree" size={18} />
+              <Icon name="tree" size={18} /> Tree
             </button>
             <button
               class="btn"

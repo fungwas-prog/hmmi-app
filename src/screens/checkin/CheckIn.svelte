@@ -439,6 +439,8 @@
 {#if toast}
   <div class="toast" role="status">
     <span>{toast.text}</span>
+    <!-- (Undo first: it is the one an usher may need at once.) -->
+    {#if toast.undo}<button class="btn small" onclick={toast.undo}>Undo</button>{/if}
     {#if toast.family && familyToCheck(toast.family).length}
       {@const f = toast.family}
       <button
@@ -464,7 +466,6 @@
         <Icon name="phone" size={16} /> Add number
       </button>
     {/if}
-    {#if toast.undo}<button class="btn small" onclick={toast.undo}>Undo</button>{/if}
   </div>
 {/if}
 

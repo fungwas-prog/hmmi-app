@@ -66,6 +66,16 @@
     if (digits.length < 3) digits += d;
     message = '';
   }
+  // A laptop's own keys work the number pad: digits, Backspace and Enter.
+  function typed(e: KeyboardEvent) {
+    if (mode !== 'number' || open || e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((e.target as HTMLElement).closest('input, select, textarea')) return;
+    if (/^\d$/.test(e.key)) press(e.key);
+    else if (e.key === 'Backspace') digits = digits.slice(0, -1);
+    else if (e.key === 'Enter' && digits) openNumber();
+    else return;
+    e.preventDefault();
+  }
   function openNumber() {
     const n = Number(digits);
     const e = entries.find((x) => x.num === n);
@@ -154,6 +164,8 @@
     if (next) show(next);
   }
 </script>
+
+<svelte:window onkeydown={typed} />
 
 {#if open}
   <HymnPage
@@ -349,6 +361,11 @@
     color: var(--c-brand-ink);
     font-size: var(--text);
     font-weight: 700;
+  }
+  .keys .go:disabled {
+    background: var(--c-surface);
+    color: var(--c-muted);
+    opacity: 0.6;
   }
   .list {
     list-style: none;

@@ -506,9 +506,9 @@
         <label class="speed">
           <span class="visually-hidden">Reading speed</span>
           <select bind:value={rate} onchange={remember}>
-            <option value={0.8}>Slow</option>
-            <option value={1}>Normal</option>
-            <option value={1.2}>Fast</option>
+            <option value={0.8}>Speed: slow</option>
+            <option value={1}>Speed: normal</option>
+            <option value={1.2}>Speed: fast</option>
           </select>
         </label>
       {/if}
