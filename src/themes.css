@@ -117,7 +117,7 @@
   --hero-bg: linear-gradient(135deg, #3b35c9, #7a3fe0 70%, #ff7a59 130%);
   --hero-ink: #ffffff;
   --fab-bg: #ff7a1a;
-  --fab-ink: #ffffff;
+  --fab-ink: #201000;
 }
 
 /* The same three with the phone in dark mode. Every colour set above is set again here. */

@@ -678,6 +678,12 @@
       grid-row: 2 / span 6;
       grid-template-columns: minmax(0, 1fr);
     }
+    /* Nothing to do on the left (a member, an usher off duty): the reading takes the whole width. */
+    .home:not(:has(> :global(:is(.today, .after, .waiting, .elder, .jobs)))) > .cols {
+      grid-column: 1 / -1;
+      grid-row: auto;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
   .panel {
     background: var(--c-surface);

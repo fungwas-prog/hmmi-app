@@ -763,7 +763,7 @@
   }
   .btn.here.armed {
     background: var(--c-bad);
-    color: #fff;
+    color: var(--c-bad-ink);
   }
   .muted {
     color: var(--c-muted);
@@ -795,6 +795,22 @@
     background: var(--c-text);
     color: var(--c-bg);
     box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+  }
+  /* Phones: the full width, the words on one line and the buttons under them, so it stays low. */
+  @media (max-width: 600px) {
+    .toast {
+      left: 0.75rem;
+      right: 0.75rem;
+      transform: none;
+      max-width: none;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 0.4rem 0.5rem;
+      padding: 0.5rem 0.6rem;
+    }
+    .toast > :global(:first-child) {
+      flex: 1 1 100%;
+    }
   }
   .toast .btn {
     background: transparent;

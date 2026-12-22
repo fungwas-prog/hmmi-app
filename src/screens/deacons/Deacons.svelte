@@ -21,6 +21,7 @@
     type Asset,
     type AssetFilter,
     type Condition,
+    conditionOf,
   } from '../../../shared/assets';
   import { has, isAdmin, type Role } from '../../../shared/roles';
   import { routing } from '../../lib/treasury';
@@ -87,7 +88,8 @@
             category: s(d.get('category')),
             location: s(d.get('location')),
             qty: n(d.get('qty')) || 1,
-            condition: (d.get('condition') as Condition) ?? 'Good',
+            // (Older and loaded records may hold "needs repair": the same condition.)
+            condition: conditionOf(d.get('condition')),
             value: n(d.get('value')),
             acquired: s(d.get('acquired')),
             notes: s(d.get('notes')),

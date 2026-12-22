@@ -41,6 +41,8 @@
 
   const entries = $derived(data.between(ws, we));
   const sum = $derived(summarize(entries));
+  // Recorded but not yet confirmed by a second person (the Overview does not count it yet).
+  const waitingAmount = $derived(entries.filter((e) => e.status === 'pending').reduce((a, e) => a + e.amount, 0));
   const giving = $derived(
     showYear
       ? givingByGiver(data.between(`${year}-01-01`, `${year}-12-31`), {
@@ -250,7 +252,10 @@
   {/if}
 
   <div class="kpis">
-    <div class="kpi"><span>Total income</span><b data-testid="income">{kwacha(sum.income)}</b></div>
+    <div class="kpi">
+      <span>Recorded this week</span><b data-testid="income">{kwacha(sum.income)}</b>
+      {#if waitingAmount}<small>{kwacha(waitingAmount)} of it not yet confirmed</small>{/if}
+    </div>
     <div class="kpi"><span>Tithes</span><b>{kwacha(sum.tithes)}</b></div>
   </div>
 
@@ -260,22 +265,22 @@
       <div class="scroll hscroll">
         <table>
           <thead>
-            <tr><th>Category</th><th class="r">Receipts</th><th class="r">Collections</th><th class="r">Total</th></tr>
+            <tr><th>Category</th><th class="r">Total</th><th class="r">Receipts</th><th class="r">Collections</th></tr>
           </thead>
           <tbody>
             {#each sum.byFund as f (f.fund)}
               <tr>
                 <td>{f.fund}</td>
+                <td class="r"><b>{kwacha(f.receipts + f.collections)}</b></td>
                 <td class="r">{kwacha(f.receipts)}</td>
                 <td class="r">{kwacha(f.collections)}</td>
-                <td class="r">{kwacha(f.receipts + f.collections)}</td>
               </tr>
             {/each}
             <tr class="tot">
               <td>Total</td>
+              <td class="r">{kwacha(sum.income)}</td>
               <td class="r">{kwacha(sum.receipts)}</td>
               <td class="r">{kwacha(sum.collections)}</td>
-              <td class="r">{kwacha(sum.income)}</td>
             </tr>
           </tbody>
         </table>
@@ -399,6 +404,9 @@
   }
   .kpi b {
     font-size: var(--text-lg);
+  }
+  .kpi small {
+    color: var(--c-muted);
   }
 
   .scroll {

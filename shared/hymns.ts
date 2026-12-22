@@ -97,7 +97,8 @@ function entry(
     num,
     key: `${book}:${num}`,
     hymn,
-    title,
+    // (The church's file marks second settings of a title with "_1": not part of the name.)
+    title: title.replace(/(_\d+)+$/, ''),
     verses,
     first: lower(`${title} ${verses[0]?.l[0] ?? hymn.f ?? ''}`),
     words: lower(lines.join(' ')),

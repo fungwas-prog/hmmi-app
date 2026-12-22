@@ -37,7 +37,7 @@
 
 <section class="fin" aria-labelledby="fin-title">
   <h2 id="fin-title" class="visually-hidden">Finance</h2>
-  <nav class="segs" aria-label="Parts of Finance">
+  <nav class="segs fit" aria-label="Parts of Finance">
     {#each VIEWS as [k, label] (k)}
       <button
         type="button"
@@ -72,7 +72,7 @@
     padding: 0 0.3rem;
     border-radius: 999px;
     background: var(--c-bad);
-    color: #fff;
+    color: var(--c-bad-ink);
     font-size: 0.72rem;
   }
 </style>

@@ -34,6 +34,7 @@
     ['Approved, not yet paid', s.held, 'held'],
   ] as const);
   const ready = $derived(money.summaryReady);
+  const openPledges = $derived(data.pledges.filter((p) => p.status === 'open').length);
 
   // Confirmed money in for each of the last eight weeks (the chart).
   const today = churchDate(Date.now());
@@ -96,7 +97,7 @@
     <span class="chev">Payments ›</span>
   </button>
   <button class="row" onclick={() => onview('pledges')}>
-    <b>{data.pledges.filter((p) => p.status === 'open').length}</b> open pledges · {kwacha(s.promised)} still promised
+    <b>{openPledges}</b> open {openPledges === 1 ? 'pledge' : 'pledges'} · {kwacha(s.promised)} still promised
     <span class="chev">Pledges ›</span>
   </button>
 </div>
@@ -281,6 +282,8 @@
   }
   .r {
     text-align: right;
+    /* (K and its figure never part at the end of a line.) */
+    white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
   .muted {

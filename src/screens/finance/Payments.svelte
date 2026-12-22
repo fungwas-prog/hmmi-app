@@ -56,7 +56,10 @@
 </script>
 
 <section class="panel" aria-labelledby="to-pay">
-  <h3 id="to-pay">Approved, waiting to be paid: {toPay.length}{toPay.length ? ` · ${kwacha(total(toPay))}` : ''}</h3>
+  <h3 id="to-pay">
+    Approved, waiting to be paid: {toPay.length}{#if toPay.length}
+      · <span class="nb">{kwacha(total(toPay))}</span>{/if}
+  </h3>
   <p class="muted">Cash in hand: <b>{kwacha(cash)}</b></p>
   {#if !toPay.length}<Empty icon="check" title="Nothing is waiting to be paid" />{/if}
   {#each toPay as r (r.id)}
@@ -107,14 +110,24 @@
 </section>
 
 <section class="panel" aria-labelledby="paid-title">
-  <h3 id="paid-title">Paid: {paid.length}{paid.length ? ` · ${kwacha(total(paid))}` : ''}</h3>
+  <h3 id="paid-title">
+    Paid: {paid.length}{#if paid.length}
+      · <span class="nb">{kwacha(total(paid))}</span>{/if}
+  </h3>
   {#if !paid.length}<p class="muted">Nothing has been paid yet.</p>{/if}
   {#each paid.slice(0, showPaid) as r (r.id)}
     <article class="req" data-testid="paid">
       <div class="top"><b>{r.purpose}</b><span class="amt ok">{kwacha(r.amount)}</span></div>
       <p class="meta">
-        Paid {short(r.paidDate)} by {r.paidName ?? 'the Treasury'} · {r.paidMethod}{r.paidRef ? ` · ${r.paidRef}` : ''} ·
-        {r.id}{r.department ? ` · for ${r.department}` : ''}
+        {[
+          `Paid${r.paidDate ? ` ${short(r.paidDate)}` : ''} by ${r.paidName ?? 'the Treasury'}`,
+          r.paidMethod,
+          r.paidRef,
+          r.id,
+          r.department && `for ${r.department}`,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
       </p>
     </article>
   {/each}

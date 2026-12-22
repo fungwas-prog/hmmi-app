@@ -111,7 +111,8 @@
             aria-label="Details for {c.title}"
             onclick={() => nav.details(plan.id, id)}
           >
-            Details ›
+            <!-- (At the foot of a group, under its last card: say it is the group's.) -->
+            {ks.length ? 'Details of this group ›' : 'Details ›'}
           </button>
           {#if access.edit}<MoveCard {data} {plan} {tree} card={c} {nav} />{/if}
           {#if phone}

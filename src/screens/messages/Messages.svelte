@@ -223,7 +223,7 @@
         {#each options as m (m.slug)}<option value={m.slug}>{m.name}</option>{/each}
       </select>
     </label>
-    <div class="segs" role="tablist" aria-label="Who">
+    <div class="segs fit" role="tablist" aria-label="Who">
       <button
         role="tab"
         aria-selected={audience === 'came'}

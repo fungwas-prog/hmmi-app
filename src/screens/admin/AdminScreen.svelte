@@ -426,7 +426,9 @@
             maxlength="20"
             class="label"
           />
-          <label class="check"><input type="checkbox" bind:checked={m.hidden} /> Hidden</label>
+          <label class="check">
+            <input type="checkbox" checked={!!m.hidden} onchange={(e) => (m.hidden = e.currentTarget.checked)} /> Hidden
+          </label>
           <label class="check">
             <input
               type="checkbox"
@@ -565,16 +567,31 @@
     width: 6rem;
   }
   .days {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 2.8rem));
     gap: 0.25rem;
+    max-width: 100%;
   }
   .days button {
     min-height: var(--tap);
-    min-width: 2.6rem;
+    min-width: 0;
+    padding: 0;
     border: 1px solid var(--c-border);
     border-radius: var(--radius);
     background: var(--c-surface);
     cursor: pointer;
+  }
+  /* What went wrong stays in sight at the foot of the screen, wherever the button was. */
+  .error {
+    position: sticky;
+    bottom: 4.5rem;
+    z-index: 5;
+    padding: 0.6rem 0.8rem;
+    border-radius: var(--radius);
+    background: var(--c-surface);
+    border: 1px solid var(--c-bad);
+    color: var(--c-bad);
+    box-shadow: var(--shadow-md);
   }
   .days button.on {
     background: var(--c-brand);
@@ -603,9 +620,6 @@
   }
   .small {
     font-size: 0.85rem;
-  }
-  .error {
-    color: var(--c-bad);
   }
   .toast {
     position: fixed;

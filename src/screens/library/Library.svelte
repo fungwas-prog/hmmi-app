@@ -102,7 +102,7 @@
 
 <section class="library" aria-labelledby="lib-title">
   <h2 id="lib-title" class="visually-hidden">Library</h2>
-  <div class="segs" role="tablist" aria-label="Library">
+  <div class="segs wrap" role="tablist" aria-label="Library">
     {#each views as [v, label, icon] (v)}
       <button role="tab" aria-selected={view === v} class:on={view === v} onclick={() => (view = v)}>
         <Icon name={icon} size={18} />

@@ -67,6 +67,13 @@
 </section>
 
 <style>
+  h2 {
+    margin: 0 0 0.5rem;
+    font-size: var(--text-lg);
+  }
+  p {
+    margin: 0 0 0.75rem;
+  }
   ul {
     list-style: none;
     margin: 0;

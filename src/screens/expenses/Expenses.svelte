@@ -250,9 +250,13 @@
                 {r.route === 'direct' ? 'Went straight to the Treasury.' : `Approved by ${r.approverNames.join(', ')}.`}
                 Waiting for the Treasury to pay it.
               {:else if r.status === 'paid'}
-                Paid on {short(r.paidDate)} by {r.paidName ?? 'the Treasury'} · {r.paidMethod}{r.paidRef
-                  ? ` · ${r.paidRef}`
-                  : ''}.
+                {[
+                  `Paid${r.paidDate ? ` on ${short(r.paidDate)}` : ''} by ${r.paidName ?? 'the Treasury'}`,
+                  r.paidMethod,
+                  r.paidRef,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}.
                 {r.route === 'direct' ? 'No approval was needed.' : `Approved by ${r.approverNames.join(', ')}.`}
               {:else}
                 Declined by {r.declineName ?? 'an approver'}{r.declineNote ? `: “${r.declineNote}”` : '.'}

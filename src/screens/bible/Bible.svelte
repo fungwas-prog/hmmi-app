@@ -560,7 +560,9 @@
     top: 100%;
     left: 0;
     right: 0;
-    max-height: calc(100dvh - 11rem);
+    /* Clear of the tabs at the foot of a phone, so the last row (Revelation) can be reached. */
+    max-height: calc(100dvh - 16.5rem - env(safe-area-inset-bottom));
+    padding-bottom: 1rem;
     overflow-y: auto;
     overscroll-behavior: contain;
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);

@@ -39,6 +39,16 @@ export interface Asset {
   requestId: string | null;
 }
 
+/** A stored condition as one of the known ones, whatever its capitals; Good when it is none. */
+export const conditionOf = (v: unknown): Condition =>
+  CONDITIONS.find(
+    (c) =>
+      c.toLowerCase() ===
+      String(v ?? '')
+        .trim()
+        .toLowerCase(),
+  ) ?? 'Good';
+
 export const needsAttention = (a: Asset) =>
   a.condition === 'Needs repair' || a.condition === 'Damaged' || a.condition === 'Missing';
 

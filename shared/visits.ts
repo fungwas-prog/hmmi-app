@@ -66,7 +66,7 @@ export function whoToVisit(
   for (const r of visitRequests)
     add({
       personId: r.personId,
-      name: name.get(r.personId) ?? r.name ?? '—',
+      name: name.get(r.personId) ?? r.name ?? 'A member (name not given)',
       reason: 'Asked for a visit',
       rank: 0,
       requestId: r.id,

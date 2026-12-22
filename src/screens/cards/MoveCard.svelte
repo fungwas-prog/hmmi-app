@@ -73,6 +73,8 @@
 <style>
   .move {
     display: flex;
+    min-width: 0;
+    max-width: 100%;
     flex: 1 1 100%;
     flex-wrap: wrap;
     align-items: center;
@@ -83,6 +85,13 @@
     width: auto;
     min-width: 0;
     max-width: 24rem;
+  }
+  @media (max-width: 600px) {
+    .move select {
+      flex: 1 1 100%;
+      width: 100%;
+      max-width: 100%;
+    }
   }
   .move p {
     flex: 1 1 100%;

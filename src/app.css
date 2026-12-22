@@ -15,6 +15,7 @@
   --c-wait: #e37400; /* V55 --orange */
   --c-bad: #d93025; /* V55 --red */
   --c-focus: #0f3d7a;
+  --c-bad-ink: #ffffff; /* lettering on --c-bad or --c-ok */
   --c-header-bg: #1a56a8;
   --c-header-ink: #ffffff;
   --c-brand-hover: #14468c;
@@ -38,6 +39,8 @@
   --space: 1rem;
 
   color-scheme: light dark;
+  /* Tick boxes, sliders and radio buttons in the look's own colour. */
+  accent-color: var(--c-brand);
   font-family: var(--font);
   font-size: 100%;
   line-height: 1.5;
@@ -69,6 +72,7 @@
     --c-ok: #5cc77a;
     --c-wait: #f0b050;
     --c-bad: #f2867f;
+    --c-bad-ink: #1c0b09;
   }
 }
 
@@ -100,6 +104,10 @@ textarea {
   font: inherit;
   color: inherit;
 }
+/* Boxes to type in follow the look and the dark mode, never the browser's own grey. */
+:where(input:not([type='radio'], [type='checkbox'], [type='range'], [type='file']), select, textarea) {
+  background: var(--c-surface);
+}
 
 button {
   min-height: var(--tap);
@@ -119,7 +127,10 @@ button {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  padding: 0 1.25rem;
+  /* Room above and below, so a label that takes two lines never touches the edge. */
+  padding: 0.35rem 1.25rem;
+  line-height: 1.25;
+  text-align: center;
   border-radius: var(--btn-radius, var(--radius));
   border: 1px solid var(--c-border);
   background: var(--c-surface);
@@ -198,6 +209,11 @@ textarea:focus {
   white-space: nowrap;
 }
 
+/* An amount of money: K and its figure stay on one line. */
+.nb {
+  white-space: nowrap;
+}
+
 /* A table wider than the screen: a soft shadow at the edge says there is more to scroll to. */
 .hscroll {
   overflow-x: auto;
@@ -270,7 +286,17 @@ textarea:focus {
 .form .grid label,
 .form .stack {
   display: grid;
+  /* One column that may shrink: a text box keeps to its half of the form, never past the edge. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
+  min-width: 0;
+}
+.form .grid > * {
+  min-width: 0;
+}
+.form .grid :is(input:not([type='radio'], [type='checkbox'], [type='file']), select, textarea) {
+  width: 100%;
+  min-width: 0;
 }
 .form .stack {
   margin-top: 0.5rem;
@@ -395,6 +421,25 @@ dialog .form .actions {
   overflow-x: auto;
   scrollbar-width: none;
 }
+/* Phones: tabs that must all be seen share the width (.fit); many tabs take two rows (.wrap). */
+@media (max-width: 480px) {
+  .segs.fit > button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 0.2rem;
+    white-space: normal;
+    line-height: 1.15;
+    font-size: 0.875rem;
+  }
+  .segs.wrap {
+    flex-wrap: wrap;
+  }
+  .segs.wrap > button {
+    flex: 1 1 30%;
+    min-width: 0;
+    padding: 0 0.3rem;
+  }
+}
 /* Room before what follows, where the page does not space its parts itself. */
 .segs.gap {
   margin-bottom: 0.75rem;
@@ -485,6 +530,28 @@ dialog .form .actions {
     background: var(--fab-bg, var(--c-brand));
     color: var(--fab-ink, var(--c-brand-ink));
     box-shadow: var(--shadow-md);
+    transition:
+      width 0.18s ease,
+      padding 0.18s ease;
+  }
+  /* Once the page has been scrolled it draws in to a round "+", so it covers little of the list. */
+  body.scrolled .btn.fab {
+    width: 56px;
+    min-width: 56px;
+    height: 56px;
+    padding: 0;
+    font-size: 0;
+    gap: 0;
+  }
+  body.scrolled .btn.fab::before {
+    content: '+';
+    font-size: 2rem;
+    font-weight: 400;
+    line-height: 1;
+  }
+  /* The last row of a page can be scrolled clear of it. */
+  #main:has(.fab) {
+    padding-bottom: 5.5rem;
   }
 }
 

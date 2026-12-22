@@ -205,13 +205,10 @@
     margin: 0 0 0.75rem;
     color: var(--c-muted);
   }
-  /* One row of quiet tools: it scrolls sideways before it takes a second line from the words. */
+  /* Quiet tools; they take a second line before any is cut off. */
   .tools {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    margin: 0 -0.25rem;
-    padding: 0 0.25rem;
+    flex-wrap: wrap;
+    gap: 0.1rem 0.25rem;
   }
   .tools .btn {
     flex: none;

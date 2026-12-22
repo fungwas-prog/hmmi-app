@@ -127,7 +127,7 @@
     />
   </label>
 
-  <button class="btn add fab" onclick={() => (adding = true)}>+ Member / Visitor</button>
+  <button class="btn btn-primary add fab" onclick={() => (adding = true)}>+ Member / Visitor</button>
 
   {#if merger && duplicates.length}
     <button class="dups" onclick={() => (reviewing = true)}>

@@ -132,8 +132,11 @@
 .cards .tick + .tog {
   padding-left: 0.2rem;
 }
-.cards .tog:hover {
-  background: var(--c-surface-hover);
+/* (The whole row, tick and all; and only where there is a pointer: a tap leaves nothing behind.) */
+@media (hover: hover) {
+  .cards .row:hover {
+    background: var(--c-surface-hover);
+  }
 }
 .cards .plan > .row .tog {
   min-height: 58px;
@@ -273,7 +276,7 @@
 .cards .tick[aria-pressed='true'] span {
   background: var(--c-ok);
   border-color: var(--c-ok);
-  color: #fff;
+  color: var(--c-bad-ink);
 }
 .cards .quick {
   display: grid;
@@ -399,7 +402,7 @@
 }
 .cards .titlein {
   font-size: 1.35rem !important;
-  font-weight: 700;
+  font-weight: 700 !important;
   border-color: transparent !important;
   padding-left: 0 !important;
 }

@@ -7,7 +7,7 @@
    * program), takes their place. Someone who only helps starts with their own jobs.
    */
   import './cards.css';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import { CardsData } from '../../lib/data/cards.svelte';
@@ -313,6 +313,13 @@
   function addTop(e: Entry, title: string, type: CardType, pid: string | null) {
     void data!.add(e.plan, null, title, type, pid ? { d: { personId: pid } } : {});
   }
+  /** Opens the form for a new event or project, in view and ready to type in. */
+  async function startNew() {
+    starting = true;
+    await tick();
+    document.querySelector<HTMLElement>('[data-testid="start-plan"]')?.scrollIntoView({ block: 'center' });
+    document.getElementById('np-title')?.focus();
+  }
 </script>
 
 <section
@@ -508,7 +515,7 @@
                       aria-label="Details for {e.plan.title}"
                       onclick={() => nav.details(e.plan.id, null)}
                     >
-                      Details ›
+                      {e.plan.kind === 'project' ? 'Project' : 'Event'} details ›
                     </button>
                     {#if e.access.edit}
                       <AddCard
@@ -540,7 +547,7 @@
 
           {#if canStart && !proj}
             {#if !starting}
-              <button type="button" class="btn dashed" onclick={() => (starting = true)}>+ New event or project</button>
+              <button type="button" class="btn dashed" onclick={startNew}>+ New event or project</button>
             {:else}
               <form class="pbox" onsubmit={start} data-testid="start-plan">
                 <div class="grid">

@@ -137,7 +137,7 @@
         </td>
       {:else if a}
         <td class="ab" class:cur={w === thisWeek} title="{p.name}: {a}, week of {fmt(w)}">
-          <span class="mark-ab"><Icon name={AWAY_ICONS[a]} size={15} /></span>
+          <span class="mark-ab"><Icon name={AWAY_ICONS[a] ?? 'notes'} size={15} /></span>
         </td>
       {:else}
         <td class:cur={w === thisWeek}></td>
@@ -420,7 +420,7 @@
   .insights {
     margin-bottom: 0.6rem;
   }
-  .insights summary {
+  .insights > summary {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -433,13 +433,13 @@
     font-weight: 600;
     cursor: pointer;
   }
-  .insights summary > span:first-child::before {
+  .insights > summary > span:first-child::before {
     content: '▸ ';
   }
-  .insights[open] summary > span:first-child::before {
+  .insights[open] > summary > span:first-child::before {
     content: '▾ ';
   }
-  .insights[open] summary {
+  .insights[open] > summary {
     margin-bottom: 0.6rem;
   }
   .known {
@@ -870,7 +870,7 @@
     font-weight: 700;
   }
   .mark-ab {
-    background: var(--c-bg);
+    background: color-mix(in srgb, var(--c-wait) 20%, var(--c-surface));
     color: var(--c-muted);
   }
   .mark-ok.sm,

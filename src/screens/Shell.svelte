@@ -151,6 +151,13 @@
   let showHelp = $state(false);
   // One search for the whole app. What it finds opens its screen afresh, even the one open now.
   let showFind = $state(false);
+  // Once a page is scrolled, its floating + button draws in to a small round one (app.css).
+  $effect(() => {
+    const mark = () => document.body.classList.toggle('scrolled', scrollY > 120);
+    addEventListener('scroll', mark, { passive: true });
+    mark();
+    return () => removeEventListener('scroll', mark);
+  });
   let jumps = $state(0);
   function jump(tab: Tab) {
     jumps++;
@@ -418,15 +425,19 @@
               the internet first, or tap Sign out again to sign out anyway and lose them.
             </p>
           {/if}
-          <button class="btn" onclick={signOut} disabled={signingOut}>
-            {signingOut ? 'Signing out…' : 'Sign out and remove my data from this phone'}
-          </button>
-          <p class="muted">
-            Lost a phone? Sign out on every phone; each removes your data the next time it is online.
+          <p class="who">Signed in as <b>{churchName}</b></p>
+          <div class="acct">
+            <button class="btn" onclick={signOut} disabled={signingOut}>
+              {signingOut ? 'Signing out…' : 'Sign out'}
+            </button>
+            <p class="muted">Signing out removes your data from this phone or computer.</p>
+          </div>
+          <div class="acct">
             <button class="btn" onclick={everywhere} disabled={signingOut}>
               {sureEverywhere ? 'Sure? Sign out everywhere' : 'Sign out on all my phones'}
             </button>
-          </p>
+            <p class="muted">Lost a phone? Each phone removes your data the next time it is online.</p>
+          </div>
         </section>
       {:else}
         <section class="card">
@@ -510,6 +521,18 @@
     /* Wide content (the Register grid) scrolls inside its own box, never the whole page. */
     grid-template-columns: minmax(0, 1fr);
     min-height: 100dvh;
+  }
+  .who {
+    margin: 0 0 0.75rem;
+  }
+  .acct {
+    display: grid;
+    justify-items: start;
+    gap: 0.35rem;
+    margin-top: 0.75rem;
+  }
+  .acct p {
+    margin: 0;
   }
   .looks {
     display: grid;
