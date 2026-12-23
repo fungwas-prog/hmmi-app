@@ -951,6 +951,8 @@ export function facts(c: Card, tree: Tree, nameShown: boolean): string[] {
       if (P.length > 1) f.push(`+${P.length - 1} helping`);
     } else f.unshift(P.length === 1 ? P[0]!.name : `${P[0]!.name} + ${P.length - 1}`);
   }
+  const open = placesLeft(c);
+  if (open) f.push(`${open} ${open === 1 ? 'place' : 'places'} open`);
   const list = listOf(c);
   if (list.length) f.push(`${list.filter((i) => i.done).length}/${list.length} ticked`);
   const cost = tree.cost(c);
@@ -1199,6 +1201,23 @@ export function answerOf(c: Card, personId: string): string | null {
 export function takeOf(c: Card, personId: string): string | null {
   if (!hasPeople(c.type) || attendOn(c)) return null;
   return c.people.find((x) => x.personId === personId)?.confirmed ?? null;
+}
+
+// ---- Places people can take on a card ("we need 4 to cook") -----------------------------------
+
+/** How many more people the card asks for (0 when it asks for none, or is full or done). */
+export function placesLeft(c: Card): number {
+  if (c.done || !hasPeople(c.type)) return 0;
+  return Math.max(0, Math.floor(num(c.d.need)) - named(c).length);
+}
+/** A message to pass round: what is needed, when, and how to take a place. */
+export function wantedText(c: Card, plan: { title: string; date: string | null }, left: number): string {
+  return [
+    `We need ${left} more ${left === 1 ? 'person' : 'people'} for ${c.title} at ${plan.title}${
+      plan.date ? ` (${longDate(plan.date)})` : ''
+    }.`,
+    'To take a place: open the HMMI app, go to Planner, and tap “Take a place” under Help wanted. Or reply to this message. – HMMI',
+  ].join('\n');
 }
 
 // ---- A short list inside a card (things to pack, steps to take) -------------------------------

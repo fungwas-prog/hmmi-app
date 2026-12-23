@@ -19,6 +19,7 @@
     kwachaShort,
     liveDates,
     namesOn,
+    placesLeft,
     planState,
     asks,
     transportOf,
@@ -33,6 +34,7 @@
   import Program from './Program.svelte';
   import Ask from './Ask.svelte';
   import Budget from './Budget.svelte';
+  import Away from './Away.svelte';
   import Checkin from './Checkin.svelte';
   import AddCard from './AddCard.svelte';
   import NamePick from './NamePick.svelte';
@@ -234,7 +236,9 @@
   );
   const onAny = $derived(active.some((e) => e.tree.cards.some((c) => namesOn(c).some((x) => x.personId === data!.me))));
   const loading = $derived(helper && active.some((e) => !data!.loaded[e.plan.id]));
-  const startMine = $derived(helper && onAny && !whole);
+  // A helper with no job yet still lands on their own page when a card is asking for people.
+  const wantedAny = $derived(active.some((e) => data!.tree(e.plan).cards.some((c) => placesLeft(c) > 0)));
+  const startMine = $derived(helper && (onAny || wantedAny) && !whole);
 
   // Search: cards by name, type, people, suppliers, notes or anything typed in.
   const found = $derived.by(() => {
@@ -445,6 +449,7 @@
                 </select>
               {/if}
             </div>
+            <Away {data} />
           </div>
         {/if}
         {#if proj}

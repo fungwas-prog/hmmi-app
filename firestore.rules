@@ -661,6 +661,17 @@ service cloud.firestore {
       allow delete: if isUsher() || (isMember() && personId == myPerson());
     }
 
+    // "I'm away": the dates someone will be travelling, so that nobody is put down for a job
+    // on a day they are not here. Everyone signed in sees them; each keeps their own (ushers too).
+    match /away/{personId} {
+      allow read: if isMember();
+      allow create, update: if (isUsher() || (isMember() && personId == myPerson()))
+        && data().keys().hasOnly(['name', 'from', 'to', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && str(data().name, 120) && isDate(data().from) && isDate(data().to) && data().from <= data().to
+        && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
+      allow delete: if isUsher() || (isMember() && personId == myPerson());
+    }
+
     // Library recordings and documents (files in Cloud Storage under library/<id>/).
     // Everyone signed in reads them, leaders-only ones for leaders; Elders add, edit, remove.
     match /libraryItems/{itemId} {
@@ -897,6 +908,20 @@ service cloud.firestore {
             || (mine && before == 'approved' && st in ['approved', 'bought']
                 && ch.hasOnly(['status', 'spent', 'done', 'doneBy', 'doneAt', 'doneTime', 'requestId', 'opId', 'device', 'tapAt']));
         }
+        // A card that asks for more people (d.need): someone who sees it takes a place, adding
+        // themselves and nothing else, while a place is left. Checked on its own, before the
+        // rest (the rules have a budget of steps per request); the cheapest test comes first.
+        function takesPlace(ch) {
+          let was = resource.data.get('whoIds', []);
+          let had = resource.data.get('people', []).size();
+          return ch.hasOnly(['people', 'whoIds', 'confirmed', 'opId', 'device', 'tapAt'])
+            && resource.data.get('d', {}).get('need', 0) > had
+            && data().people is list && data().people.size() == had + 1
+            && data().whoIds is list && data().whoIds.size() == was.size() + 1
+            && data().whoIds.toSet().difference(was.toSet()) == [myPerson()].toSet()
+            && data().get('confirmed', false) is bool
+            && sees(plan(), 'tasks') && opMeta();
+        }
         function taskCreate() {
           let p = plan();
           let r = rightsIn(p);
@@ -915,7 +940,7 @@ service cloud.firestore {
         // Who may write first (cheap), then the item's shape: a merge write is checked against
         // both rules, within one budget of steps.
         allow create: if taskCreate() && task();
-        allow update: if taskUpdate(wasTask(), changed());
+        allow update: if takesPlace(changed()) || taskUpdate(wasTask(), changed());
         allow delete: if isElder() || (can(plan(), 'tasks') && wasTask() == 'proposed');
         // Quotes, receipts and photos for an item, listed here (the files are in Storage under
         // plans/<plan>/<item>/): added by those who keep the tasks or the budget, or the person

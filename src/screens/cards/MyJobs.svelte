@@ -3,6 +3,7 @@
   import Quick from './Quick.svelte';
   import AddCard from './AddCard.svelte';
   import Checklist from './Checklist.svelte';
+  import Away from './Away.svelte';
   import { can } from './can';
   import { addDays, churchDate } from '../../../shared/attendance';
   import {
@@ -10,6 +11,7 @@
     bucketOf,
     dueSoon,
     listOf,
+    placesLeft,
     takeOf,
     facts,
     hasPeople,
@@ -64,6 +66,16 @@
     })).filter((g) => g.rows.length),
   );
   const done = $derived(rows.filter((r) => r.c.done));
+  // Help wanted: cards that ask for more people, which I can see and am not on.
+  const wanted = $derived(
+    entries.flatMap((e) =>
+      data
+        .tree(e.plan)
+        .cards.filter((c) => placesLeft(c) > 0 && !namesOn(c).some((x) => x.personId === data.me))
+        .map((c) => ({ e, c, left: placesLeft(c) })),
+    ),
+  );
+  let took = $state('');
   const role = (c: Card) => namesOn(c).find((x) => x.personId === data.me)!.role;
 
   /** A person's card is named after them: to them, it is what they are down for. */
@@ -227,6 +239,35 @@
   {/if}
   {#each g.rows as r (r.e.plan.id + r.c.id)}{@render job(r)}{/each}
 {/each}
+{#if wanted.length}
+  <h2 class="lhead">Help wanted</h2>
+  {#each wanted as w (w.e.plan.id + w.c.id)}
+    <div class="myjob" data-testid="wanted">
+      <div class="phead">
+        <span class="ttl">
+          {w.c.title}<small>
+            {[w.e.plan.title, w.e.plan.date ? longDate(w.e.plan.date) : ''].filter(Boolean).join(' · ')}
+          </small>
+        </span>
+        <span class="pill warn">{w.left} {w.left === 1 ? 'place' : 'places'} open</span>
+      </div>
+      <div class="big">
+        <button
+          type="button"
+          class="btn btn-primary"
+          aria-label="Take a place: {w.c.title}"
+          onclick={() => {
+            took = w.c.title;
+            void data.take(w.e.plan, w.c);
+          }}
+        >
+          Take a place
+        </button>
+      </div>
+    </div>
+  {/each}
+{/if}
+{#if took}<div class="hint ok" role="status">You are down for {took}. It is now among your jobs.</div>{/if}
 {#if done.length}
   <details class="drawer">
     <summary>Done: {done.length}</summary>
@@ -235,3 +276,4 @@
     </div>
   </details>
 {/if}
+<Away {data} />

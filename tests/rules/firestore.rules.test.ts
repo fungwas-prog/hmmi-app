@@ -1082,6 +1082,117 @@ describe('birthdays', () => {
   });
 });
 
+describe('away dates', () => {
+  it('lets each person say when they are away; everyone signed in sees it', async () => {
+    const a = (uid: string, extra: Record<string, unknown> = {}) => ({
+      name: 'Ann Banda',
+      from: '2026-12-28',
+      to: '2027-01-03',
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+      ...meta(),
+      ...extra,
+    });
+    await assertSucceeds(setDoc(doc(member(), 'away/p-ann'), a('u-ann')));
+    await assertSucceeds(getDoc(doc(usher(), 'away/p-ann')));
+    await assertFails(getDoc(doc(anon(), 'away/p-ann')));
+    await assertFails(setDoc(doc(member(), 'away/p-other'), a('u-ann')));
+    await assertSucceeds(setDoc(doc(usher(), 'away/p-other'), a('u-usher', { name: 'Other' })));
+    // Real dates, the first not after the last, and nothing else.
+    await assertFails(setDoc(doc(member(), 'away/p-ann'), a('u-ann', { from: 'soon' })));
+    await assertFails(setDoc(doc(member(), 'away/p-ann'), a('u-ann', { from: '2027-01-05' })));
+    await assertFails(setDoc(doc(member(), 'away/p-ann'), a('u-ann', { where: 'Lusaka' })));
+    await assertSucceeds(deleteDoc(doc(member(), 'away/p-ann')));
+    await assertFails(deleteDoc(doc(member(), 'away/p-other')));
+  });
+});
+
+describe('places on a card', () => {
+  it('lets someone who sees the card take a place while one is left, and nothing more', async () => {
+    await seed('plans/pp', {
+      title: 'Overnight',
+      kind: 'event',
+      status: 'planning',
+      date: '2027-12-31',
+      open: true,
+      show: { tasks: 'everyone' },
+      members: {},
+      memberIds: [],
+    });
+    const who = (id: string, name: string) => ({ id, personId: id, name, confirmed: 'Yes', needsT: false, tAmt: null });
+    await seed('plans/pp/tasks/cook', {
+      title: 'Cooking',
+      type: 'general',
+      done: false,
+      order: 10,
+      d: { need: 2 },
+      people: [who('p-zed', 'Zed')],
+      whoIds: ['p-zed'],
+      whoOthers: [],
+    });
+    const take = (extra: Record<string, unknown> = {}) => ({
+      people: [who('p-zed', 'Zed'), who('p-ann', 'Ann Banda')],
+      whoIds: ['p-zed', 'p-ann'],
+      ...meta(),
+      ...extra,
+    });
+    const card = () => doc(member(), 'plans/pp/tasks/cook');
+    // Not with anything else changed, nor for someone else, nor in place of another.
+    await assertFails(setDoc(card(), take({ title: 'Mine' }), { merge: true }));
+    await assertFails(setDoc(card(), take({ d: { need: 9 } }), { merge: true }));
+    await assertFails(setDoc(card(), take({ whoIds: ['p-zed', 'p-other'] }), { merge: true }));
+    await assertFails(
+      setDoc(card(), take({ whoIds: ['p-ann'], people: [who('p-ann', 'Ann Banda')] }), { merge: true }),
+    );
+    await assertSucceeds(setDoc(card(), take(), { merge: true }));
+    // Full now: the next person is turned away.
+    await assertFails(
+      setDoc(
+        doc(care(), 'plans/pp/tasks/cook'),
+        {
+          people: [who('p-zed', 'Zed'), who('p-ann', 'Ann Banda'), who('p-care', 'Cy')],
+          whoIds: ['p-zed', 'p-ann', 'p-care'],
+          ...meta(),
+        },
+        { merge: true },
+      ),
+    );
+  });
+
+  it('keeps a card that is not shown to everyone closed to those outside its team', async () => {
+    await seed('plans/pq', {
+      title: 'Elders only',
+      kind: 'event',
+      status: 'planning',
+      date: '2027-12-31',
+      open: false,
+      members: {},
+      memberIds: [],
+    });
+    await seed('plans/pq/tasks/c', {
+      title: 'Cooking',
+      type: 'general',
+      done: false,
+      order: 10,
+      d: { need: 2 },
+      people: [],
+      whoIds: [],
+      whoOthers: [],
+    });
+    await assertFails(
+      setDoc(
+        doc(member(), 'plans/pq/tasks/c'),
+        {
+          people: [{ id: 'p-ann', personId: 'p-ann', name: 'Ann Banda', confirmed: 'Yes', needsT: false, tAmt: null }],
+          whoIds: ['p-ann'],
+          ...meta(),
+        },
+        { merge: true },
+      ),
+    );
+  });
+});
+
 describe('volunteer roster', () => {
   it('lets Elders keep who serves where; members only read it', async () => {
     const entry = (uid: string, extra: Record<string, unknown> = {}) => ({

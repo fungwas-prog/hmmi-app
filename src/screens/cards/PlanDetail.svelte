@@ -31,6 +31,16 @@
         .filter((x): x is string => !!x && !(x in plan.members)),
     ),
   ]);
+  // People on cards who have said they are away on the day.
+  const awayNames = $derived([
+    ...new Set(
+      tree.cards
+        .filter((c) => !c.done)
+        .flatMap((c) => namesOn(c))
+        .filter((x) => data.awayOn(x.personId, plan.date))
+        .map((x) => x.name),
+    ),
+  ]);
   const lead = $derived(Object.values(plan.members).find((m) => m.rights.includes('lead'))?.name ?? '');
   const STATUS: [string, string][] = [
     ['planning', 'Planning'],
@@ -179,6 +189,14 @@
     </div>
   {/if}
 
+  {#if awayNames.length}
+    <div class="hint" data-testid="away-on-day">
+      {awayNames.length === 1 ? `${awayNames[0]} has` : `${awayNames.length} people have`} said they are away on the day{awayNames.length >
+      1
+        ? `: ${awayNames.join(', ')}`
+        : ''}. Their jobs need someone else.
+    </div>
+  {/if}
   {#if lastTime}
     <div class="learned" data-testid="last-time">
       <b>What we learned last time</b>

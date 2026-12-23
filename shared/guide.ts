@@ -146,6 +146,12 @@ export const GUIDE: GuideTopic[] = [
       'Team and access (on a card’s Details): whoever keeps the event’s team can set up a team on any card. Its lead sees and changes everything in that item; each member sees and edits only their own cards or everything, with or without money. “View as” shows the planner as that person sees it.',
       'Who is coming? (at the top of the Planner) lists everyone asked to be there, with all their jobs. Ask in the app tells those who have it on their phone; Ask on WhatsApp opens one message to the others. When they reply, tap Said yes or Said no once: it goes on all their cards. Home reminds each person of their own jobs.',
       'Give each programme item a start time: it ends when the next one starts, and an item with no time starts when the one before it ends. Programme lays out the programme items in time order to print. On the night it shows a countdown for the item running; tick each item off and add notes as you go.',
+      'My jobs puts what needs you first: Overdue, Today, This week, Later. Asked to take a job on? Answer “Yes, I’ll do it” or “No, I can’t”. In the way of something? Tap “I’m stuck” and say what; whoever keeps the event sees it under To sort out. A card that is yours takes new cards from there too (+ Add to…); Enter adds one and waits for the next.',
+      'Help wanted (under My jobs): a card can ask for more people (People needed in all, on its Details). Anyone who can see it taps “Take a place”. Share on WhatsApp passes the request round.',
+      'A list inside a card (Details, List): things to pack or steps to take, ticked as they are done, without a card for each. Type several separated by commas.',
+      'Going to be away? (at the foot of My jobs, and under Options) Give the first and last day. Whoever plans an event on those days is told, on the event’s page and beside your name.',
+      'Options has more: Budget (each part’s cost, what is paid, what is left), Check on jobs (one WhatsApp message to each person asking “On track, or stuck?”) and Programme. On the night the Programme shows the item now, the next one, a countdown, and when the night will end at this rate; each item keeps how long it took.',
+      'After the event, its Details asks three questions: what worked, what did not, what to do differently. “Use this again” copies the event for a new date with the same cards and people, nothing ticked or paid, its dates moved, and what was learned shown at the top.',
     ],
   },
   {

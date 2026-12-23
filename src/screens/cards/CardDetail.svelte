@@ -20,6 +20,8 @@
     longDate,
     listOf,
     named,
+    placesLeft,
+    wantedText,
     normName,
     nudgeText,
     num,
@@ -295,7 +297,14 @@
       <div class="pbox" data-testid="card-person">
         <div class="phead">
           <span class="ttl">{p.name}</span>
-          <span class="pill {ix === 0 ? 'ok' : ''}">{ix === 0 ? (isProg ? 'Leading' : 'Responsible') : 'Helping'}</span>
+          <span class="pills">
+            {#if data.awayOn(p.personId, plan.date)}<span class="pill bad">Away on the day</span>{/if}
+            {#if !attendOn(c) && p.confirmed === 'Yes'}<span class="pill ok">Said yes</span>{/if}
+            {#if !attendOn(c) && p.confirmed === 'No'}<span class="pill bad">Said no</span>{/if}
+            <span class="pill {ix === 0 ? 'ok' : ''}">
+              {ix === 0 ? (isProg ? 'Leading' : 'Responsible') : 'Helping'}
+            </span>
+          </span>
         </div>
         {#if access.team && p.personId && !(p.personId in plan.members)}
           <div class="ask">
@@ -388,6 +397,40 @@
           {c.people.length ? 'Add a helper' : isProg ? 'Add the person leading' : 'Add the person responsible'}
         </label>
         <NamePick id="padd" roll={data.roll} clearOnPick onpick={addPerson} />
+      </div>
+      <div class="fld" style="margin-top:0.6rem">
+        <label for="pneed">People needed in all (optional)</label>
+        <input
+          id="pneed"
+          type="number"
+          inputmode="numeric"
+          min="0"
+          max="20"
+          style="max-width:7rem"
+          value={c.d.need ?? ''}
+          onchange={(e) => {
+            const n = Math.min(20, Math.max(0, Math.floor(Number(e.currentTarget.value) || 0)));
+            upd((x) => {
+              if (n) x.d.need = n;
+              else delete x.d.need;
+            });
+          }}
+        />
+        {#if placesLeft(c)}
+          <p class="muted" style="margin:0.3rem 0 0">
+            {placesLeft(c)}
+            {placesLeft(c) === 1 ? 'place is' : 'places are'} open: anyone who can see this card can take one in the app (Planner,
+            under “Help wanted”).
+            <a
+              class="btn sm"
+              href="https://wa.me/?text={encodeURIComponent(wantedText(c, plan, placesLeft(c)))}"
+              target="_blank"
+              rel="noopener"
+            >
+              Share on WhatsApp
+            </a>
+          </p>
+        {/if}
       </div>
       {#if !isProg && c.people.length}
         <label class="chk">

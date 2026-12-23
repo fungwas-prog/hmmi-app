@@ -93,6 +93,8 @@ export class CardsData {
   /** Asked of the Treasury and paid, card by card, for each plan whose money one may see. */
   money = $state<Record<string, Totals>>({});
   roll = $state<Map<string, { name: string; phone: string | null }>>(new Map());
+  /** Who has said they will be away, and when (by person). */
+  away = $state<Record<string, { from: string; to: string }>>({});
   /** Looking at the planner as someone else sees it (for whoever manages it). */
   as = $state<{ id: string; name: string } | null>(null);
   /** The person whose access applies: oneself, or whoever is being viewed as. */
@@ -145,6 +147,17 @@ export class CardsData {
             this.follow();
           },
           () => (this.ready = true),
+        ),
+      );
+    if (!light)
+      this.stops.push(
+        onSnapshot(
+          collection(db, 'away'),
+          (snap) =>
+            (this.away = Object.fromEntries(
+              snap.docs.map((d) => [d.id, { from: String(d.get('from') ?? ''), to: String(d.get('to') ?? '') }]),
+            )),
+          () => {},
         ),
       );
     this.stops.push(
@@ -608,6 +621,58 @@ export class CardsData {
         endTime: null,
       });
     return id;
+  }
+
+  /** Takes a place on a card that asks for more people: only adds this person to it. */
+  async take(p: PlanDoc, c: Card) {
+    if (!this.personId || c.people.some((x) => x.personId === this.personId)) return;
+    const after: Card = {
+      ...c,
+      people: [
+        ...c.people,
+        {
+          id: `r-${this.personId}`,
+          personId: this.personId,
+          name: this.nameOf(this.personId) || this.myName,
+          confirmed: 'Yes',
+          needsT: false,
+          tAmt: null,
+        },
+      ],
+    };
+    const f = taskFields(after);
+    const change = { people: f.people, whoIds: f.whoIds, confirmed: f.confirmed };
+    this.patchLocal(p.id, c.id, change);
+    await this.sync.submit({
+      path: `plans/${p.id}/tasks/${c.id}`,
+      data: change,
+      merge: true,
+      label: `${p.title}: a place on ${c.title}`,
+    });
+  }
+
+  /** Whether this person has said they are away on that day. */
+  awayOn = (personId: string | null, date: string | null) => {
+    const a = personId ? this.away[personId] : undefined;
+    return !!a && !!date && a.from <= date && date <= a.to;
+  };
+  /** Says when I am away (or, with no dates, that I am not). */
+  async setAway(from: string, to: string) {
+    if (!this.personId) return;
+    const path = `away/${this.personId}`;
+    if (!from || !to) {
+      const { [this.personId]: _gone, ...rest } = this.away;
+      this.away = rest;
+      return void (await this.sync.submit({ path, data: {}, delete: true, label: 'Away dates removed' }));
+    }
+    this.away = { ...this.away, [this.personId]: { from, to } };
+    await this.sync.submit({
+      path,
+      data: { name: (this.nameOf(this.personId) || this.myName).slice(0, 120), from, to },
+      byFields: ['updatedBy'],
+      stamp: ['updatedAt'],
+      label: 'Away dates',
+    });
   }
 
   /**

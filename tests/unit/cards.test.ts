@@ -13,6 +13,8 @@ import {
   listOf,
   listText,
   owners,
+  placesLeft,
+  wantedText,
   takeOf,
   costOf,
   editIdsFor,
@@ -479,5 +481,16 @@ describe('moving a card', () => {
     const r = freshCopy(card({ title: 'Review', done: true, d: { review: true, worked: 'The choir' } }), 365);
     expect(r.done).toBe(true);
     expect(r.d).toEqual({ review: true, worked: 'The choir', last: true });
+  });
+
+  it('counts the places still open on a card that asks for more people', () => {
+    const c = cardFrom(task({ title: 'Cooking', whoIds: ['p-joe'], d: { need: 4 } }), false, () => 'Joe Mwale');
+    expect(placesLeft(c)).toBe(3);
+    expect(facts(c, new Tree([c]), true)).toContain('3 places open');
+    expect(placesLeft({ ...c, done: true })).toBe(0);
+    expect(placesLeft(card({ title: 'Chairs' }))).toBe(0);
+    const text = wantedText(c, { title: 'Overnight', date: '2026-12-31' }, 3);
+    expect(text).toContain('We need 3 more people for Cooking at Overnight');
+    expect(text).toContain('tap “Take a place” under Help wanted');
   });
 });

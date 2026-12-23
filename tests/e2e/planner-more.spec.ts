@@ -5,7 +5,7 @@ import { grant, makeAdmin, openTab, readAll, seedPeople } from './helpers';
 // budget on one page, checking on jobs, and an event copied for next time with what was learned.
 test.beforeAll(async () => {
   await seedPeople(
-    { 'p-admin': 'Pat Admin', 'p-bw': 'Bwalya Member' },
+    { 'p-admin': 'Pat Admin', 'p-bw': 'Bwalya Member', 'p-cy': 'Cy Member' },
     {
       'people/p-bw': { name: 'Bwalya Member', kind: 'member', familyId: null, phone: '0977123456' },
       'plans/ov': {
@@ -14,8 +14,11 @@ test.beforeAll(async () => {
         status: 'planning',
         date: '2027-12-31',
         open: false,
-        members: { 'p-bw': { name: 'Bwalya Member', role: 'Helper', rights: [] } },
-        memberIds: ['p-bw'],
+        members: {
+          'p-bw': { name: 'Bwalya Member', role: 'Helper', rights: [] },
+          'p-cy': { name: 'Cy Member', role: 'Helper', rights: [] },
+        },
+        memberIds: ['p-bw', 'p-cy'],
       },
       'plans/ov/tasks/sound': {
         title: 'Sound',
@@ -38,6 +41,7 @@ test.beforeAll(async () => {
   );
   await makeAdmin('pat@example.com', 'p-admin');
   await grant('pat@example.com', 'bw@example.com', 'p-bw', ['member']);
+  await grant('pat@example.com', 'cy@example.com', 'p-cy', ['member']);
 });
 
 async function as(browser: Browser, baseURL: string | undefined, email: string): Promise<Page> {
@@ -153,4 +157,48 @@ test('the budget on one page; a review, and the event copied for next year', asy
       ];
     })
     .toEqual(['2028-12-30', 3, '2028-12-19', 300, null, true]);
+});
+
+test('a card asks for more people and someone takes a place; away dates reach whoever plans', async ({
+  browser,
+}, info) => {
+  const base = info.project.use.baseURL;
+  const pat = await as(browser, base, 'pat@example.com');
+  const sound = pat.getByTestId('card').filter({ hasText: 'Sound' }).first();
+  await sound.getByRole('button', { name: /^Sound/ }).click();
+  await sound.getByRole('button', { name: 'Details for Sound' }).click();
+  const page = pat.getByTestId('card-page');
+  await page.getByLabel('People needed in all (optional)').fill('2');
+  await page.getByLabel('People needed in all (optional)').blur();
+  await expect(page).toContainText('1 place is open');
+  const share = await page.getByRole('link', { name: 'Share on WhatsApp' }).getAttribute('href');
+  expect(decodeURIComponent(share!)).toContain('We need 1 more person for Sound at Overnight');
+
+  // Someone on the event who is not on that card sees it under Help wanted, and takes the place.
+  const cy = await as(browser, base, 'cy@example.com');
+  const want = cy.getByTestId('wanted').filter({ hasText: 'Sound' });
+  await expect(want).toContainText('1 place open');
+  await want.getByRole('button', { name: 'Take a place: Sound' }).click();
+  await expect(cy.getByRole('status').filter({ hasText: 'You are down for Sound' })).toBeVisible();
+  await expect(cy.getByTestId('my-job').filter({ hasText: 'Sound' })).toBeVisible({ timeout: 15_000 });
+  await expect(cy.getByTestId('wanted')).toHaveCount(0);
+  await expect(page.getByTestId('card-person').filter({ hasText: 'Cy Member' })).toContainText('Helping', {
+    timeout: 15_000,
+  });
+
+  // Away over the event: whoever plans it is told on the event's page.
+  await cy.getByTestId('away').locator('summary').click();
+  await cy.getByLabel('First day away').fill('2027-12-28');
+  await cy.getByLabel('Last day away').fill('2028-01-03');
+  await cy.getByTestId('away').getByRole('button', { name: 'Save' }).click();
+  await expect(cy.getByTestId('away')).toContainText('You said you are away from 28 Dec to 3 Jan');
+  await expect(page.getByTestId('card-person').filter({ hasText: 'Cy Member' })).toContainText('Away on the day', {
+    timeout: 15_000,
+  });
+  await pat.getByRole('button', { name: '← Back to planner' }).click();
+  await pat
+    .getByRole('button', { name: /^Details/ })
+    .first()
+    .click();
+  await expect(pat.getByTestId('away-on-day')).toContainText('Cy Member has said they are away on the day');
 });
