@@ -227,3 +227,30 @@ test('a card asks for more people and someone takes a place; away dates reach wh
     .click();
   await expect(pat.getByTestId('away-on-day')).toContainText('Cy Member has said they are away on the day');
 });
+
+test('to sort out: an item takes more than one person, there and then', async ({ browser }, info) => {
+  const pat = await as(browser, info.project.use.baseURL, 'pat@example.com');
+  await pat.getByRole('button', { name: /^To sort out/ }).click();
+  await pat.getByRole('button', { name: /need(s)? someone$/ }).click();
+  // (The first event's, not its copy for next year.)
+  const row = pat.getByTestId('sort-out').filter({ hasText: 'Genset' }).filter({ hasNotText: '2028' });
+  const box = row.getByRole('combobox');
+  await box.fill('Bwalya Member');
+  await box.press('Enter');
+  // It stays where it is, with the box ready for the next name.
+  await expect(row).toContainText('Sorted');
+  await expect(row.getByText('Add another person (optional)')).toBeVisible();
+  await box.fill('Cy Member');
+  await box.press('Enter');
+  await expect(row.getByTestId('quick-people')).toContainText('Bwalya Member (responsible)');
+  await expect(row.getByTestId('quick-people')).toContainText('Cy Member');
+  await expect
+    .poll(async () => {
+      const t = (await readAll('plans/ov/tasks')).find((x) => x.data.title === 'Genset');
+      return (t?.data.whoIds as string[] | undefined) ?? [];
+    })
+    .toEqual(['p-bw', 'p-cy']);
+  // One taken off again.
+  await row.getByRole('button', { name: 'Take Cy Member off Genset' }).click();
+  await expect(row.getByTestId('quick-people')).not.toContainText('Cy Member');
+});

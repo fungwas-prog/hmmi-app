@@ -358,6 +358,33 @@
 .cards .learned span {
   color: var(--c-muted);
 }
+.cards .whos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.35rem;
+}
+.cards .who {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.15rem 0.2rem 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--c-accent);
+  font-size: var(--text-sm);
+}
+.cards .who button {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background: none;
+  color: var(--c-muted);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+.cards .pbox.sorted {
+  border-color: var(--c-ok);
+}
 .cards .morejob > summary {
   cursor: pointer;
   font-size: var(--text-sm);

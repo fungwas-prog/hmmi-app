@@ -122,8 +122,15 @@
         else delete x.d.personId;
       } else x.people[ix] = { ...x.people[ix]!, personId, name, confirmed: '' };
     });
+  // Once a name is given the box stays, for the next: an item may have several people.
+  let another = $state(false);
+  const whoBox = $derived(may.edit && hasPeople(c.type) && (wants('who') || (another && (!job || job === 'who'))));
   const addFirst = (name: string, personId: string | null) =>
     name.trim() &&
+    !c.people.some((p) =>
+      personId ? p.personId === personId : p.name.trim().toLowerCase() === name.trim().toLowerCase(),
+    ) &&
+    ((another = true),
     upd((x) =>
       x.people.push({
         id: crypto.randomUUID().slice(0, 8),
@@ -133,7 +140,7 @@
         needsT: false,
         tAmt: null,
       }),
-    );
+    ));
   const fares = $derived(
     may.full && may.money && attendOn(c) && (!job || job === 'price')
       ? named(c).filter((p) => p.needsT && !num(p.tAmt))
@@ -141,7 +148,7 @@
   );
 </script>
 
-{#if (wants('who') && may.edit) || asked.length || fields.length || fares.length || (c.d.stuck && !skipMe && (!job || job === 'stuck'))}
+{#if whoBox || asked.length || fields.length || fares.length || (c.d.stuck && !skipMe && (!job || job === 'stuck'))}
   <div class="quick" data-testid="quick">
     {#if c.d.stuck && !skipMe && (!job || job === 'stuck')}
       <div class="stuckbox" data-testid="stuck">
@@ -161,9 +168,32 @@
         {/if}
       </div>
     {/if}
-    {#if wants('who') && may.edit}
+    {#if whoBox}
       <div class="fld">
-        <label for="{uid}-who">{c.type === 'program' ? 'Who is leading?' : 'Who is responsible?'}</label>
+        {#if named(c).length}
+          <!-- Who is on it so far (the first leads), each to take off again. -->
+          <div class="whos" data-testid="quick-people">
+            {#each named(c) as p, i (p.id)}
+              <span class="who">
+                {p.name}{i === 0 && named(c).length > 1 ? (c.type === 'program' ? ' (leading)' : ' (responsible)') : ''}
+                <button
+                  type="button"
+                  aria-label="Take {p.name} off {c.title}"
+                  onclick={() => upd((x) => (x.people = x.people.filter((q) => q.id !== p.id)))}
+                >
+                  ×
+                </button>
+              </span>
+            {/each}
+          </div>
+        {/if}
+        <label for="{uid}-who">
+          {named(c).length
+            ? 'Add another person (optional)'
+            : c.type === 'program'
+              ? 'Who is leading? (more than one can be added)'
+              : 'Who is responsible? (more than one can be added)'}
+        </label>
         <NamePick id="{uid}-who" roll={data.roll} clearOnPick onpick={addFirst} />
       </div>
     {/if}

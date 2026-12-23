@@ -73,6 +73,22 @@
     ),
   );
   const job = $derived(jobs.find((j) => j.key === chosen) ?? jobs[0]);
+  // A card answered here stays in view until one leaves the page: there may be more to add
+  // to it (a second person), and it should not vanish from under the finger.
+  let stay = $state<{ key: string; job: Job }[]>([]);
+  $effect(() => {
+    if (!job) return;
+    const fresh = job.rows
+      .map((r) => r.e.plan.id + r.c.id)
+      .filter((key) => !stay.some((s) => s.key === key && s.job === job.key));
+    if (fresh.length) stay = [...stay, ...fresh.map((key) => ({ key, job: job.key }))];
+  });
+  const shownJob = $derived(job?.key ?? stay.at(-1)?.job);
+  const rows = $derived(
+    all
+      .filter((r) => stay.some((s) => s.job === shownJob && s.key === r.e.plan.id + r.c.id) && !r.c.done)
+      .map((r) => ({ ...r, sorted: !(job?.rows ?? []).some((x) => x.c.id === r.c.id && x.e.plan.id === r.e.plan.id) })),
+  );
   const scopeName = $derived.by(() => {
     if (!scope) return '';
     const e = entries.find((x) => x.plan.id === scope.planId);
@@ -138,10 +154,11 @@
   {#if scope}
     <button type="button" class="btn sm" onclick={() => nav.blockers('', null)}>Show the whole planner</button>
   {/if}
-  {#each job?.rows ?? [] as r (r.e.plan.id + r.c.id)}
-    <div class="pbox" data-testid="sort-out">
+  {#each rows as r (r.e.plan.id + r.c.id)}
+    <div class="pbox" class:sorted={r.sorted} data-testid="sort-out">
       <div class="phead">
         <span class="ttl">{r.c.title}<small>{entries.length > 1 && !scope ? where(r) : inPlan(r)}</small></span>
+        {#if r.sorted}<span class="pill ok">Sorted</span>{/if}
         <button
           type="button"
           class="btn sm"
@@ -151,7 +168,7 @@
           Details ›
         </button>
       </div>
-      <Quick {data} plan={r.e.plan} tree={r.e.tree} access={r.e.access} card={r.c} job={job!.key} />
+      <Quick {data} plan={r.e.plan} tree={r.e.tree} access={r.e.access} card={r.c} job={shownJob} />
     </div>
   {/each}
 {:else if kind === 'transport'}
