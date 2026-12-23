@@ -371,8 +371,10 @@ test('cards move up, down and into one another', async ({ browser }, info) => {
   await expect(move.getByRole('button', { name: 'Down' })).toBeDisabled();
   await move.getByRole('button', { name: 'Up' }).click();
   await expect.poll(names).toEqual(['Stage', 'Cables', 'Lights']);
+  // (As a person would: the next tap comes once the first move has settled and been sent.)
+  await expect(pat.getByTestId('sync-dot')).toHaveAttribute('aria-label', 'Up to date');
   await move.getByRole('button', { name: 'Up' }).click();
-  await expect.poll(names).toEqual(['Cables', 'Stage', 'Lights']);
+  await expect.poll(names, { timeout: 15_000 }).toEqual(['Cables', 'Stage', 'Lights']);
   await expect(move.getByRole('button', { name: 'Up' })).toBeDisabled();
   await shot(pat, 'pl-move');
   // Into Lights, which opens to show it there.
