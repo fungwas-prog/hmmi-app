@@ -17,8 +17,11 @@
     if (!from || !to) return void (error = 'Choose the first and the last day you are away');
     if (to < from) return void (error = 'The last day cannot be before the first');
     if (times.length >= 6) return void (error = 'Six times away can be kept: remove one first');
-    await data.setAway([...times, { from, to }]);
+    // (The boxes are emptied at once: dates typed for the next trip while this one is being
+    // saved are not wiped.)
+    const next = [...times, { from, to }];
     from = to = '';
+    await data.setAway(next);
   }
   const span = (t: { from: string; to: string }) =>
     t.from === t.to ? shortDate(t.from) : `${shortDate(t.from)} to ${shortDate(t.to)}`;

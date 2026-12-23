@@ -915,10 +915,11 @@ service cloud.firestore {
         // rest (the rules have a budget of steps per request); the cheapest test comes first.
         function takesPlace(ch) {
           let was = resource.data.get('whoIds', []);
-          let had = resource.data.get('people', []).size();
+          // (Counted by who is on it, on the roll or by name: an older card keeps no list of people.)
+          let had = was.size() + resource.data.get('whoOthers', []).size();
           return ch.hasOnly(['people', 'whoIds', 'confirmed', 'opId', 'device', 'tapAt'])
             && resource.data.get('d', {}).get('need', 0) > had
-            && data().people is list && data().people.size() == had + 1
+            && data().people is list && data().people.size() <= 20
             && data().whoIds is list && data().whoIds.size() == was.size() + 1
             && data().whoIds.toSet().difference(was.toSet()) == [myPerson()].toSet()
             && data().get('confirmed', false) is bool
@@ -949,7 +950,7 @@ service cloud.firestore {
             && resource.data.get('d', {}).get('need', 0) > 0
             && myPerson() in was
             && data().whoIds is list && data().whoIds.toSet() == was.toSet().difference([myPerson()].toSet())
-            && data().people is list && data().people.size() == resource.data.get('people', []).size() - 1
+            && data().people is list && data().people.size() <= 20
             && data().get('confirmed', false) is bool
             && sees(plan(), 'tasks') && opMeta();
         }

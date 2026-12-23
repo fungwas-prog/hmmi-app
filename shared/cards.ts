@@ -1209,7 +1209,9 @@ export function takeOf(c: Card, personId: string): string | null {
 /** How many more people the card asks for (0 when it asks for none, or is full or done). */
 export function placesLeft(c: Card): number {
   if (c.done || !hasPeople(c.type)) return 0;
-  return Math.max(0, Math.floor(num(c.d.need)) - named(c).length);
+  // (Someone on the roll counts even where their name cannot be read by the person looking.)
+  const on = c.people.filter((p) => p.personId || normName(p.name)).length;
+  return Math.max(0, Math.floor(num(c.d.need)) - on);
 }
 /** A message to pass round: what is needed, when, and how to take a place. */
 export function wantedText(c: Card, plan: { title: string; date: string | null }, left: number): string {
