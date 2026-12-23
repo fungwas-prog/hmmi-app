@@ -287,7 +287,9 @@
         {playing ? '■ Stop' : loading ? 'Loading…' : '▶ Play'}
       </button>
       <span class="part" aria-live="polite">{part}</span>
-      <button class="btn small" onclick={() => (open = !open)} aria-expanded={open}>Settings</button>
+      <button class="btn small" onclick={() => (open = !open)} aria-expanded={open}>
+        Settings {open ? '▴' : '▾'}
+      </button>
     </div>
     {#if dj}
       {@const mine = dj.likeOf(entry)}

@@ -63,9 +63,9 @@
       ),
   );
   const LABEL: Record<AssetFilter, string> = {
+    all: 'All',
     attention: 'Needs attention',
     planned: 'Planned',
-    all: 'All',
     disposed: 'Disposed',
   };
 
@@ -291,7 +291,7 @@
     {#if can}<button class="btn btn-primary fab" onclick={() => openItem(null)}>+ Add item</button>{/if}
   </div>
   <input class="search" type="search" bind:value={q} placeholder="Search items, places…" aria-label="Search items" />
-  <p class="muted">
+  <p class="muted" style="margin:0">
     Practical help people ask of the Deacons (setting up, repairs, transport, cleaning) comes under Care.
   </p>
 

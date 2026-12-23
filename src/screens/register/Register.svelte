@@ -816,12 +816,13 @@
     padding-top: 0.5rem;
     padding-bottom: 0.3rem;
   }
+  /* (Plain text, not the colour of things that answer a tap.) */
   .totals th {
-    color: var(--c-brand);
+    color: var(--c-text);
   }
   .totals td {
-    font-weight: 600;
-    color: var(--c-brand);
+    font-weight: 700;
+    color: var(--c-text);
     font-variant-numeric: tabular-nums;
   }
   .totals td.zero {

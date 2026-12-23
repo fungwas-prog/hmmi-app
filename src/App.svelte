@@ -10,6 +10,8 @@
 
 {#if session.current.status === 'loading'}
   <main class="center" aria-busy="true">
+    <!-- (The crest, as on the sign-in page that may follow: the screen does not jump.) -->
+    <img src="/logo-256.png" alt="" width="96" height="96" style="border-radius:50%;background:#fff" />
     <p>{sessionStorage.getItem('hmmi:wiping') ? 'Signing out…' : 'Opening…'}</p>
   </main>
 {:else if session.current.status === 'signed-out'}
@@ -24,6 +26,8 @@
   .center {
     display: grid;
     place-items: center;
+    align-content: center;
+    gap: 0.75rem;
     min-height: 100dvh;
     color: var(--c-muted);
   }

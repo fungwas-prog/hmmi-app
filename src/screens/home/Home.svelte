@@ -501,7 +501,7 @@
                 <option value="">Month</option>
                 {#each MONTHS as m, i (m)}<option value={String(i + 1)}>{m}</option>{/each}
               </select>
-              <button class="btn small" disabled={!myDay || !myMonth}>Save</button>
+              <button class="btn" disabled={!myDay || !myMonth}>Save</button>
             </div>
           </form>
         {/if}

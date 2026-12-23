@@ -265,7 +265,7 @@
         {#each topics as t (t.topic)}
           <li>
             <button class="row" onclick={() => (topic = t.topic)}>
-              <span>{t.topic}</span> <small>{t.count}</small>
+              <span>{t.topic}</span> <small>{t.count} ›</small>
             </button>
           </li>
         {/each}
@@ -317,6 +317,10 @@
   .hymns {
     max-width: var(--measure-read);
     margin: 0 auto 5rem;
+  }
+  .book {
+    display: block;
+    margin-bottom: 0.5rem;
   }
   .book select,
   .search input {

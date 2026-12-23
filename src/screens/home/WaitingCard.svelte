@@ -214,6 +214,7 @@
     font-size: var(--text-lg);
   }
   .badge {
+    font-variant-numeric: lining-nums tabular-nums;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -255,10 +256,13 @@
   li:first-child .line {
     border-top: 0;
   }
+  /* (One plain face in every look, so the arrow keeps its shape and height.) */
   .go {
     margin-left: auto;
     color: var(--c-muted);
-    font-size: 1.3rem;
+    font:
+      400 1.3rem/1 system-ui,
+      sans-serif;
   }
   .news .line {
     color: var(--c-ok);

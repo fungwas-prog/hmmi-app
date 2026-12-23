@@ -389,6 +389,7 @@
   }
   .kpis {
     display: grid;
+    max-width: 36rem;
     gap: 0.5rem;
     grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   }

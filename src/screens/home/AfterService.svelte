@@ -187,10 +187,13 @@
     border-color: var(--c-ok);
     color: var(--c-ok);
   }
+  /* (One plain face in every look, so the arrow keeps its shape and height.) */
   .go {
     margin-left: auto;
     color: var(--c-muted);
-    font-size: 1.3rem;
+    font:
+      400 1.3rem/1 system-ui,
+      sans-serif;
   }
   .link {
     border: 0;
