@@ -105,6 +105,8 @@ export class CardsData {
   private moneyStops = new Map<string, Unsubscribe>();
   private recent = new Map<string, { change: Record<string, unknown>; at: number }>();
   private settle = new Map<string, ReturnType<typeof setTimeout>>();
+  /** When a card of each plan was last changed here. */
+  private patched = new Map<string, number>();
   readonly elder: boolean;
 
   constructor(
@@ -221,11 +223,15 @@ export class CardsData {
               // My own change of a moment ago is shown over what arrives (its echo may be an
               // older one). Once that moment has passed, what the church holds is shown: so a
               // change someone else made just after mine is not hidden until the next one.
-              const again = () => {
+              const got = Date.now();
+              const again = (first = false) => {
                 clearTimeout(this.settle.get(id));
+                // (Nothing has arrived since my last change here: it stays as I left it.)
+                if (!first && (this.patched.get(id) ?? 0) > got)
+                  return void this.settle.set(id, setTimeout(again, 4200));
                 if (show()) this.settle.set(id, setTimeout(again, 4200));
               };
-              again();
+              again(true);
             },
             () => (this.loaded = { ...this.loaded, [id]: true }),
           ),
@@ -425,6 +431,7 @@ export class CardsData {
   private patchLocal(planId: string, id: string, change: Record<string, unknown>) {
     // Kept for a few seconds, so that the server's echo of an earlier change does not undo it on screen.
     const key = `${planId}/${id}`;
+    this.patched.set(planId, Date.now());
     this.recent.set(key, { change: { ...(this.recent.get(key)?.change ?? {}), ...change }, at: Date.now() });
     const cur = this.tasks[planId];
     if (!cur) return;
