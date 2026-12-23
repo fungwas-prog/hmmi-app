@@ -254,7 +254,8 @@ describe('cards', () => {
     expect(say('night')).toBe('1 to sort out');
     expect(say('mix')).toBe('To do');
     expect(say('snd')).toBe('1 to do');
-    expect(say('bulbs')).toBe('No quantity +1');
+    // Two days off: said first, with how many things it still lacks.
+    expect(say('bulbs')).toBe('Due in 2 days +2');
     expect(planState(tree, today)?.text).toBe('1 overdue');
     // Sent out: no longer late.
     const sent = new Tree([{ ...tree.byId.get('radio')!, d: { channel: 'Radio', goDate: '2026-12-21', sent: true } }]);

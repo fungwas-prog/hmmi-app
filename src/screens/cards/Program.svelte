@@ -45,7 +45,13 @@
   function setDone(id: string, on: boolean) {
     upd(id, (x) => {
       x.done = on;
-      if (!on) x.doneTime = null;
+      // How long it really took, for next time (when its timer was started).
+      const from = Number(x.d.startedAt) || 0;
+      if (on && from) x.d.took = Math.max(1, Math.round((Date.now() - from) / 60000));
+      if (!on) {
+        x.doneTime = null;
+        delete x.d.took;
+      }
     });
     if (on) {
       const ix = p!.items.findIndex((i) => i.id === id);
@@ -111,6 +117,21 @@
   const running = $derived(p?.items.find((i) => !i.done) ?? null);
   const doneN = $derived(p?.items.filter((i) => i.done).length ?? 0);
   const left = $derived(running && running.started ? running.mins * 60 - (now - running.started) / 1000 : null);
+  // What comes after the item now running, and when the night will end at this rate.
+  const after = $derived(running && p ? p.items.slice(p.items.indexOf(running) + 1).filter((i) => !i.done) : []);
+  const finish = $derived.by(() => {
+    if (!running || !p || !(running.started || doneN)) return null;
+    const cur = running.started && running.mins ? Math.max(0, left!) : running.mins * 60;
+    const at = new Date(now + (cur + after.reduce((a, i) => a + i.mins, 0) * 60) * 1000);
+    const hm = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lusaka' });
+    const last = p.items.at(-1)!;
+    if (last.start === null || !last.mins) return { hm, late: null };
+    const [h, m] = hm.split(':').map(Number);
+    let late = (h! * 60 + m! - (last.start + last.mins)) % 1440;
+    if (late > 720) late -= 1440;
+    if (late <= -720) late += 1440;
+    return { hm, late };
+  });
   const gaps = $derived(p?.items.filter((i) => !i.time || !i.mins || !i.by).length ?? 0);
 </script>
 
@@ -227,6 +248,24 @@
               .filter(Boolean)
               .join(' · ')}
           </small>
+          {#if after.length}
+            <small data-testid="then">
+              Then: {after[0]!.title}{after[0]!.by ? `, ${after[0]!.by}` : ''}{after[0]!.mins
+                ? ` (${after[0]!.mins} min)`
+                : ''}
+            </small>
+          {/if}
+          {#if finish}
+            <small data-testid="finish" class:plate={(finish.late ?? 0) > 2}>
+              Expected finish {finish.hm}{finish.late === null
+                ? ''
+                : finish.late > 2
+                  ? ` · ${hoursMinutes(finish.late)} late`
+                  : finish.late < -2
+                    ? ` · ${hoursMinutes(-finish.late)} early`
+                    : ' · on time'}
+            </small>
+          {/if}
         </div>
         <div class="pcd-right">
           <div class="pcd-time" role="timer">
@@ -297,7 +336,11 @@
               <strong>{it.title}</strong>
               {#if live && doneN && running?.id === it.id}<span class="pnext">Next</span>{/if}
               {#each it.subs as s (s)}<small>{s}</small>{/each}
-              {#if it.done && it.doneAt}<small class="pdoneat">Done at {it.doneAt}</small>{/if}
+              {#if it.done && it.doneAt}
+                <small class="pdoneat">
+                  Done at {it.doneAt}{it.took ? ` · took ${it.took} min${it.mins ? ` (planned ${it.mins})` : ''}` : ''}
+                </small>
+              {/if}
               {#if noteFor === it.id}
                 <div class="pnotebox">
                   <textarea
@@ -377,6 +420,10 @@
   }
   .pcd-right {
     text-align: right;
+  }
+  .pcd small.plate {
+    opacity: 1;
+    font-weight: 700;
   }
   .pcd-time {
     font-size: 2.3rem;

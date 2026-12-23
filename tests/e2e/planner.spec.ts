@@ -170,6 +170,8 @@ test('an event as cards: details, blockers, money, the program on the night', as
   await expect(pat.getByTestId('countdown')).toContainText('Up next');
   await pat.getByTestId('countdown').getByRole('button', { name: 'Start' }).click();
   await expect(pat.getByTestId('countdown')).toContainText('left');
+  // When the night will end at this rate, beside what was planned.
+  await expect(pat.getByTestId('finish')).toContainText(/Expected finish \d\d:\d\d/);
   await shot(pat, 'pl-4-program');
   await sheet.getByRole('button', { name: 'Cross out: Opening prayer' }).click();
   await expect(sheet.getByTestId('program-item')).toContainText('Done at');

@@ -336,6 +336,20 @@
 .cards .find .btn {
   flex: none;
 }
+.cards .when {
+  margin: 0.9rem 0 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--c-muted);
+}
+.cards .when.bad {
+  color: var(--c-bad);
+}
+.cards .when span {
+  font-weight: 500;
+}
 .cards .myjob {
   background: var(--c-surface);
   border: 1px solid var(--c-border);

@@ -813,6 +813,13 @@ export function liveDates(c: Card, tree: Tree): CardDate[] {
   const label = CARD_TYPES[c.type].fields.find((f) => f.k === DUE_KEY[c.type])?.l;
   return cardDates(c, tree).filter((x) => x.own || (!met && !(below && x.label === label)));
 }
+/** "Due today", "Due tomorrow" or "Due in 2 days" for a deadline that is close ('' otherwise). */
+export function dueSoon(c: Card, tree: Tree, today: string): string {
+  const x = liveDates(c, tree).find((d) => !d.own && d.label !== 'Start date' && d.date >= today);
+  if (!x) return '';
+  const days = Math.round((Date.parse(`${x.date}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86400000);
+  return days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : days === 2 ? 'Due in 2 days' : '';
+}
 /** A deadline that has gone by with the card not done ('' when none has). */
 export function overdueSince(c: Card, tree: Tree, today: string): string {
   return liveDates(c, tree).find((x) => !x.own && x.label !== 'Start date' && x.date < today)?.date ?? '';
@@ -831,6 +838,8 @@ export function stateOf(c: Card, tree: Tree, today: string): State {
     const bl = tree.blockers(c);
     const no = bl.find((b) => jobOf(b) === 'declined');
     if (no) return { text: no, tone: 'bad' };
+    const soon = dueSoon(c, tree, today);
+    if (soon) return { text: soon + (bl.length ? ` +${bl.length}` : ''), tone: 'warn' };
     if (bl.length) return { text: bl[0]! + (bl.length > 1 ? ` +${bl.length - 1}` : ''), tone: 'warn' };
     if (r.bal > 0) return owed;
     return c.type === 'general' ? { text: 'To do', tone: '' } : { text: 'Ready', tone: 'ok' };
@@ -1096,6 +1105,8 @@ export interface ProgramItem {
   doneAt: string;
   note: string;
   started: number;
+  /** How long it really took on the night, in minutes (0 when not timed). */
+  took: number;
 }
 /** The plan's program items in time order (an overnight program runs on past midnight). */
 export function program(tree: Tree): {
@@ -1133,6 +1144,7 @@ export function program(tree: Tree): {
         doneAt: c.doneTime ?? '',
         note: String(c.d.runNote ?? ''),
         started: num(c.d.startedAt),
+        took: num(c.d.took),
       };
     });
   const night =

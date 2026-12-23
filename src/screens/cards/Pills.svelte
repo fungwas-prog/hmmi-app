@@ -1,7 +1,7 @@
 <script lang="ts">
   /** A card's tags: what is missing (yellow), what is owed or declined (red), or Ready (green). */
   import { churchDate } from '../../../shared/attendance';
-  import { CARD_TYPES, kwachaShort, overdueSince, type Card, type Tree } from '../../../shared/cards';
+  import { CARD_TYPES, dueSoon, kwachaShort, overdueSince, type Card, type Tree } from '../../../shared/cards';
 
   let {
     tree,
@@ -17,6 +17,7 @@
   const inside = $derived(tree.walk(card.id).filter((k) => tree.blockers(tree.byId.get(k)!).length).length);
   const below = $derived(`${inside} to sort out inside`);
   const late = $derived(!!overdueSince(card, tree, churchDate(Date.now())));
+  const soon = $derived(late ? '' : dueSoon(card, tree, churchDate(Date.now())));
   const ready = $derived(
     !late &&
       !card.done &&
@@ -28,6 +29,7 @@
 </script>
 
 {#if late}<span class="pill bad">Overdue</span>{/if}
+{#if soon}<span class="pill warn">{soon}</span>{/if}
 {#each shown as b (b)}<span class="pill {/eclined$/.test(b) ? 'bad' : 'warn'}">{b}</span>{/each}
 {#if !full && own.length > 2}<span class="pill warn">+{own.length - 2} more</span>{/if}
 {#if r.below}

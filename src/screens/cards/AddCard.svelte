@@ -29,6 +29,7 @@
 
   function start() {
     adding = true;
+    added = 0;
     title = '';
     personId = null;
     error = '';
@@ -42,11 +43,23 @@
     const g = guessType(title);
     type = g && hasPeople(g) ? g : hasPeople(defType) ? defType : 'general';
   }
-  function submit() {
+  // How many were added without closing the row (said beside it).
+  let added = $state(0);
+  /** Adds the card. `more`: the row stays for the next name, so a list is typed in one go. */
+  function submit(more = false) {
     const v = title.trim();
-    if (!v) return void (error = isPerson ? 'Choose or type the person’s name first' : 'Enter a card name first');
+    if (!v) {
+      // (Enter on an empty box after adding some: finished.)
+      if (more && added) return void (adding = false);
+      return void (error = isPerson ? 'Choose or type the person’s name first' : 'Enter a card name first');
+    }
     onadd(v, type, isPerson ? personId : null);
-    adding = false;
+    if (!more) return void (adding = false);
+    added++;
+    title = '';
+    personId = null;
+    touched = false;
+    queueMicrotask(() => document.getElementById(`add-${key}`)?.focus());
   }
 </script>
 
@@ -77,7 +90,8 @@
         maxlength="200"
         oninput={guess}
         onkeydown={(e) => {
-          if (e.key === 'Enter') submit();
+          // Enter adds it and waits for the next name.
+          if (e.key === 'Enter') submit(true);
           if (e.key === 'Escape') adding = false;
         }}
       />
@@ -85,8 +99,12 @@
     <select bind:value={type} aria-label="Card type" onchange={() => (touched = true)}>
       {#each TYPE_KEYS as k (k)}<option value={k}>{CARD_TYPES[k].label}</option>{/each}
     </select>
-    <button type="button" class="btn btn-primary sm" onclick={submit}>Add</button>
-    <button type="button" class="btn sm" onclick={() => (adding = false)}>Cancel</button>
+    <button type="button" class="btn btn-primary sm" onclick={() => submit()}>Add</button>
+    <button type="button" class="btn sm" onclick={() => submit(true)} aria-label="Add this and type another">
+      Add more
+    </button>
+    <button type="button" class="btn sm" onclick={() => (adding = false)}>{added ? 'Finished' : 'Cancel'}</button>
+    {#if added}<div class="hint ok" role="status">{added} added. Type the next, or tap Finished.</div>{/if}
     {#if error}<div class="err" role="alert">{error}</div>{/if}
   {/if}
 </div>

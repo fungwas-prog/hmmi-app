@@ -180,6 +180,16 @@ test('the person responsible for a card adds cards to it', async ({ browser }, i
 
   const bw = await open('bw@example.com');
   // A helper lands on their own jobs; the cards are one tap away.
+  // From My jobs: her card takes new cards as fast as she types them (Enter adds, and waits for the next).
+  const mine = bw.getByTestId('my-job').filter({ hasText: 'Order of service' });
+  await mine.getByRole('button', { name: '+ Add to Order of service' }).click();
+  for (const t of ['Welcome', 'Announcements']) {
+    await bw.getByLabel('New card name').fill(t);
+    await bw.getByLabel('New card name').press('Enter');
+  }
+  await expect(mine.getByRole('status')).toContainText('2 added');
+  await mine.getByRole('button', { name: 'Finished' }).click();
+  await expect(mine.getByRole('button', { name: '2 cards inside ›' })).toBeVisible();
   await bw.getByRole('button', { name: 'See the event as cards ›' }).click();
   const order = bw.getByTestId('card').filter({ hasText: 'Order of service' }).first();
   await expect(order).toBeVisible();

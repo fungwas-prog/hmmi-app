@@ -1,10 +1,13 @@
 <script lang="ts">
   /** One person's own cards, the soonest first, with large buttons: am I coming, is it done. */
   import Quick from './Quick.svelte';
+  import AddCard from './AddCard.svelte';
   import { can } from './can';
-  import { churchDate } from '../../../shared/attendance';
+  import { addDays, churchDate } from '../../../shared/attendance';
   import {
     answerOf,
+    bucketOf,
+    dueSoon,
     facts,
     hasPeople,
     liveDates,
@@ -42,6 +45,21 @@
       .sort((a, b) => a.at.localeCompare(b.at)),
   );
   const todo = $derived(rows.filter((r) => !r.c.done));
+  // What needs me now comes first: overdue, today, this week, then the rest.
+  const weekOn = addDays(today, 7);
+  const WHEN = [
+    ['overdue', 'Overdue'],
+    ['today', 'Today'],
+    ['week', 'This week'],
+    ['later', 'Later'],
+  ] as const;
+  const groups = $derived(
+    WHEN.map(([k, label]) => ({
+      k,
+      label,
+      rows: todo.filter((r) => (r.at === '9' ? 'later' : bucketOf(r.at, today, weekOn)) === k),
+    })).filter((g) => g.rows.length),
+  );
   const done = $derived(rows.filter((r) => r.c.done));
   const role = (c: Card) => namesOn(c).find((x) => x.personId === data.me)!.role;
 
@@ -77,7 +95,10 @@
         </small>
       </span>
       {#if r.late}<span class="pill bad">Overdue since {longDate(r.late)}</span>
-      {:else if r.next && !r.c.done}<span class="pill">{longDate(r.next.date)}</span>{/if}
+      {:else if r.next && !r.c.done}
+        {@const soon = dueSoon(r.c, r.e.tree, today)}
+        <span class="pill" class:warn={!!soon}>{soon || longDate(r.next.date)}</span>
+      {/if}
     </div>
     {#if !r.c.done && say !== null}
       <div class="big" role="group" aria-label="Will you be there? {nameOf(r)}">
@@ -126,11 +147,32 @@
         Details ›
       </button>
     </div>
+    <!-- Mine to flesh out: cards are added inside it from here. -->
+    {#if !r.c.done && r.may.full && hasPeople(r.c.type)}
+      <AddCard
+        key="mine-{r.e.plan.id}-{r.c.id}"
+        defType={r.c.type === 'program' || r.c.role === 'programme' ? 'program' : 'general'}
+        into={r.c.title}
+        roll={data.roll}
+        onadd={(title, type, pid) => void data.add(r.e.plan, r.c.id, title, type, pid ? { d: { personId: pid } } : {})}
+      />
+      {#if r.e.tree.kids(r.c.id).length}
+        <button type="button" class="btn sm btn-quiet" onclick={() => nav.details(r.e.plan.id, r.c.id)}>
+          {r.e.tree.kids(r.c.id).length}
+          {r.e.tree.kids(r.c.id).length === 1 ? 'card' : 'cards'} inside ›
+        </button>
+      {/if}
+    {/if}
   </div>
 {/snippet}
 
 <h2 class="lhead">{todo.length ? `My jobs: ${todo.length}` : 'My jobs: nothing left to do'}</h2>
-{#each todo as r (r.e.plan.id + r.c.id)}{@render job(r)}{/each}
+{#each groups as g (g.k)}
+  {#if groups.length > 1 || g.k !== 'later'}
+    <h3 class="when" class:bad={g.k === 'overdue'}>{g.label} <span>{g.rows.length}</span></h3>
+  {/if}
+  {#each g.rows as r (r.e.plan.id + r.c.id)}{@render job(r)}{/each}
+{/each}
 {#if done.length}
   <details class="drawer">
     <summary>Done: {done.length}</summary>
