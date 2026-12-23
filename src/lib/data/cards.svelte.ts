@@ -105,7 +105,7 @@ export class CardsData {
   private stops: Unsubscribe[] = [];
   private planStops = new Map<string, Unsubscribe>();
   private moneyStops = new Map<string, Unsubscribe>();
-  private recent = new Map<string, { change: Record<string, unknown>; at: number }>();
+  private recent = new Map<string, { change: Record<string, unknown>; at: number; waiting: number }>();
   private settle = new Map<string, ReturnType<typeof setTimeout>>();
   /** Cards added here that the church's copy has not shown yet (dropped after a while if it never does). */
   private fresh = new Map<string, { task: PlanTask & Record<string, unknown>; at: number }>();
@@ -372,7 +372,7 @@ export class CardsData {
     Object.assign(change, extra);
     if (!Object.keys(change).length) return;
     this.patchLocal(p.id, after.id, change);
-    await this.sync.submit({
+    await this.put({
       path: `plans/${p.id}/tasks/${after.id}`,
       data: change,
       merge: true,
@@ -396,7 +396,7 @@ export class CardsData {
         }
       : null;
     this.patchLocal(p.id, id, { team: data });
-    await this.sync.submit({
+    await this.put({
       path: `plans/${p.id}/tasks/${id}`,
       data: { team: data },
       merge: true,
@@ -417,7 +417,7 @@ export class CardsData {
       ...p.members,
       ...Object.fromEntries(missing.map((pid) => [pid, { name: this.nameOf(pid).slice(0, 120), role, rights: [] }])),
     };
-    await this.sync.submit({
+    await this.put({
       path: `plans/${p.id}`,
       data: { members, memberIds: Object.keys(members) },
       merge: true,
@@ -445,7 +445,7 @@ export class CardsData {
       const want = editIdsFor(tree, k);
       if (JSON.stringify(want) === JSON.stringify(c.editIds)) continue;
       this.patchLocal(p.id, k, { editIds: want });
-      await this.sync.submit({
+      await this.put({
         path: `plans/${p.id}/tasks/${k}`,
         data: { editIds: want },
         merge: true,
@@ -453,9 +453,26 @@ export class CardsData {
       });
     }
   }
+  /**
+   * Sends a change. One to a card shown here already (patchLocal) stays on screen until it has
+   * been handed over, however long the phone takes, and for a moment after.
+   */
+  private async put(input: Parameters<SyncEngine['submit']>[0]) {
+    try {
+      return await this.sync.submit(input);
+    } finally {
+      const m = /^plans\/([^/]+)\/tasks\/([^/]+)$/.exec(input.path);
+      const r = m ? this.recent.get(`${m[1]}/${m[2]}`) : undefined;
+      if (r && r.waiting > 0) {
+        r.waiting--;
+        r.at = Date.now();
+      }
+    }
+  }
   private stillRecent(key: string): Record<string, unknown> {
     const r = this.recent.get(key);
     if (!r) return {};
+    if (r.waiting > 0) return r.change;
     if (Date.now() - r.at > 4000) {
       this.recent.delete(key);
       return {};
@@ -467,7 +484,12 @@ export class CardsData {
     // Kept for a few seconds, so that the server's echo of an earlier change does not undo it on screen.
     const key = `${planId}/${id}`;
     this.patched.set(planId, Date.now());
-    this.recent.set(key, { change: { ...(this.recent.get(key)?.change ?? {}), ...change }, at: Date.now() });
+    const was = this.recent.get(key);
+    this.recent.set(key, {
+      change: { ...(was?.change ?? {}), ...change },
+      at: Date.now(),
+      waiting: (was?.waiting ?? 0) + 1,
+    });
     const cur = this.tasks[planId];
     if (!cur) return;
     this.tasks = {
@@ -523,7 +545,7 @@ export class CardsData {
     this.patched.set(p.id, Date.now());
     this.fresh.set(`${p.id}/${id}`, { task: fresh, at: Date.now() });
     this.loaded = { ...this.loaded, [p.id]: true };
-    await this.sync.submit({ path: `plans/${p.id}/tasks/${id}`, data, label: `${p.title}: ${title}` });
+    await this.put({ path: `plans/${p.id}/tasks/${id}`, data, label: `${p.title}: ${title}` });
     return id;
   }
 
@@ -544,7 +566,7 @@ export class CardsData {
     // All shown at once, then sent.
     for (const x of changes) this.patchLocal(p.id, x.id, x.change);
     for (const x of changes)
-      await this.sync.submit({
+      await this.put({
         path: `plans/${p.id}/tasks/${x.id}`,
         data: x.change,
         merge: true,
@@ -562,7 +584,7 @@ export class CardsData {
     this.patched.set(p.id, Date.now());
     for (const x of ids) this.fresh.delete(`${p.id}/${x}`);
     for (const x of ids)
-      await this.sync.submit({
+      await this.put({
         path: `plans/${p.id}/tasks/${x}`,
         data: {},
         delete: true,
@@ -573,7 +595,7 @@ export class CardsData {
   /** The event or project itself. */
   async savePlan(p: PlanDoc, change: Partial<PlanDoc>) {
     if ('date' in change && !change.date) (change as Record<string, unknown>).date = null;
-    await this.sync.submit({
+    await this.put({
       path: `plans/${p.id}`,
       data: change,
       merge: true,
@@ -585,7 +607,7 @@ export class CardsData {
     // A cancelled event leaves Home and Check-In; put back on, it returns.
     if (next.kind === 'event' && next.status === 'cancelled') {
       if (this.elder)
-        await this.sync.submit({
+        await this.put({
           path: `activities/${planActivityId(p.id)}`,
           data: {},
           delete: true,
@@ -612,7 +634,7 @@ export class CardsData {
   }) {
     const id = crypto.randomUUID().slice(0, 12);
     const leadId = f.leadId ?? this.personId;
-    await this.sync.submit({
+    await this.put({
       path: `plans/${id}`,
       data: {
         kind: f.kind,
@@ -668,7 +690,7 @@ export class CardsData {
     const f = taskFields(after);
     const change = { people: f.people, whoIds: f.whoIds, confirmed: f.confirmed };
     this.patchLocal(p.id, c.id, change);
-    await this.sync.submit({
+    await this.put({
       path: `plans/${p.id}/tasks/${c.id}`,
       data: change,
       merge: true,
@@ -690,10 +712,10 @@ export class CardsData {
     if (!list.length) {
       const { [this.personId]: _gone, ...rest } = this.away;
       this.away = rest;
-      return void (await this.sync.submit({ path, data: {}, delete: true, label: 'Away dates removed' }));
+      return void (await this.put({ path, data: {}, delete: true, label: 'Away dates removed' }));
     }
     this.away = { ...this.away, [this.personId]: list };
-    await this.sync.submit({
+    await this.put({
       path,
       data: {
         name: (this.nameOf(this.personId) || this.myName).slice(0, 120),
@@ -714,7 +736,7 @@ export class CardsData {
     const f = taskFields(after);
     const change = { people: f.people, whoIds: f.whoIds, confirmed: f.confirmed };
     this.patchLocal(p.id, c.id, change);
-    await this.sync.submit({
+    await this.put({
       path: `plans/${p.id}/tasks/${c.id}`,
       data: change,
       merge: true,
@@ -731,7 +753,7 @@ export class CardsData {
     const day = (d: string) => Date.parse(`${d}T12:00:00Z`);
     const days = p.date && f.date ? Math.round((day(f.date) - day(p.date)) / 86400000) : 0;
     const title = f.title.trim().slice(0, 120);
-    await this.sync.submit({
+    await this.put({
       path: `plans/${id}`,
       data: {
         kind: p.kind,
@@ -756,7 +778,7 @@ export class CardsData {
     const ids = Object.fromEntries(tree.cards.map((c) => [c.id, crypto.randomUUID().replaceAll('-', '').slice(0, 16)]));
     for (const old of tree.cards) {
       const c = freshCopy(old, days);
-      await this.sync.submit({
+      await this.put({
         path: `plans/${id}/tasks/${ids[old.id]}`,
         data: {
           ...taskFields(c),
@@ -795,7 +817,7 @@ export class CardsData {
     const rid = requestNumber(date);
     const under = tree.kids(id).length > 0;
     const purpose = `${p.title}: ${c.title}${under ? ' and the cards under it' : ''}`.slice(0, 200);
-    await this.sync.submit({
+    await this.put({
       path: `expenseRequests/${rid}`,
       data: {
         purpose,
@@ -816,7 +838,7 @@ export class CardsData {
       stamp: ['createdAt'],
       label: `Request ${rid}: ${c.title}`,
     });
-    await this.sync.submit({
+    await this.put({
       path: `plans/${p.id}/tasks/${id}`,
       data: { requestId: rid },
       merge: true,
