@@ -2,7 +2,7 @@
   /** The event or project itself: its name, date, venue and theme, its team, and its cards. */
   import AddCard from './AddCard.svelte';
   import TeamSheet from '../planner/TeamSheet.svelte';
-  import { CARD_TYPES, kwachaShort, namesOn, stateOf, type Tree } from '../../../shared/cards';
+  import { CARD_TYPES, kwachaShort, namesOn, stateOf, type Card, type Tree } from '../../../shared/cards';
   import { churchDate } from '../../../shared/attendance';
   import type { PlanDoc } from '../../../shared/planner';
   import type { Access, CardsData } from '../../lib/data/cards.svelte';
@@ -40,6 +40,42 @@
   ];
   function set(change: Partial<PlanDoc>) {
     void data.savePlan(plan, change);
+  }
+
+  // After the event: three short answers, kept on a card of their own (and carried into a copy).
+  const REVIEW = [
+    ['worked', 'What worked well?'],
+    ['didnt', 'What did not work?'],
+    ['change', 'What should we do differently next time?'],
+  ] as const;
+  const lastTime = $derived(tree.cards.find((c) => c.d.review && c.d.last));
+  const review = $derived(tree.cards.find((c) => c.d.review && !c.d.last));
+  const past = $derived(plan.status === 'done' || (!!plan.date && plan.date < today));
+  function learn(k: string, v: string) {
+    const text = v.trim().slice(0, 500);
+    if (!review) {
+      if (text)
+        void data.add(plan, null, 'Review: what we learned', 'general', { done: true, d: { review: true, [k]: text } });
+      return;
+    }
+    const after: Card = { ...review, d: { ...review.d }, people: [] };
+    if (text) after.d[k] = text;
+    else delete after.d[k];
+    void data.save(plan, review, after);
+  }
+
+  // The same again for a new date.
+  let copyName = $state('');
+  let copyDate = $state('');
+  let copying = $state(false);
+  let copied = $state('');
+  async function copy() {
+    if (!copyName.trim()) return;
+    copying = true;
+    await data.copyPlan(plan, tree, { title: copyName, date: copyDate });
+    copying = false;
+    copied = copyName.trim();
+    copyName = copyDate = '';
   }
 </script>
 
@@ -143,6 +179,15 @@
     </div>
   {/if}
 
+  {#if lastTime}
+    <div class="learned" data-testid="last-time">
+      <b>What we learned last time</b>
+      {#each REVIEW as [k, q] (k)}
+        {#if lastTime.d[k]}<p><span>{q}</span> {lastTime.d[k]}</p>{/if}
+      {/each}
+    </div>
+  {/if}
+
   <h3>Team and access</h3>
   <p class="muted">
     The team lead and Elders change everything. Each person on the team has a role and what they may change; anyone
@@ -164,6 +209,49 @@
         Let them see their own cards
       </button>
     </div>
+  {/if}
+
+  {#if access.edit}
+    <details class="drawer" open={past && !review}>
+      <summary>After the {plan.kind}: what did we learn?{review ? ' · written' : ''}</summary>
+      <div class="rev">
+        <p class="muted">
+          Three short answers, best within a day or two. They are shown again when this is copied for next time.
+        </p>
+        {#each REVIEW as [k, q] (k)}
+          <label>
+            {q}
+            <textarea
+              rows="2"
+              maxlength="500"
+              value={String(review?.d[k] ?? '')}
+              onchange={(e) => learn(k, e.currentTarget.value)}></textarea>
+          </label>
+        {/each}
+      </div>
+    </details>
+  {/if}
+  {#if data.elder}
+    <details class="drawer">
+      <summary>Use this again: copy it for a new date</summary>
+      <div class="rev">
+        <p class="muted">
+          Makes a new {plan.kind} with the same cards, people and team. Nothing is ticked, confirmed or paid in the copy,
+          and its dates move with the new date.
+        </p>
+        <label>
+          Name of the new {plan.kind}
+          <input type="text" bind:value={copyName} maxlength="120" placeholder={plan.title} />
+        </label>
+        <label>Its date <input type="date" bind:value={copyDate} /></label>
+        <button type="button" class="btn btn-primary sm" disabled={copying || !copyName.trim()} onclick={copy}>
+          {copying ? 'Copying…' : `Copy as a new ${plan.kind}`}
+        </button>
+        {#if copied}
+          <div class="hint ok" role="status">“{copied}” is now in the Planner. Go back to the Planner to open it.</div>
+        {/if}
+      </div>
+    </details>
   {/if}
 
   <h3>{ks.length ? 'Cards' : 'No cards yet'}</h3>

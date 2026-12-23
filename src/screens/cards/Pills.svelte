@@ -30,7 +30,7 @@
 
 {#if late}<span class="pill bad">Overdue</span>{/if}
 {#if soon}<span class="pill warn">{soon}</span>{/if}
-{#each shown as b (b)}<span class="pill {/eclined$/.test(b) ? 'bad' : 'warn'}">{b}</span>{/each}
+{#each shown as b (b)}<span class="pill {/eclined$|^Stuck$/.test(b) ? 'bad' : 'warn'}">{b}</span>{/each}
 {#if !full && own.length > 2}<span class="pill warn">+{own.length - 2} more</span>{/if}
 {#if r.below}
   {#if onblockers}

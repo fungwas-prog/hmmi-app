@@ -2,12 +2,15 @@
   /** One person's own cards, the soonest first, with large buttons: am I coming, is it done. */
   import Quick from './Quick.svelte';
   import AddCard from './AddCard.svelte';
+  import Checklist from './Checklist.svelte';
   import { can } from './can';
   import { addDays, churchDate } from '../../../shared/attendance';
   import {
     answerOf,
     bucketOf,
     dueSoon,
+    listOf,
+    takeOf,
     facts,
     hasPeople,
     liveDates,
@@ -74,6 +77,18 @@
     mut(after);
     void data.save(r.e.plan, r.c, after);
   }
+  // Asked to take a job on (not to be somewhere): yes or no, so a gap shows early.
+  const taking = (r: (typeof rows)[number], v: string) =>
+    save(r, (x) => (x.people.find((p) => p.personId === data.me)!.confirmed = v));
+  // "I'm stuck": said on the card, with what is in the way, for whoever keeps the plan.
+  const stuck = (r: (typeof rows)[number], on: boolean) =>
+    save(r, (x) => {
+      if (on) x.d.stuck = true;
+      else {
+        delete x.d.stuck;
+        delete x.d.stuckNote;
+      }
+    });
   const coming = (r: (typeof rows)[number], v: string) =>
     save(r, (x) => {
       if (!hasPeople(x.type)) x.d.confirmed = v;
@@ -123,8 +138,36 @@
         </button>
       </div>
     {/if}
+    {#if !r.c.done && takeOf(r.c, data.me) !== null && takeOf(r.c, data.me) !== 'Yes'}
+      {@const took = takeOf(r.c, data.me)}
+      <div class="big" role="group" aria-label="Can you take this on? {nameOf(r)}">
+        <span>{took === 'No' ? 'You said you can’t take this on.' : 'Can you take this on?'}</span>
+        <button type="button" class="btn" class:btn-primary={took !== 'No'} onclick={() => taking(r, 'Yes')}>
+          Yes, I’ll do it
+        </button>
+        <button type="button" class="btn" aria-pressed={took === 'No'} onclick={() => taking(r, 'No')}>
+          No, I can’t
+        </button>
+      </div>
+    {/if}
     {#if !r.c.done}
       <Quick {data} plan={r.e.plan} tree={r.e.tree} access={r.e.access} card={r.c} skipMe />
+    {/if}
+    {#if !r.c.done && listOf(r.c).length}
+      <Checklist {data} plan={r.e.plan} card={r.c} edit={r.may.edit} />
+    {/if}
+    {#if !r.c.done && r.c.d.stuck}
+      <div class="stuckbox">
+        <b>You said this is stuck.</b>
+        <input
+          type="text"
+          value={String(r.c.d.stuckNote ?? '')}
+          placeholder="What is in the way?"
+          aria-label="What is in the way of {nameOf(r)}"
+          maxlength="200"
+          onchange={(e) => save(r, (x) => (x.d.stuckNote = e.currentTarget.value.trim()))}
+        />
+      </div>
     {/if}
     <div class="big">
       {#if r.may.tick && hasPeople(r.c.type) && !r.e.tree.kids(r.c.id).length}
@@ -146,6 +189,17 @@
       >
         Details ›
       </button>
+      {#if !r.c.done && r.may.edit && hasPeople(r.c.type)}
+        <button
+          type="button"
+          class="btn"
+          aria-pressed={!!r.c.d.stuck}
+          aria-label="{r.c.d.stuck ? 'Not stuck any more' : 'I’m stuck'}: {nameOf(r)}"
+          onclick={() => stuck(r, !r.c.d.stuck)}
+        >
+          {r.c.d.stuck ? 'Not stuck any more' : 'I’m stuck'}
+        </button>
+      {/if}
     </div>
     <!-- Mine to flesh out: cards are added inside it from here. -->
     {#if !r.c.done && r.may.full && hasPeople(r.c.type)}

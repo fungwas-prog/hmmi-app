@@ -7,6 +7,13 @@ import {
   asks,
   blockers,
   cardFrom,
+  checkText,
+  dueSoon,
+  freshCopy,
+  listOf,
+  listText,
+  owners,
+  takeOf,
   costOf,
   editIdsFor,
   facts,
@@ -386,5 +393,91 @@ describe('moving a card', () => {
     expect(moveBlocked(asked, 'a2', 'c')).toContain('Order of service');
     expect(moveBlocked(asked, 'a2', 'a1')).toBe('');
     expect(moveBlocked(asked, 'a1', 'c')).toBe('');
+  });
+
+  it('warns when something is due within two days', () => {
+    const tree = new Tree([
+      card({ id: 'a', title: 'Flyers', due: '2026-12-24' }),
+      card({ id: 'b', title: 'Chairs', due: '2026-12-22' }),
+      card({ id: 'c', title: 'Tent', due: '2026-12-30' }),
+    ]);
+    const say = (id: string) => dueSoon(tree.byId.get(id)!, tree, '2026-12-22');
+    expect(say('a')).toBe('Due in 2 days');
+    expect(say('b')).toBe('Due today');
+    expect(say('c')).toBe('');
+    expect(stateOf(tree.byId.get('b')!, tree, '2026-12-22')).toEqual({ text: 'Due today +1', tone: 'warn' });
+  });
+
+  it('keeps a short list inside a card', () => {
+    const c = card({ d: { list: '[x] Cables\n[ ] Bibles\n\n[ ] ' } });
+    expect(listOf(c)).toEqual([
+      { t: 'Cables', done: true },
+      { t: 'Bibles', done: false },
+    ]);
+    expect(listText([...listOf(c), { t: ' Matches ', done: false }])).toBe('[x] Cables\n[ ] Bibles\n[ ] Matches');
+    const tree = new Tree([c]);
+    expect(facts(c, tree, true)).toContain('1/2 ticked');
+  });
+
+  it('shows a job that was declined or is stuck, and asks only its owner', () => {
+    const sound = cardFrom(task({ id: 's', title: 'Sound', whoIds: ['p-joe'] }), false, () => 'Joe Mwale');
+    expect(takeOf(sound, 'p-joe')).toBe('');
+    expect(takeOf(sound, 'p-ann')).toBeNull();
+    expect(blockers(sound)).toEqual([]);
+    sound.people[0]!.confirmed = 'No';
+    expect(blockers(sound)).toEqual(['Declined']);
+    expect(jobOf('Declined')).toBe('declined');
+    sound.people[0]!.confirmed = 'Yes';
+    sound.d.stuck = true;
+    expect(blockers(sound)).toEqual(['Stuck']);
+    expect(jobOf('Stuck')).toBe('stuck');
+    // A programme item asks about being there, not about taking it on.
+    expect(takeOf(card({ whoIds: ['p-joe'] }, true), 'p-joe')).toBeNull();
+  });
+
+  it('lists each person with jobs still to do, and writes one check-in message', () => {
+    const name = (id: string) => (id === 'p-joe' ? 'Joe Mwale' : 'Ann Phiri');
+    const tree = new Tree([
+      cardFrom(task({ id: 'a', title: 'Sound', whoIds: ['p-joe'], due: '2026-12-20' }), false, name),
+      cardFrom(task({ id: 'b', title: 'Flyers', whoIds: ['p-joe'], due: '2026-12-28' }), false, name),
+      cardFrom(task({ id: 'c', title: 'Chairs', whoIds: ['p-ann'], done: true }), false, name),
+    ]);
+    const all = owners(tree, '2026-12-22');
+    expect(all.map((o) => o.name)).toEqual(['Joe Mwale']);
+    expect(all[0]!.jobs.map((j) => [j.title, j.late])).toEqual([
+      ['Sound', true],
+      ['Flyers', false],
+    ]);
+    const text = checkText(all[0]!, { title: 'Overnight', date: '2026-12-31' });
+    expect(text).toContain('Hello Joe. A quick check on your jobs for Overnight');
+    expect(text).toContain('• Sound, was due');
+    expect(text).toContain('Please reply “On track”, or “Stuck”');
+  });
+
+  it('copies a card for next time with nothing done, said or paid, and its dates moved', () => {
+    const c = cardFrom(
+      task({
+        id: 'g',
+        title: 'Generator',
+        type: 'hire',
+        done: true,
+        spent: 400,
+        due: '2026-12-20',
+        requestId: 'REQ-1',
+        whoIds: ['p-joe'],
+        confirmed: true,
+        d: { hireAmt: 800, useDay: '2026-12-31', took: 12, stuck: true, list: '[x] Fuel\n[ ] Oil' },
+      }),
+      false,
+      () => 'Joe Mwale',
+    );
+    const n = freshCopy(c, 365);
+    expect(n).toMatchObject({ done: false, paid: 0, requestId: null, due: '2027-12-20' });
+    expect(n.d).toEqual({ hireAmt: 800, useDay: '2027-12-31', list: '[ ] Fuel\n[ ] Oil' });
+    expect(n.people[0]).toMatchObject({ name: 'Joe Mwale', confirmed: '' });
+    // What was learned is kept as written, marked as from last time.
+    const r = freshCopy(card({ title: 'Review', done: true, d: { review: true, worked: 'The choir' } }), 365);
+    expect(r.done).toBe(true);
+    expect(r.d).toEqual({ review: true, worked: 'The choir', last: true });
   });
 });

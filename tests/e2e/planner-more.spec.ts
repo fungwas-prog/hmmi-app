@@ -1,0 +1,156 @@
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { grant, makeAdmin, openTab, readAll, seedPeople } from './helpers';
+
+// More of the Planner: saying yes or no to a job, "I'm stuck", a list inside a card, the
+// budget on one page, checking on jobs, and an event copied for next time with what was learned.
+test.beforeAll(async () => {
+  await seedPeople(
+    { 'p-admin': 'Pat Admin', 'p-bw': 'Bwalya Member' },
+    {
+      'people/p-bw': { name: 'Bwalya Member', kind: 'member', familyId: null, phone: '0977123456' },
+      'plans/ov': {
+        title: 'Overnight',
+        kind: 'event',
+        status: 'planning',
+        date: '2027-12-31',
+        open: false,
+        members: { 'p-bw': { name: 'Bwalya Member', role: 'Helper', rights: [] } },
+        memberIds: ['p-bw'],
+      },
+      'plans/ov/tasks/sound': {
+        title: 'Sound',
+        type: 'general',
+        order: 10,
+        done: false,
+        whoIds: ['p-bw'],
+        due: '2027-12-20',
+      },
+      'plans/ov/tasks/genset': {
+        title: 'Genset',
+        type: 'general',
+        order: 20,
+        done: false,
+        budget: 300,
+        spent: 100,
+        d: { cost: 300 },
+      },
+    },
+  );
+  await makeAdmin('pat@example.com', 'p-admin');
+  await grant('pat@example.com', 'bw@example.com', 'p-bw', ['member']);
+});
+
+async function as(browser: Browser, baseURL: string | undefined, email: string): Promise<Page> {
+  const page = await (await browser.newContext({ baseURL })).newPage();
+  await page.goto('/');
+  await page.waitForFunction(() => '__hmmiTestSignIn' in window);
+  await page.evaluate(
+    (e) => (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn(e),
+    email,
+  );
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  await openTab(page, 'Planner');
+  return page;
+}
+const option = async (page: Page, name: string) => {
+  await page.getByRole('button', { name: /^Options/ }).click();
+  await page.getByRole('button', { name }).click();
+};
+
+test('a job is accepted, then said to be stuck; its keeper sees it and checks on jobs', async ({ browser }, info) => {
+  const base = info.project.use.baseURL;
+  const bw = await as(browser, base, 'bw@example.com');
+  const job = bw.getByTestId('my-job').filter({ hasText: 'Sound' });
+  await expect(job.getByRole('group', { name: /Can you take this on\?/ })).toBeVisible();
+  await job.getByRole('button', { name: 'Yes, I’ll do it' }).click();
+  await expect(job.getByRole('group', { name: /Can you take this on\?/ })).toHaveCount(0);
+
+  await job.getByRole('button', { name: 'I’m stuck: Sound' }).click();
+  await job.getByLabel('What is in the way of Sound').fill('No mixer yet');
+  await job.getByLabel('What is in the way of Sound').blur();
+
+  const pat = await as(browser, base, 'pat@example.com');
+  await expect(pat.getByTestId('card').filter({ hasText: 'Sound' })).toContainText('Stuck', { timeout: 15_000 });
+  await pat.getByRole('button', { name: /^To sort out/ }).click();
+  await pat.getByRole('button', { name: '1 is stuck' }).click();
+  await expect(pat.getByTestId('stuck')).toContainText('Stuck: No mixer yet');
+  await pat.getByRole('button', { name: '← Back to planner' }).click();
+
+  // One message to each person with jobs still to do.
+  await option(pat, 'Check on jobs ›');
+  const who = pat.getByTestId('check-person').filter({ hasText: 'Bwalya Member' });
+  await expect(who).toContainText('Sound');
+  await expect(who).toContainText('stuck');
+  const href = await who.getByRole('link', { name: /Ask Bwalya Member how it is going/ }).getAttribute('href');
+  expect(decodeURIComponent(href!)).toContain('Hello Bwalya. A quick check on your job for Overnight');
+  expect(decodeURIComponent(href!)).toContain('Please reply “On track”, or “Stuck”');
+  await pat.getByRole('button', { name: '← Back to planner' }).click();
+
+  // Sorted by whoever keeps the plan.
+  await pat.getByRole('button', { name: /^To sort out/ }).click();
+  await pat.getByRole('button', { name: 'Sorted: not stuck any more' }).click();
+  await expect(job.getByRole('button', { name: 'I’m stuck: Sound' })).toBeVisible({ timeout: 15_000 });
+});
+
+test('a list inside a card, ticked by the person who has it', async ({ browser }, info) => {
+  const base = info.project.use.baseURL;
+  const pat = await as(browser, base, 'pat@example.com');
+  const sound = pat.getByTestId('card').filter({ hasText: 'Sound' }).first();
+  await sound.getByRole('button', { name: /^Sound/ }).click();
+  await sound.getByRole('button', { name: 'Details for Sound' }).click();
+  const page = pat.getByTestId('card-page');
+  await page.locator('summary', { hasText: /^\s*List/ }).click();
+  await page.getByLabel('Add to the list of Sound').fill('Mixer, Two microphones, Extension cable');
+  await page.getByLabel('Add to the list of Sound').press('Enter');
+  await expect(page.getByTestId('checklist').getByRole('checkbox')).toHaveCount(3);
+
+  const bw = await as(browser, base, 'bw@example.com');
+  const job = bw.getByTestId('my-job').filter({ hasText: 'Sound' });
+  await job.getByRole('checkbox', { name: 'Mixer' }).check();
+  await expect(page.locator('summary', { hasText: '1 of 3 ticked' })).toBeVisible({ timeout: 15_000 });
+});
+
+test('the budget on one page; a review, and the event copied for next year', async ({ browser }, info) => {
+  const pat = await as(browser, info.project.use.baseURL, 'pat@example.com');
+  await option(pat, 'Budget ›');
+  await expect(pat.getByTestId('budget-total')).toContainText('K300');
+  const row = pat.getByTestId('budget').getByRole('row', { name: /Genset/ });
+  await expect(row).toContainText('K300');
+  await expect(row).toContainText('K100');
+  await expect(row).toContainText('K200');
+  await pat.getByRole('button', { name: '← Back to planner' }).click();
+
+  await pat
+    .getByRole('button', { name: /^Details/ })
+    .first()
+    .click();
+  const plan = pat.getByTestId('plan-page');
+  await plan.locator('summary', { hasText: 'what did we learn?' }).click();
+  await plan.getByLabel('What worked well?').fill('Starting on time');
+  await plan.getByLabel('What worked well?').blur();
+  await expect(plan.locator('summary', { hasText: 'written' })).toBeVisible();
+
+  await plan.locator('summary', { hasText: 'Use this again' }).click();
+  await plan.getByLabel('Name of the new event').fill('Overnight 2028');
+  await plan.getByLabel('Its date').fill('2028-12-30');
+  await plan.getByRole('button', { name: 'Copy as a new event' }).click();
+  await expect(plan.getByRole('status')).toContainText('“Overnight 2028” is now in the Planner');
+
+  // The copy: the same cards, nothing paid, dates moved by as many days, the lesson kept.
+  await expect
+    .poll(async () => {
+      const made = (await readAll('plans')).find((p) => p.data.title === 'Overnight 2028');
+      if (!made) return null;
+      const tasks = (await readAll(`plans/${made.id}/tasks`)).map((t) => t.data as Record<string, unknown>);
+      const of = (title: string) => tasks.find((t) => t.title === title);
+      return [
+        made.data.date,
+        tasks.length,
+        of('Sound')?.due,
+        of('Genset')?.budget,
+        of('Genset')?.spent ?? null,
+        (of('Review: what we learned')?.d as Record<string, unknown>)?.last,
+      ];
+    })
+    .toEqual(['2028-12-30', 3, '2028-12-19', 300, null, true]);
+});

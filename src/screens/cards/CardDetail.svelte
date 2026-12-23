@@ -5,6 +5,7 @@
   import NamePick from './NamePick.svelte';
   import MoveCard from './MoveCard.svelte';
   import TeamSection from './TeamSection.svelte';
+  import Checklist from './Checklist.svelte';
   import Attachments from '../../lib/Attachments.svelte';
   import {
     CARD_TYPES,
@@ -17,6 +18,7 @@
     hasPeople,
     kwachaShort,
     longDate,
+    listOf,
     named,
     normName,
     nudgeText,
@@ -64,6 +66,7 @@
   // The people on a card (on the event's team) keep their own card, but not its money;
   // its team's lead and full editors change everything in it.
   const may = $derived(can(data, plan, tree, access, c));
+  const checklist = $derived(listOf(c));
   const mine = $derived(may.mine);
   const full = $derived(may.full);
   const ro = $derived(!may.edit);
@@ -224,6 +227,24 @@
   <div class="pills" style="margin-top:0.4rem">
     <Pills {tree} card={c} full onblockers={() => nav.blockers(plan.id, id)} />
   </div>
+  {#if c.d.stuck}
+    <div class="stuckbox" data-testid="stuck" style="margin-top:0.5rem">
+      <b>Stuck{c.d.stuckNote ? `: ${c.d.stuckNote}` : ''}</b>
+      {#if may.edit}
+        <button
+          type="button"
+          class="btn sm"
+          onclick={() =>
+            upd((x) => {
+              delete x.d.stuck;
+              delete x.d.stuckNote;
+            })}
+        >
+          Sorted: not stuck any more
+        </button>
+      {/if}
+    </div>
+  {/if}
   {#if !hasPeople(c.type)}
     <div class="links">
       <button type="button" class="btn sm" onclick={() => nav.who(c.title)}>All cards for {c.title} ›</button>
@@ -584,6 +605,15 @@
       </div>
     </details>
   {/if}
+  <details class="drawer" open={checklist.length > 0}>
+    <summary>
+      List{checklist.length ? ` · ${checklist.filter((i) => i.done).length} of ${checklist.length} ticked` : ''}
+    </summary>
+    <div>
+      <p class="muted">Things to pack or steps to take, ticked off as they are done. No need for a card each.</p>
+      <Checklist {data} {plan} card={c} edit={may.edit} />
+    </div>
+  </details>
   <details class="drawer">
     <summary>Reminder{next ? ` · ${longDate(next.date)}` : ''}</summary>
     <div>

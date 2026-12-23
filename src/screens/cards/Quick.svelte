@@ -141,8 +141,26 @@
   );
 </script>
 
-{#if (wants('who') && may.edit) || asked.length || fields.length || fares.length}
+{#if (wants('who') && may.edit) || asked.length || fields.length || fares.length || (c.d.stuck && !skipMe && (!job || job === 'stuck'))}
   <div class="quick" data-testid="quick">
+    {#if c.d.stuck && !skipMe && (!job || job === 'stuck')}
+      <div class="stuckbox" data-testid="stuck">
+        <b>Stuck{c.d.stuckNote ? `: ${c.d.stuckNote}` : ''}</b>
+        {#if may.edit}
+          <button
+            type="button"
+            class="btn sm"
+            onclick={() =>
+              upd((x) => {
+                delete x.d.stuck;
+                delete x.d.stuckNote;
+              })}
+          >
+            Sorted: not stuck any more
+          </button>
+        {/if}
+      </div>
+    {/if}
     {#if wants('who') && may.edit}
       <div class="fld">
         <label for="{uid}-who">{c.type === 'program' ? 'Who is leading?' : 'Who is responsible?'}</label>

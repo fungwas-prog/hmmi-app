@@ -32,6 +32,8 @@
   import MyJobs from './MyJobs.svelte';
   import Program from './Program.svelte';
   import Ask from './Ask.svelte';
+  import Budget from './Budget.svelte';
+  import Checkin from './Checkin.svelte';
   import AddCard from './AddCard.svelte';
   import NamePick from './NamePick.svelte';
   import type { Entry, Nav } from './nav';
@@ -52,7 +54,7 @@
   onDestroy(() => data?.close());
 
   // Where we are, kept for the session (coming back opens the same place).
-  type View = 'tree' | 'mine' | 'blockers' | 'transport' | 'reminders' | 'program' | 'who' | 'ask';
+  type View = 'tree' | 'mine' | 'blockers' | 'transport' | 'reminders' | 'program' | 'who' | 'ask' | 'budget' | 'check';
   const saved = JSON.parse(sessionStorage.getItem('hmmi:cards') ?? '{}') as {
     view?: View;
     plan?: string;
@@ -375,6 +377,10 @@
     <Program {data} entries={shown} {nav} onback={() => go('tree')} />
   {:else if view === 'ask'}
     <Ask {data} entries={shown} {nav} onback={() => go('tree')} />
+  {:else if view === 'budget'}
+    <Budget entries={shown} {nav} onback={() => go('tree')} />
+  {:else if view === 'check'}
+    <Checkin {data} entries={shown} {nav} onback={() => go('tree')} />
   {:else if view === 'mine' || (view === 'tree' && startMine)}
     {#if !startMine}<button type="button" class="btn sm" onclick={() => go('tree')}>← Back to planner</button>{/if}
     <MyJobs {data} entries={active} {nav} />
@@ -402,6 +408,10 @@
               <button type="button" class="btn sm" onclick={() => go('transport')}>
                 Transport{totals.tr ? ` ${totals.tr}${money ? ` · ${kwachaShort(totals.trAmt)}` : ''}` : ''} ›
               </button>
+              {#if money}<button type="button" class="btn sm" onclick={() => go('budget')}>Budget ›</button>{/if}
+              {#if shown.some((e) => e.access.edit)}
+                <button type="button" class="btn sm" onclick={() => go('check')}>Check on jobs ›</button>
+              {/if}
               {#if ongo}<button type="button" class="btn sm" onclick={() => ongo('expenses')}>Approvals ›</button>{/if}
               <button
                 type="button"

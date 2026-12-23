@@ -263,8 +263,10 @@ export function cardFrom(
   inProgramme: boolean,
   nameOf: (personId: string) => string = () => '',
 ): Card {
-  const raw = (t.d && typeof t.d === 'object' ? t.d : {}) as Values;
-  const d: Values = { ...raw };
+  const raw = (t.d && typeof t.d === 'object' ? t.d : {}) as Record<string, unknown>;
+  // (A detail that was taken off is stored as null: to the screens it is simply not there.)
+  const d: Values = {};
+  for (const [k, v] of Object.entries(raw)) if (v !== null) d[k] = v as Values[string];
   const type: CardType = isCardType(t.type) ? t.type : inProgramme ? 'program' : 'general';
   // A plain item with a price: its price is its cost.
   if (!isCardType(t.type) && type === 'general' && (t.budget ?? 0) > 0) d.cost = t.budget!;
@@ -740,6 +742,8 @@ function needsOwner(c: Card, tree?: Tree): boolean {
 export function blockers(c: Card, tree?: Tree): string[] {
   if (c.done) return [];
   const out: string[] = [];
+  // Whoever has it says it is stuck: the first thing to know.
+  if (c.d.stuck) out.push('Stuck');
   for (const f of CARD_TYPES[c.type].fields) {
     if (!f.req || !visible(c, f)) continue;
     const v = tree ? tree.valueOf(c, f.k) : value(c, f.k);
@@ -761,6 +765,10 @@ export function blockers(c: Card, tree?: Tree): string[] {
         if (yes < P.length) out.push(`${yes} of ${P.length} confirmed`);
       }
       if (P.some((p) => p.needsT && !num(p.tAmt))) out.push('No transport amount');
+    } else {
+      // Not asked to be there, but asked to take it on: a "No" leaves the job without them.
+      const no = P.filter((p) => p.confirmed === 'No').length;
+      if (no) out.push(P.length === 1 ? 'Declined' : `${no} declined`);
     }
   }
   return out;
@@ -771,9 +779,10 @@ export const blockKind = (b: string) =>
 
 // ---- What to sort out, as jobs ----------------------------------------------------------------
 
-export type Job = 'who' | 'confirm' | 'declined' | 'price' | 'when' | 'other';
+export type Job = 'stuck' | 'who' | 'confirm' | 'declined' | 'price' | 'when' | 'other';
 /** The jobs, in the order to do them, and how many cards each is waiting on. */
 export const JOBS: { key: Job; one: string; many: string }[] = [
+  { key: 'stuck', one: 'is stuck', many: 'are stuck' },
   { key: 'who', one: 'needs someone', many: 'need someone' },
   { key: 'declined', one: 'said no', many: 'said no' },
   { key: 'confirm', one: 'to confirm', many: 'to confirm' },
@@ -794,6 +803,7 @@ const WHEN = new Set(['No start time', 'No end time', 'No day of use', 'No due d
 /** The job a missing thing belongs to. */
 export function jobOf(b: string): Job {
   const k = blockKind(b);
+  if (k === 'Stuck') return 'stuck';
   if (k === 'Needs someone' || k === 'Needs a leader') return 'who';
   if (k === 'Declined') return 'declined';
   if (k === 'Unconfirmed' || k === 'Awaiting reply' || k === 'Not all confirmed') return 'confirm';
@@ -941,6 +951,8 @@ export function facts(c: Card, tree: Tree, nameShown: boolean): string[] {
       if (P.length > 1) f.push(`+${P.length - 1} helping`);
     } else f.unshift(P.length === 1 ? P[0]!.name : `${P[0]!.name} + ${P.length - 1}`);
   }
+  const list = listOf(c);
+  if (list.length) f.push(`${list.filter((i) => i.done).length}/${list.length} ticked`);
   const cost = tree.cost(c);
   if (cost > 0) f.push(kwachaShort(cost));
   return f.filter((x): x is string => typeof x === 'string' && !!x);
@@ -1181,6 +1193,106 @@ export function answerOf(c: Card, personId: string): string | null {
   if (!hasPeople(c.type)) return c.d.personId === personId ? String(c.d.confirmed ?? '') : null;
   const p = attendOn(c) ? c.people.find((x) => x.personId === personId) : undefined;
   return p ? p.confirmed : null;
+}
+
+/** What this person said about taking a card on (not about being there); null when it is not theirs to say. */
+export function takeOf(c: Card, personId: string): string | null {
+  if (!hasPeople(c.type) || attendOn(c)) return null;
+  return c.people.find((x) => x.personId === personId)?.confirmed ?? null;
+}
+
+// ---- A short list inside a card (things to pack, steps to take) -------------------------------
+
+export interface ListItem {
+  t: string;
+  done: boolean;
+}
+/** The card's list: kept as lines of text, "[x] " before one that is ticked. */
+export function listOf(c: Pick<Card, 'd'>): ListItem[] {
+  return String(c.d.list ?? '')
+    .split('\n')
+    .map((l) => ({ done: l.startsWith('[x] '), t: l.replace(/^\[[x ]\] /, '').trim() }))
+    .filter((i) => i.t);
+}
+export const listText = (items: ListItem[]) =>
+  items
+    .filter((i) => i.t.trim())
+    .slice(0, 40)
+    .map((i) => `${i.done ? '[x]' : '[ ]'} ${i.t.trim().slice(0, 120)}`)
+    .join('\n');
+
+// ---- Checking how each person's jobs are going ------------------------------------------------
+
+export interface Owner {
+  key: string;
+  name: string;
+  personId: string | null;
+  jobs: { id: string; title: string; due: string; late: boolean; stuck: boolean }[];
+}
+/** Everyone with a card still to do, and their cards (the soonest first). */
+export function owners(tree: Tree, today: string): Owner[] {
+  const by = new Map<string, Owner>();
+  for (const id of tree.walk()) {
+    const c = tree.byId.get(id)!;
+    if (c.done || !tree.perm(id).see) continue;
+    for (const x of namesOn(c)) {
+      if (x.role === 'Stand-in' || x.role === 'Helping') continue;
+      const key = x.personId ?? x.key;
+      const o = by.get(key) ?? { key, name: x.name, personId: x.personId, jobs: [] };
+      const late = overdueSince(c, tree, today);
+      o.jobs.push({
+        id,
+        title: hasPeople(c.type) ? c.title : (tree.path(id).at(-1)?.title ?? c.title),
+        due: late || (liveDates(c, tree).find((d) => !d.own && d.date >= today)?.date ?? ''),
+        late: !!late,
+        stuck: !!c.d.stuck,
+      });
+      by.set(key, o);
+    }
+  }
+  return [...by.values()]
+    .map((o) => ({ ...o, jobs: o.jobs.sort((a, b) => (a.due || '9').localeCompare(b.due || '9')) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+/** One message asking how a person's jobs are going. */
+export function checkText(o: Pick<Owner, 'name' | 'jobs'>, plan: { title: string; date: string | null }): string {
+  return [
+    `Hello ${firstName(o.name)}. A quick check on your ${o.jobs.length === 1 ? 'job' : 'jobs'} for ${plan.title}${
+      plan.date ? ` (${longDate(plan.date)})` : ''
+    }:`,
+    ...o.jobs.map((j) => `• ${j.title}${j.due ? `, ${j.late ? 'was due' : 'due'} ${longDate(j.due)}` : ''}`),
+    '',
+    'Is it on track? Please reply “On track”, or “Stuck” and what is in the way. – HMMI',
+  ].join('\n');
+}
+
+// ---- Copying an event for next time -----------------------------------------------------------
+
+const ONCE = ['startedAt', 'took', 'runNote', 'stuck', 'stuckNote', 'sent', 'collected', 'confirmed', 'designOk'];
+/** A card as it starts again in a copy: nothing done, said or paid; its dates moved by `days`. */
+export function freshCopy(c: Card, days: number): Card {
+  const move = (v: unknown) => (typeof v === 'string' && ISO.test(v) ? shiftDate(v, days) : v);
+  const d: Values = {};
+  for (const [k, v] of Object.entries(c.d)) if (!ONCE.includes(k)) d[k] = move(v) as Values[string];
+  if (d.list) d.list = listText(listOf({ d }).map((i) => ({ ...i, done: false })));
+  // What was learned stays as it was written, marked as from last time.
+  const review = !!c.d.review;
+  if (review) d.last = true;
+  return {
+    ...c,
+    d,
+    people: c.people.map((p) => ({ ...p, confirmed: '' })),
+    done: review,
+    started: false,
+    doneTime: null,
+    paid: 0,
+    due: c.due ? shiftDate(c.due, days) : null,
+    requestId: null,
+    status: null,
+  };
+}
+function shiftDate(d: string, days: number): string {
+  return new Date(Date.parse(`${d}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
 }
 
 /** One of a person's own cards, as Home and the morning reminder show it. */

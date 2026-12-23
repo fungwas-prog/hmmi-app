@@ -17,6 +17,7 @@ import {
   Tree,
   cardFrom,
   editIdsFor,
+  freshCopy,
   hasPeople,
   isCardType,
   normName,
@@ -103,6 +104,7 @@ export class CardsData {
   private planStops = new Map<string, Unsubscribe>();
   private moneyStops = new Map<string, Unsubscribe>();
   private recent = new Map<string, { change: Record<string, unknown>; at: number }>();
+  private settle = new Map<string, ReturnType<typeof setTimeout>>();
   readonly elder: boolean;
 
   constructor(
@@ -185,31 +187,45 @@ export class CardsData {
           onSnapshot(
             collection(this.db, `plans/${id}/tasks`),
             (snap) => {
-              this.tasks = {
-                ...this.tasks,
-                [id]: snap.docs.map((d) => {
-                  const x = d.data();
-                  return {
-                    ...x,
-                    id: d.id,
-                    title: String(x.title ?? ''),
-                    due: s(x.due),
-                    done: x.done === true,
-                    whoIds: list(x.whoIds),
-                    whoOthers: list(x.whoOthers).concat(!x.whoOthers && s(x.who) ? [String(x.who)] : []),
-                    parentId: s(x.parentId),
-                    order: Number(x.order ?? 0),
-                    budget: typeof x.budget === 'number' ? x.budget : null,
-                    spent: typeof x.spent === 'number' ? x.spent : null,
-                    time: s(x.time),
-                    notes: s(x.notes),
-                    doneTime: s(x.doneTime),
-                    role: x.role === 'programme' ? 'programme' : null,
-                    ...this.stillRecent(`${id}/${d.id}`),
-                  } as PlanTask & Record<string, unknown>;
-                }),
+              const rows = snap.docs.map((d) => ({ id: d.id, x: d.data() }));
+              const show = () => {
+                let held = false;
+                this.tasks = {
+                  ...this.tasks,
+                  [id]: rows.map(({ id: taskId, x }) => {
+                    const mine = this.stillRecent(`${id}/${taskId}`);
+                    if (Object.keys(mine).length) held = true;
+                    return {
+                      ...x,
+                      id: taskId,
+                      title: String(x.title ?? ''),
+                      due: s(x.due),
+                      done: x.done === true,
+                      whoIds: list(x.whoIds),
+                      whoOthers: list(x.whoOthers).concat(!x.whoOthers && s(x.who) ? [String(x.who)] : []),
+                      parentId: s(x.parentId),
+                      order: Number(x.order ?? 0),
+                      budget: typeof x.budget === 'number' ? x.budget : null,
+                      spent: typeof x.spent === 'number' ? x.spent : null,
+                      time: s(x.time),
+                      notes: s(x.notes),
+                      doneTime: s(x.doneTime),
+                      role: x.role === 'programme' ? 'programme' : null,
+                      ...mine,
+                    } as PlanTask & Record<string, unknown>;
+                  }),
+                };
+                this.loaded = { ...this.loaded, [id]: true };
+                return held;
               };
-              this.loaded = { ...this.loaded, [id]: true };
+              // My own change of a moment ago is shown over what arrives (its echo may be an
+              // older one). Once that moment has passed, what the church holds is shown: so a
+              // change someone else made just after mine is not hidden until the next one.
+              const again = () => {
+                clearTimeout(this.settle.get(id));
+                if (show()) this.settle.set(id, setTimeout(again, 4200));
+              };
+              again();
             },
             () => (this.loaded = { ...this.loaded, [id]: true }),
           ),
@@ -292,6 +308,12 @@ export class CardsData {
     const b = taskFields(after);
     const change: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(b)) if (JSON.stringify(v) !== JSON.stringify(a[k])) change[k] = v;
+    // A detail taken off the card: the write merges into what is stored, so say it is gone
+    // (left out, it would stay and come back).
+    if ('d' in change) {
+      const gone = Object.keys(a.d as object).filter((k) => !(k in (b.d as object)));
+      if (gone.length) change.d = { ...(b.d as object), ...Object.fromEntries(gone.map((k) => [k, null])) };
+    }
     if (after.notes !== before.notes) change.notes = after.notes?.slice(0, 500) || null;
     if (after.paid !== before.paid) change.spent = after.paid > 0 ? after.paid : null;
     if (after.done !== before.done) {
@@ -446,7 +468,7 @@ export class CardsData {
     if (count) c.d = { ...c.d, qty: count };
     const data = {
       ...taskFields(c),
-      done: false,
+      done: c.done,
       parentId,
       order,
       notes: null,
@@ -582,6 +604,69 @@ export class CardsData {
   }
 
   /**
+   * The same event or project again, for a new date: its cards with nothing done, said or paid,
+   * their dates moved by as many days, and what was learned last time kept. Returns its id.
+   */
+  async copyPlan(p: PlanDoc, tree: Tree, f: { title: string; date: string }) {
+    const id = crypto.randomUUID().slice(0, 12);
+    const day = (d: string) => Date.parse(`${d}T12:00:00Z`);
+    const days = p.date && f.date ? Math.round((day(f.date) - day(p.date)) / 86400000) : 0;
+    const title = f.title.trim().slice(0, 120);
+    await this.sync.submit({
+      path: `plans/${id}`,
+      data: {
+        kind: p.kind,
+        fund: p.fund ?? null,
+        title,
+        date: f.date || null,
+        startTime: p.startTime,
+        endTime: p.endTime,
+        location: p.location,
+        description: p.description,
+        team: p.team ?? null,
+        status: 'planning',
+        open: false,
+        show: p.show,
+        members: p.members,
+        memberIds: Object.keys(p.members),
+      },
+      byFields: ['createdBy', 'updatedBy'],
+      stamp: ['createdAt', 'updatedAt'],
+      label: `Plan: ${title}`,
+    });
+    const ids = Object.fromEntries(tree.cards.map((c) => [c.id, crypto.randomUUID().replaceAll('-', '').slice(0, 16)]));
+    for (const old of tree.cards) {
+      const c = freshCopy(old, days);
+      await this.sync.submit({
+        path: `plans/${id}/tasks/${ids[old.id]}`,
+        data: {
+          ...taskFields(c),
+          done: c.done,
+          parentId: c.parentId ? (ids[c.parentId] ?? null) : null,
+          order: c.order,
+          notes: c.notes,
+          status: 'proposed',
+          ...(c.role ? { role: c.role } : {}),
+          ...(c.transport ? { transport: true } : {}),
+          ...(c.team ? { team: c.team } : {}),
+          ...(c.editIds.length ? { editIds: c.editIds } : {}),
+        },
+        label: `${title}: ${c.title}`,
+      });
+    }
+    if (p.kind === 'event' && f.date)
+      await syncPlanActivity(this.sync, {
+        id,
+        kind: 'event',
+        title,
+        date: f.date,
+        startTime: p.startTime,
+        endTime: p.endTime,
+      });
+    return id;
+  }
+
+  /**
    * Asks the Treasury for what is owed on a card (with the cards under it). The request goes
    * through Approvals like any other; once paid, the card shows it.
    */
@@ -629,5 +714,6 @@ export class CardsData {
     this.stops.forEach((x) => x());
     this.planStops.forEach((x) => x());
     this.planStops.clear();
+    this.settle.forEach((t) => clearTimeout(t));
   }
 }
