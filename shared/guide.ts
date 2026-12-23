@@ -133,7 +133,7 @@ export const GUIDE: GuideTopic[] = [
       src: '/help/planner.mp4',
       poster: '/help/planner.jpg',
       title: 'How to use the Planner',
-      length: 'about 2 minutes, with a voice and captions',
+      length: 'about 3 minutes, with a voice and captions',
     },
     steps: [
       'Everything is a card, and cards sit inside other cards: an event, its Programme, each item in it. Tap a card to open it. The line at the top says how much is done and paid; the label on each card says the one thing that matters most: Overdue, what is missing, money owed, Ready or Done.',

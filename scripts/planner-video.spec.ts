@@ -87,6 +87,13 @@ test.beforeAll(async () => {
       people: [who('p-bupe', 'Bupe Tembo')],
       whoIds: ['p-bupe'],
     }),
+    'plans/rally/tasks/ush': t('Ushers at the door', {
+      type: 'general',
+      order: 3,
+      d: { need: 3 },
+      people: [who('p-chanda', 'Chanda Mulenga')],
+      whoIds: ['p-chanda'],
+    }),
   });
   await makeAdmin('pat@example.com', 'p-admin');
 });
@@ -139,7 +146,7 @@ async function tap(page: Page, loc: Locator, after = 900) {
 const card = (page: Page, title: string) => page.getByTestId('card').filter({ hasText: title }).first();
 
 test('record the Planner video', async ({ browser }, info) => {
-  test.setTimeout(300_000);
+  test.setTimeout(500_000);
   const ctx = await browser.newContext({
     ...devices['Pixel 7'],
     baseURL: info.project.use.baseURL,
@@ -175,6 +182,17 @@ test('record the Planner video', async ({ browser }, info) => {
   await say(page, 'type');
   await tap(page, page.getByRole('button', { name: 'Add', exact: true }), 1200);
   await expect(card(page, 'Hire sound system')).toContainText('No hire amount');
+  // Several in a row: Enter adds one and waits for the next.
+  await tap(page, page.getByRole('button', { name: '+ Add to Sound and equipment' }), 600);
+  const name = page.getByRole('textbox', { name: 'New card name' });
+  await name.pressSequentially('Extension cables', { delay: 70 });
+  await name.press('Enter');
+  await pause(page, 500);
+  await name.pressSequentially('Speaker stands', { delay: 70 });
+  await say(page, 'more');
+  await name.press('Enter');
+  await pause(page, 600);
+  await tap(page, page.getByRole('button', { name: 'Finished' }), 800);
   await say(page, 'tags');
 
   // Quick answers, then its page.
@@ -193,12 +211,26 @@ test('record the Planner video', async ({ browser }, info) => {
   await tap(page, page.getByRole('button', { name: 'Details for Hire sound system' }), 900);
   const pg = page.getByTestId('card-page');
 
+  // A list inside the card.
+  const listed = pg.locator('summary', { hasText: /^\s*List/ });
+  await listed.evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+  await pause(page, 800);
+  await tap(page, listed, 600);
+  await pg
+    .getByLabel('Add to the list of Hire sound system')
+    .pressSequentially('Mixer, Microphones, Cables', { delay: 60 });
+  await pg.getByLabel('Add to the list of Hire sound system').press('Enter');
+  await pause(page, 500);
+  await tap(page, pg.getByTestId('checklist').getByRole('checkbox', { name: 'Mixer' }), 500);
+  await say(page, 'list');
+
   // Ask the Treasury.
   const money = pg.getByTestId('money-request');
   await money.evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'smooth' }));
   await pause(page, 900);
   await say(page, 'ask');
-  await tap(page, money.getByRole('button', { name: /^Request K/ }), 1400);
+  await tap(page, money.getByRole('button', { name: /^Request K/ }), 900);
+  await tap(page, money.getByRole('button', { name: /^Sure\? Send/ }), 1400);
   await say(page, 'sent');
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
   await pause(page, 900);
@@ -225,15 +257,41 @@ test('record the Planner video', async ({ browser }, info) => {
   await say(page, 'tickprog');
   await tap(page, page.getByRole('button', { name: /^← Back to planner/ }), 900);
 
+  // The money on one page, and how each person is getting on.
+  await tap(page, page.getByRole('button', { name: /^Options/ }), 600);
+  await tap(page, page.getByRole('button', { name: 'Budget ›' }), 1000);
+  await say(page, 'budget');
+  await tap(page, page.getByRole('button', { name: /^← Back to planner/ }), 800);
+  await tap(page, page.getByRole('button', { name: /^Options/ }), 600);
+  await tap(page, page.getByRole('button', { name: 'Check on jobs ›' }), 1000);
+  await say(page, 'check');
+  await tap(page, page.getByRole('button', { name: /^← Back to planner/ }), 800);
+
   // Reminders.
   await tap(page, page.getByRole('button', { name: /^Reminders/ }), 1200);
   await say(page, 'reminders');
+  await tap(page, page.getByRole('button', { name: /^← Back to planner/ }), 900);
+  // After the event: what was learned, and the same again.
+  await tap(page, page.getByRole('button', { name: 'Details for Youth Rally' }), 900);
+  const learn = page.getByTestId('plan-page').locator('summary', { hasText: 'what did we learn' });
+  await learn.evaluate((e) => e.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  await pause(page, 800);
+  await tap(page, learn, 700);
+  await say(page, 'again');
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  await pause(page, 700);
   await tap(page, page.getByRole('button', { name: /^← Back to planner/ }), 900);
   // A helper's own jobs, seen as they see them.
   await page.getByRole('button', { name: /^Options/ }).click();
   await page.getByLabel('View as').selectOption({ label: 'Bupe Tembo' });
   await expect(page.getByTestId('my-job').first()).toBeVisible();
   await say(page, 'helper');
+  await tap(page, page.getByTestId('my-job').first().locator('summary', { hasText: 'More' }), 700);
+  await say(page, 'stuck');
+  const want = page.getByTestId('wanted').first();
+  await want.evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+  await pause(page, 900);
+  await say(page, 'wanted');
   await say(page, 'end');
   await pause(page, 600);
 

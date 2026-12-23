@@ -12,6 +12,10 @@
     "Type its name. The app guesses the type: this is a Hire.",
     "Type its name. The app guesses the type. This one is a hire."
   ],
+  "more": [
+    "Several at once: type a name and press Enter, then the next.",
+    "To add several at once, type a name and press Enter. Then type the next."
+  ],
   "tags": [
     "Each card says one thing: here, what is still missing.",
     "Each card says the one thing that matters most. Here, what is still missing."
@@ -29,6 +33,10 @@
     "Red shows the money still owed. Details has the rest of the card.",
     "Red shows the money still owed. Details opens the rest of the card."
   ],
+  "list": [
+    "A list inside a card: things to pack, ticked as you go.",
+    "A card can hold a short list. Things to pack, or steps to take, ticked as you go."
+  ],
   "ask": ["Need the money? Ask the Treasury from the card.", "Need the money? Ask the Treasury, right from the card."],
   "sent": [
     "It goes to Approvals. Once the Treasury pays, the card shows it paid.",
@@ -40,28 +48,45 @@
     "To sort out gathers everything that is missing, one job at a time. Answer each one here."
   ],
   "options": [
-    "Options has the Programme, Transport and Approvals.",
-    "Options has the programme, transport, and approvals."
+    "Options has the Programme, Budget, Check on jobs and Transport.",
+    "Options has the programme, the budget, check on jobs, and transport."
   ],
   "programme": [
     "Programme: the order of service, in time order. Print it from here.",
     "Programme shows the order of service, in time order, ready to print."
   ],
   "countdown": [
-    "On the night, start the countdown for the item running.",
-    "On the night, start the countdown for the item that is running."
+    "On the night, start the countdown. It shows what is next, and when the night will end.",
+    "On the night, start the countdown. It shows what comes next, and when the night will end at this rate."
   ],
   "tickprog": [
     "Tick an item off when it is done. The next one starts.",
     "Tick an item off when it is done, and the next one starts."
   ],
+  "budget": [
+    "Budget: each part’s cost, what is paid, and what is left.",
+    "Budget shows each part's cost, what is paid, and what is left."
+  ],
+  "check": [
+    "Check on jobs: one WhatsApp message each. On track, or stuck?",
+    "Check on jobs sends one WhatsApp message to each person. Are you on track, or stuck?"
+  ],
   "reminders": [
     "Reminders lists the dates coming up, with a WhatsApp message ready.",
     "Reminders lists the dates coming up, with a WhatsApp message ready to send."
   ],
-  "helper": [
-    "Helping? The Planner opens on My jobs, with your own cards.",
-    "If you are helping, the Planner opens on My jobs, with only your own cards. Say you are coming, and mark each job done."
+  "again": [
+    "Afterwards: write what you learned, and copy the event for next time.",
+    "After the event, write down what you learned. Then copy the event for next time."
   ],
+  "helper": [
+    "Helping? The Planner opens on My jobs: what needs you first.",
+    "If you are helping, the Planner opens on My jobs. What needs you first is at the top. Mark each job done."
+  ],
+  "stuck": [
+    "Something in the way? Tap More, then “I’m stuck”.",
+    "Is something in the way? Tap More, then, I'm stuck. Whoever keeps the event will see it."
+  ],
+  "wanted": ["Help wanted: tap “Take a place” to join in.", "Under Help wanted, tap, take a place, to join in."],
   "end": ["Tap the “?” at the top of any page for help.", "Tap the question mark at the top of any page for help."]
 }
