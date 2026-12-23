@@ -99,7 +99,12 @@ test('a job is accepted, then said to be stuck; its keeper sees it and checks on
 test('a list inside a card, ticked by the person who has it', async ({ browser }, info) => {
   const base = info.project.use.baseURL;
   const pat = await as(browser, base, 'pat@example.com');
-  const sound = pat.getByTestId('card').filter({ hasText: 'Sound' }).first();
+  const sound = pat
+    .getByTestId('plan-card')
+    .filter({ hasText: '31 Dec 2027' })
+    .getByTestId('card')
+    .filter({ hasText: 'Sound' })
+    .first();
   await sound.getByRole('button', { name: /^Sound/ }).click();
   await sound.getByRole('button', { name: 'Details for Sound' }).click();
   const page = pat.getByTestId('card-page');
@@ -164,7 +169,12 @@ test('a card asks for more people and someone takes a place; away dates reach wh
 }, info) => {
   const base = info.project.use.baseURL;
   const pat = await as(browser, base, 'pat@example.com');
-  const sound = pat.getByTestId('card').filter({ hasText: 'Sound' }).first();
+  const sound = pat
+    .getByTestId('plan-card')
+    .filter({ hasText: '31 Dec 2027' })
+    .getByTestId('card')
+    .filter({ hasText: 'Sound' })
+    .first();
   await sound.getByRole('button', { name: /^Sound/ }).click();
   await sound.getByRole('button', { name: 'Details for Sound' }).click();
   const page = pat.getByTestId('card-page');

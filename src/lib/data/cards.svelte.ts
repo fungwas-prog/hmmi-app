@@ -107,6 +107,8 @@ export class CardsData {
   private moneyStops = new Map<string, Unsubscribe>();
   private recent = new Map<string, { change: Record<string, unknown>; at: number }>();
   private settle = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Cards added here that the church's copy has not shown yet (dropped after a while if it never does). */
+  private fresh = new Map<string, { task: PlanTask & Record<string, unknown>; at: number }>();
   /** When a card of each plan was last changed here. */
   private patched = new Map<string, number>();
   readonly elder: boolean;
@@ -205,30 +207,40 @@ export class CardsData {
               const rows = snap.docs.map((d) => ({ id: d.id, x: d.data() }));
               const show = () => {
                 let held = false;
+                // A card just added here and not yet in what arrived stays on screen.
+                const have = new Set(rows.map((r) => r.id));
+                const waiting: (PlanTask & Record<string, unknown>)[] = [];
+                for (const [key, f] of this.fresh) {
+                  if (!key.startsWith(`${id}/`)) continue;
+                  if (have.has(f.task.id) || Date.now() - f.at > 20000) this.fresh.delete(key);
+                  else waiting.push(f.task);
+                }
                 this.tasks = {
                   ...this.tasks,
-                  [id]: rows.map(({ id: taskId, x }) => {
-                    const mine = this.stillRecent(`${id}/${taskId}`);
-                    if (Object.keys(mine).length) held = true;
-                    return {
-                      ...x,
-                      id: taskId,
-                      title: String(x.title ?? ''),
-                      due: s(x.due),
-                      done: x.done === true,
-                      whoIds: list(x.whoIds),
-                      whoOthers: list(x.whoOthers).concat(!x.whoOthers && s(x.who) ? [String(x.who)] : []),
-                      parentId: s(x.parentId),
-                      order: Number(x.order ?? 0),
-                      budget: typeof x.budget === 'number' ? x.budget : null,
-                      spent: typeof x.spent === 'number' ? x.spent : null,
-                      time: s(x.time),
-                      notes: s(x.notes),
-                      doneTime: s(x.doneTime),
-                      role: x.role === 'programme' ? 'programme' : null,
-                      ...mine,
-                    } as PlanTask & Record<string, unknown>;
-                  }),
+                  [id]: rows
+                    .map(({ id: taskId, x }) => {
+                      const mine = this.stillRecent(`${id}/${taskId}`);
+                      if (Object.keys(mine).length) held = true;
+                      return {
+                        ...x,
+                        id: taskId,
+                        title: String(x.title ?? ''),
+                        due: s(x.due),
+                        done: x.done === true,
+                        whoIds: list(x.whoIds),
+                        whoOthers: list(x.whoOthers).concat(!x.whoOthers && s(x.who) ? [String(x.who)] : []),
+                        parentId: s(x.parentId),
+                        order: Number(x.order ?? 0),
+                        budget: typeof x.budget === 'number' ? x.budget : null,
+                        spent: typeof x.spent === 'number' ? x.spent : null,
+                        time: s(x.time),
+                        notes: s(x.notes),
+                        doneTime: s(x.doneTime),
+                        role: x.role === 'programme' ? 'programme' : null,
+                        ...mine,
+                      } as PlanTask & Record<string, unknown>;
+                    })
+                    .concat(waiting),
                 };
                 this.loaded = { ...this.loaded, [id]: true };
                 return held;
@@ -495,10 +507,11 @@ export class CardsData {
       status: 'proposed',
       ...(c.editIds.length ? { editIds: c.editIds } : {}),
     };
-    this.tasks = {
-      ...this.tasks,
-      [p.id]: [...(this.tasks[p.id] ?? []), { ...data, id } as unknown as PlanTask & Record<string, unknown>],
-    };
+    const fresh = { ...data, id } as unknown as PlanTask & Record<string, unknown>;
+    this.tasks = { ...this.tasks, [p.id]: [...(this.tasks[p.id] ?? []), fresh] };
+    // Kept on screen until the church's copy has it (what arrives meanwhile does not know of it yet).
+    this.patched.set(p.id, Date.now());
+    this.fresh.set(`${p.id}/${id}`, { task: fresh, at: Date.now() });
     this.loaded = { ...this.loaded, [p.id]: true };
     await this.sync.submit({ path: `plans/${p.id}/tasks/${id}`, data, label: `${p.title}: ${title}` });
     return id;
@@ -536,6 +549,8 @@ export class CardsData {
     const tree = this.tree(p);
     const ids = [id, ...tree.walkRaw(id)];
     this.tasks = { ...this.tasks, [p.id]: (this.tasks[p.id] ?? []).filter((t) => !ids.includes(t.id)) };
+    this.patched.set(p.id, Date.now());
+    for (const x of ids) this.fresh.delete(`${p.id}/${x}`);
     for (const x of ids)
       await this.sync.submit({
         path: `plans/${p.id}/tasks/${x}`,

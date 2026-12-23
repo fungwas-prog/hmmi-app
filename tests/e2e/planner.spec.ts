@@ -382,8 +382,9 @@ test('cards move up, down and into one another', async ({ browser }, info) => {
   const saved = async () => {
     const id = (await readAll('plans')).find((p) => p.data.title === 'Moving day')!.id;
     const tasks = await readAll(`plans/${id}/tasks`);
-    const at = (t: string) => tasks.find((x) => x.data.title === t)!;
-    return at('Cables').data.parentId === at('Lights').id;
+    // (The screen shows a change at once; the church's copy has it a moment later.)
+    const at = (t: string) => tasks.find((x) => x.data.title === t);
+    return !!at('Cables') && !!at('Lights') && at('Cables')!.data.parentId === at('Lights')!.id;
   };
   await expect.poll(saved).toBe(true);
   // From its details, back to the top level.
