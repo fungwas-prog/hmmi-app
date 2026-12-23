@@ -51,6 +51,8 @@ export class CheckInData {
   activities = $state<Activity[]>([]);
   /** True once the roll has come from the phone's copy or the server. */
   ready = $state(false);
+  private gotPeople = false;
+  private gotMeetings = false;
   /** True while what is shown came only from the phone's copy. */
   fromCache = $state(true);
 
@@ -95,7 +97,8 @@ export class CheckInData {
           }))
           .sort((a, b) => a.name.localeCompare(b.name));
         this.fromCache = snap.metadata.fromCache;
-        this.ready = true;
+        this.gotPeople = true;
+        this.ready = this.gotMeetings;
       }),
       onSnapshot(
         doc(this.db, 'config', 'meetings'),
@@ -103,8 +106,15 @@ export class CheckInData {
           const list = snap.get('meetings') as Meeting[] | undefined;
           const shown = Array.isArray(list) ? list.filter((m) => !m.hidden && takesAttendance(m)) : [];
           if (shown.length > 0) this.meetings = shown;
+          // The roll is shown once the church's own meetings are known too: a check-in made
+          // before then would be put down to the standard meeting, not the one meant.
+          this.gotMeetings = true;
+          this.ready = this.gotPeople;
         },
-        () => {},
+        () => {
+          this.gotMeetings = true;
+          this.ready = this.gotPeople;
+        },
       ),
     );
 
