@@ -142,6 +142,11 @@ describe('planner jobs on Home', () => {
       'Chairs (Crossover): in the next 7 days',
     ]);
     expect(plannerLines([], '2026-12-22')).toEqual([]);
+    // On a Monday, the jobs further off are asked after too.
+    expect(plannerLines([job('Clean-up', { next: '2027-01-30' })], '2026-12-21').map((l) => l.text)).toEqual([
+      'Clean-up (Crossover): still on track? If not, tap “I’m stuck”',
+    ]);
+    expect(plannerLines([job('Clean-up', { next: '2027-01-30' })], '2026-12-22')).toEqual([]);
     expect(morningNotice(lines)).toMatchObject({ title: 'Good morning: 3 waiting for you', tab: 'home' });
     expect(morningNotice([...lines, ...lines])!.body).toMatch(/and 2 more$/);
     expect(morningNotice([])).toBeNull();

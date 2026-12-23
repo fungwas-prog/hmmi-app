@@ -1199,7 +1199,8 @@ export function answerOf(c: Card, personId: string): string | null {
 
 /** What this person said about taking a card on (not about being there); null when it is not theirs to say. */
 export function takeOf(c: Card, personId: string): string | null {
-  if (!hasPeople(c.type) || attendOn(c)) return null;
+  // Only where whoever keeps the card asked for an answer first (most jobs are agreed face to face).
+  if (!hasPeople(c.type) || attendOn(c) || c.d.askFirst !== true) return null;
   return c.people.find((x) => x.personId === personId)?.confirmed ?? null;
 }
 
@@ -1256,6 +1257,8 @@ export function owners(tree: Tree, today: string): Owner[] {
     if (c.done || !tree.perm(id).see) continue;
     for (const x of namesOn(c)) {
       if (x.role === 'Stand-in' || x.role === 'Helping') continue;
+      // A speaker or person card not yet given to anyone ("Guest speaker") is nobody to ask.
+      if (!hasPeople(c.type) && !x.personId && !c.d.phone) continue;
       const key = x.personId ?? x.key;
       const o = by.get(key) ?? { key, name: x.name, personId: x.personId, jobs: [] };
       const late = overdueSince(c, tree, today);

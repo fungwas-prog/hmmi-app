@@ -423,6 +423,9 @@ describe('moving a card', () => {
 
   it('shows a job that was declined or is stuck, and asks only its owner', () => {
     const sound = cardFrom(task({ id: 's', title: 'Sound', whoIds: ['p-joe'] }), false, () => 'Joe Mwale');
+    // Most jobs are agreed face to face: the question is put only where it was asked for.
+    expect(takeOf(sound, 'p-joe')).toBeNull();
+    sound.d.askFirst = true;
     expect(takeOf(sound, 'p-joe')).toBe('');
     expect(takeOf(sound, 'p-ann')).toBeNull();
     expect(blockers(sound)).toEqual([]);
@@ -434,7 +437,7 @@ describe('moving a card', () => {
     expect(blockers(sound)).toEqual(['Stuck']);
     expect(jobOf('Stuck')).toBe('stuck');
     // A programme item asks about being there, not about taking it on.
-    expect(takeOf(card({ whoIds: ['p-joe'] }, true), 'p-joe')).toBeNull();
+    expect(takeOf(card({ whoIds: ['p-joe'], d: { askFirst: true } }, true), 'p-joe')).toBeNull();
   });
 
   it('lists each person with jobs still to do, and writes one check-in message', () => {
@@ -446,6 +449,9 @@ describe('moving a card', () => {
     ]);
     const all = owners(tree, '2026-12-22');
     expect(all.map((o) => o.name)).toEqual(['Joe Mwale']);
+    // A speaker card not yet given to anyone is nobody to ask.
+    const guest = new Tree([card({ id: 'g', title: 'Guest speaker', type: 'speaker' })]);
+    expect(owners(guest, '2026-12-22')).toEqual([]);
     expect(all[0]!.jobs.map((j) => [j.title, j.late])).toEqual([
       ['Sound', true],
       ['Flyers', false],

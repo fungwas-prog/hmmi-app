@@ -180,6 +180,10 @@ export function plannerLines(jobs: readonly MyJob[], today: string): WaitingLine
   add('plan-late', 'alarm', late, 'overdue', 'are overdue');
   add('plan-ask', 'planner', ask, 'will you be there?', 'to answer: will you be there?');
   add('plan-soon', 'planner', soon, 'in the next 7 days', 'in the next 7 days');
+  // Once a week (Monday): the jobs further off, so that one that is stuck is said in good time.
+  const later = jobs.filter((j) => !j.late && !j.ask && !(j.next >= today && j.next <= week));
+  if (new Date(`${today}T12:00:00Z`).getUTCDay() === 1)
+    add('plan-check', 'planner', later, 'still on track? If not, tap “I’m stuck”', 'further off: still on track?');
   return out;
 }
 

@@ -1102,6 +1102,8 @@ describe('away dates', () => {
     await assertFails(setDoc(doc(member(), 'away/p-ann'), a('u-ann', { from: 'soon' })));
     await assertFails(setDoc(doc(member(), 'away/p-ann'), a('u-ann', { from: '2027-01-05' })));
     await assertFails(setDoc(doc(member(), 'away/p-ann'), a('u-ann', { where: 'Lusaka' })));
+    await assertSucceeds(setDoc(doc(member(), 'away/p-ann'), a('u-ann', { also: ['2027-02-01/2027-02-05'] })));
+    await assertFails(setDoc(doc(member(), 'away/p-ann'), a('u-ann', { also: 'February' })));
     await assertSucceeds(deleteDoc(doc(member(), 'away/p-ann')));
     await assertFails(deleteDoc(doc(member(), 'away/p-other')));
   });
@@ -1143,6 +1145,14 @@ describe('places on a card', () => {
     await assertFails(setDoc(card(), take({ whoIds: ['p-zed', 'p-other'] }), { merge: true }));
     await assertFails(
       setDoc(card(), take({ whoIds: ['p-ann'], people: [who('p-ann', 'Ann Banda')] }), { merge: true }),
+    );
+    await assertSucceeds(setDoc(card(), take(), { merge: true }));
+    // They give the place back (themselves only), and take it again.
+    await assertFails(
+      setDoc(card(), { people: [who('p-ann', 'Ann Banda')], whoIds: ['p-ann'], ...meta() }, { merge: true }),
+    );
+    await assertSucceeds(
+      setDoc(card(), { people: [who('p-zed', 'Zed')], whoIds: ['p-zed'], ...meta() }, { merge: true }),
     );
     await assertSucceeds(setDoc(card(), take(), { merge: true }));
     // Full now: the next person is turned away.

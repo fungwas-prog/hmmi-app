@@ -11,6 +11,7 @@
     bucketOf,
     dueSoon,
     listOf,
+    num,
     placesLeft,
     takeOf,
     facts,
@@ -76,6 +77,7 @@
     ),
   );
   let took = $state('');
+  let sureLeave = $state('');
   const role = (c: Card) => namesOn(c).find((x) => x.personId === data.me)!.role;
 
   /** A person's card is named after them: to them, it is what they are down for. */
@@ -201,18 +203,50 @@
       >
         Details ›
       </button>
-      {#if !r.c.done && r.may.edit && hasPeople(r.c.type)}
-        <button
-          type="button"
-          class="btn"
-          aria-pressed={!!r.c.d.stuck}
-          aria-label="{r.c.d.stuck ? 'Not stuck any more' : 'I’m stuck'}: {nameOf(r)}"
-          onclick={() => stuck(r, !r.c.d.stuck)}
-        >
-          {r.c.d.stuck ? 'Not stuck any more' : 'I’m stuck'}
-        </button>
-      {/if}
     </div>
+    <!-- Less often wanted: kept out of the way, so that Done and Details stand out. -->
+    {#if !r.c.done && hasPeople(r.c.type) && (r.may.edit || num(r.c.d.need) > 0)}
+      <details class="morejob" open={!!r.c.d.stuck}>
+        <summary>More</summary>
+        <div class="big">
+          {#if r.may.edit}
+            <button
+              type="button"
+              class="btn"
+              aria-pressed={!!r.c.d.stuck}
+              aria-label="{r.c.d.stuck ? 'Not stuck any more' : 'I’m stuck'}: {nameOf(r)}"
+              onclick={() => stuck(r, !r.c.d.stuck)}
+            >
+              {r.c.d.stuck ? 'Not stuck any more' : 'I’m stuck'}
+            </button>
+          {/if}
+          <!-- A place taken on a card that asks for people can be given back (not by its first person). -->
+          {#if num(r.c.d.need) > 0 && r.c.people[0]?.personId !== data.me}
+            {#if sureLeave === r.c.id}
+              <button
+                type="button"
+                class="btn danger"
+                onclick={() => {
+                  sureLeave = '';
+                  void data.leave(r.e.plan, r.c);
+                }}
+              >
+                Sure? Give up my place
+              </button>
+            {:else}
+              <button
+                type="button"
+                class="btn"
+                aria-label="Give up my place: {nameOf(r)}"
+                onclick={() => (sureLeave = r.c.id)}
+              >
+                Give up my place
+              </button>
+            {/if}
+          {/if}
+        </div>
+      </details>
+    {/if}
     <!-- Mine to flesh out: cards are added inside it from here. -->
     {#if !r.c.done && r.may.full && hasPeople(r.c.type)}
       <AddCard

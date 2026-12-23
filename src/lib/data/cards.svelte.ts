@@ -94,7 +94,7 @@ export class CardsData {
   money = $state<Record<string, Totals>>({});
   roll = $state<Map<string, { name: string; phone: string | null }>>(new Map());
   /** Who has said they will be away, and when (by person). */
-  away = $state<Record<string, { from: string; to: string }>>({});
+  away = $state<Record<string, { from: string; to: string }[]>>({});
   /** Looking at the planner as someone else sees it (for whoever manages it). */
   as = $state<{ id: string; name: string } | null>(null);
   /** The person whose access applies: oneself, or whoever is being viewed as. */
@@ -157,7 +157,17 @@ export class CardsData {
           collection(db, 'away'),
           (snap) =>
             (this.away = Object.fromEntries(
-              snap.docs.map((d) => [d.id, { from: String(d.get('from') ?? ''), to: String(d.get('to') ?? '') }]),
+              snap.docs.map((d) => [
+                d.id,
+                [
+                  { from: String(d.get('from') ?? ''), to: String(d.get('to') ?? '') },
+                  // Other times away, each written "first day/last day".
+                  ...(Array.isArray(d.get('also')) ? (d.get('also') as unknown[]) : [])
+                    .map((x) => /^(\d{4}-\d\d-\d\d)\/(\d{4}-\d\d-\d\d)$/.exec(String(x)))
+                    .filter((m): m is RegExpExecArray => !!m)
+                    .map((m) => ({ from: m[1]!, to: m[2]! })),
+                ],
+              ]),
             )),
           () => {},
         ),
@@ -667,26 +677,48 @@ export class CardsData {
   }
 
   /** Whether this person has said they are away on that day. */
-  awayOn = (personId: string | null, date: string | null) => {
-    const a = personId ? this.away[personId] : undefined;
-    return !!a && !!date && a.from <= date && date <= a.to;
-  };
-  /** Says when I am away (or, with no dates, that I am not). */
-  async setAway(from: string, to: string) {
+  awayOn = (personId: string | null, date: string | null) =>
+    !!personId && !!date && (this.away[personId] ?? []).some((a) => a.from <= date && date <= a.to);
+  /** Says when I am away: every time still to come (none: I am not away). */
+  async setAway(times: { from: string; to: string }[]) {
     if (!this.personId) return;
     const path = `away/${this.personId}`;
-    if (!from || !to) {
+    const list = times
+      .filter((t) => t.from && t.to && t.from <= t.to)
+      .sort((a, b) => a.from.localeCompare(b.from))
+      .slice(0, 6);
+    if (!list.length) {
       const { [this.personId]: _gone, ...rest } = this.away;
       this.away = rest;
       return void (await this.sync.submit({ path, data: {}, delete: true, label: 'Away dates removed' }));
     }
-    this.away = { ...this.away, [this.personId]: { from, to } };
+    this.away = { ...this.away, [this.personId]: list };
     await this.sync.submit({
       path,
-      data: { name: (this.nameOf(this.personId) || this.myName).slice(0, 120), from, to },
+      data: {
+        name: (this.nameOf(this.personId) || this.myName).slice(0, 120),
+        from: list[0]!.from,
+        to: list[0]!.to,
+        also: list.slice(1).map((t) => `${t.from}/${t.to}`),
+      },
       byFields: ['updatedBy'],
       stamp: ['updatedAt'],
       label: 'Away dates',
+    });
+  }
+
+  /** Gives back a place taken on a card that asks for people: only takes this person off it. */
+  async leave(p: PlanDoc, c: Card) {
+    if (!c.people.some((x) => x.personId === this.personId)) return;
+    const after: Card = { ...c, people: c.people.filter((x) => x.personId !== this.personId) };
+    const f = taskFields(after);
+    const change = { people: f.people, whoIds: f.whoIds, confirmed: f.confirmed };
+    this.patchLocal(p.id, c.id, change);
+    await this.sync.submit({
+      path: `plans/${p.id}/tasks/${c.id}`,
+      data: change,
+      merge: true,
+      label: `${p.title}: gave back a place on ${c.title}`,
     });
   }
 

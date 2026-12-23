@@ -27,6 +27,7 @@ test.beforeAll(async () => {
         done: false,
         whoIds: ['p-bw'],
         due: '2027-12-20',
+        d: { askFirst: true },
       },
       'plans/ov/tasks/genset': {
         title: 'Genset',
@@ -69,6 +70,7 @@ test('a job is accepted, then said to be stuck; its keeper sees it and checks on
   await job.getByRole('button', { name: 'Yes, I’ll do it' }).click();
   await expect(job.getByRole('group', { name: /Can you take this on\?/ })).toHaveCount(0);
 
+  await job.locator('summary', { hasText: 'More' }).click();
   await job.getByRole('button', { name: 'I’m stuck: Sound' }).click();
   await job.getByLabel('What is in the way of Sound').fill('No mixer yet');
   await job.getByLabel('What is in the way of Sound').blur();
@@ -93,7 +95,7 @@ test('a job is accepted, then said to be stuck; its keeper sees it and checks on
   // Sorted by whoever keeps the plan.
   await pat.getByRole('button', { name: /^To sort out/ }).click();
   await pat.getByRole('button', { name: 'Sorted: not stuck any more' }).click();
-  await expect(job.getByRole('button', { name: 'I’m stuck: Sound' })).toBeVisible({ timeout: 15_000 });
+  await expect(job.getByText('You said this is stuck.')).toHaveCount(0, { timeout: 15_000 });
 });
 
 test('a list inside a card, ticked by the person who has it', async ({ browser }, info) => {
@@ -192,6 +194,14 @@ test('a card asks for more people and someone takes a place; away dates reach wh
   await expect(cy.getByRole('status').filter({ hasText: 'You are down for Sound' })).toBeVisible();
   await expect(cy.getByTestId('my-job').filter({ hasText: 'Sound' })).toBeVisible({ timeout: 15_000 });
   await expect(cy.getByTestId('wanted')).toHaveCount(0);
+  // She gives the place back (asked once more), and takes it again.
+  const hers = cy.getByTestId('my-job').filter({ hasText: 'Sound' });
+  await hers.locator('summary', { hasText: 'More' }).click();
+  await hers.getByRole('button', { name: 'Give up my place: Sound' }).click();
+  await hers.getByRole('button', { name: 'Sure? Give up my place' }).click();
+  await expect(want).toContainText('1 place open', { timeout: 15_000 });
+  await want.getByRole('button', { name: 'Take a place: Sound' }).click();
+  await expect(cy.getByTestId('my-job').filter({ hasText: 'Sound' })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('card-person').filter({ hasText: 'Cy Member' })).toContainText('Helping', {
     timeout: 15_000,
   });
@@ -201,7 +211,12 @@ test('a card asks for more people and someone takes a place; away dates reach wh
   await cy.getByLabel('First day away').fill('2027-12-28');
   await cy.getByLabel('Last day away').fill('2028-01-03');
   await cy.getByTestId('away').getByRole('button', { name: 'Save' }).click();
-  await expect(cy.getByTestId('away')).toContainText('You said you are away from 28 Dec to 3 Jan');
+  await expect(cy.getByTestId('away-time')).toContainText('Away 28 Dec to 3 Jan');
+  // A second trip is kept beside the first.
+  await cy.getByLabel('First day away').fill('2028-02-10');
+  await cy.getByLabel('Last day away').fill('2028-02-12');
+  await cy.getByTestId('away').getByRole('button', { name: 'Add another time away' }).click();
+  await expect(cy.getByTestId('away-time')).toHaveCount(2);
   await expect(page.getByTestId('card-person').filter({ hasText: 'Cy Member' })).toContainText('Away on the day', {
     timeout: 15_000,
   });

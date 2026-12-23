@@ -127,7 +127,7 @@ export const GUIDE: GuideTopic[] = [
   {
     id: 'planner',
     icon: 'planner',
-    title: 'Planner: events and projects as cards',
+    title: 'Planner: planning an event or project',
     for: 'everyone',
     video: {
       src: '/help/planner.mp4',
@@ -142,16 +142,25 @@ export const GUIDE: GuideTopic[] = [
       'Tap a card to answer what it is missing there and then: who, how much, when, is this person coming. Details has the rest: payment, a money request, reminders, notes, photos and the team. Tick a card when it is done.',
       'Move (on an open card, beside Details): Up and Down change its place among the cards beside it; “Move into…” puts it inside another card, or at the top level, with everything in it. For those who keep the event or project.',
       'To sort out gathers everything missing, one job at a time (who needs someone, who is still to confirm, what needs a price), with the box to fill in beside each. Overdue / Reminders lists the dates, with a WhatsApp or SMS message ready. Options has the Programme, Transport, Approvals and View as.',
-      'Helping rather than running it? The Planner opens on My jobs: your own cards, with large buttons to say you are coming and to mark a job done. If someone on a card cannot see it, whoever keeps the event’s team taps “Let them see their own cards” on the event’s Details.',
       'Team and access (on a card’s Details): whoever keeps the event’s team can set up a team on any card. Its lead sees and changes everything in that item; each member sees and edits only their own cards or everything, with or without money. “View as” shows the planner as that person sees it.',
       'Who is coming? (at the top of the Planner) lists everyone asked to be there, with all their jobs. Ask in the app tells those who have it on their phone; Ask on WhatsApp opens one message to the others. When they reply, tap Said yes or Said no once: it goes on all their cards. Home reminds each person of their own jobs.',
       'Give each programme item a start time: it ends when the next one starts, and an item with no time starts when the one before it ends. Programme lays out the programme items in time order to print. On the night it shows a countdown for the item running; tick each item off and add notes as you go.',
-      'My jobs puts what needs you first: Overdue, Today, This week, Later. Asked to take a job on? Answer “Yes, I’ll do it” or “No, I can’t”. In the way of something? Tap “I’m stuck” and say what; whoever keeps the event sees it under To sort out. A card that is yours takes new cards from there too (+ Add to…); Enter adds one and waits for the next.',
-      'Help wanted (under My jobs): a card can ask for more people (People needed in all, on its Details). Anyone who can see it taps “Take a place”. Share on WhatsApp passes the request round.',
-      'A list inside a card (Details, List): things to pack or steps to take, ticked as they are done, without a card for each. Type several separated by commas.',
-      'Going to be away? (at the foot of My jobs, and under Options) Give the first and last day. Whoever plans an event on those days is told, on the event’s page and beside your name.',
+      'Want someone’s answer before counting on them? On the card’s Details, tick “Ask them first”: they are asked “Can you take this on?” under My jobs, and a No shows on the card as Declined.',
       'Options has more: Budget (each part’s cost, what is paid, what is left), Check on jobs (one WhatsApp message to each person asking “On track, or stuck?”) and Programme. On the night the Programme shows the item now, the next one, a countdown, and when the night will end at this rate; each item keeps how long it took.',
       'After the event, its Details asks three questions: what worked, what did not, what to do differently. “Use this again” copies the event for a new date with the same cards and people, nothing ticked or paid, its dates moved, and what was learned shown at the top.',
+    ],
+  },
+  {
+    id: 'planner-jobs',
+    icon: 'planner',
+    title: 'Planner: your own jobs',
+    for: 'everyone',
+    steps: [
+      'Helping rather than running it? The Planner opens on My jobs: your own cards, with large buttons to say you are coming and to mark a job done. If someone on a card cannot see it, whoever keeps the event’s team taps “Let them see their own cards” on the event’s Details.',
+      'My jobs puts what needs you first: Overdue, Today, This week, Later. If you are asked “Can you take this on?”, answer “Yes, I’ll do it” or “No, I can’t”. In the way of something? Tap More, then “I’m stuck”, and say what; whoever keeps the event sees it under To sort out. On Mondays the morning reminder asks whether your jobs further off are still on track. A card that is yours takes new cards from there too (+ Add to…); Enter adds one and waits for the next.',
+      'Help wanted (under My jobs): a card can ask for more people (People needed in all, on its Details). Anyone who can see it taps “Take a place”. Share on WhatsApp passes the request round. Changed your mind? More, then “Give up my place”, and it is open again.',
+      'A list inside a card (Details, List): things to pack or steps to take, ticked as they are done, without a card for each. Type several separated by commas.',
+      'Going to be away? (at the foot of My jobs, and under Options) Give the first and last day; a second trip can be added beside the first. Whoever plans an event on those days is told, on the event’s page and beside your name.',
     ],
   },
   {
@@ -321,7 +330,7 @@ export const PAGE_HELP: Record<Tab, string[]> = {
   roles: ['elders', 'admin'],
   library: ['library', 'writing'],
   admin: ['admin'],
-  planner: ['planner'],
+  planner: ['planner-jobs', 'planner'],
   guide: ['start'],
   more: ['account', 'start'],
 };

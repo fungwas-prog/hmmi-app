@@ -432,6 +432,15 @@
           </p>
         {/if}
       </div>
+      {#if !isProg && c.people.length && c.d.attend !== true}
+        <label class="chk">
+          <input
+            type="checkbox"
+            checked={c.d.askFirst === true}
+            onchange={(e) => setField('askFirst', e.currentTarget.checked)}
+          />Ask them first (they answer Yes or No under My jobs)
+        </label>
+      {/if}
       {#if !isProg && c.people.length}
         <label class="chk">
           <input
