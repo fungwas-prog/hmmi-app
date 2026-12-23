@@ -49,3 +49,24 @@ test('the Planner’s “?” has a how-to video, played only when asked for', a
   await expect(video).toHaveAttribute('src', '/help/planner.mp4');
   await expect.poll(async () => (await page.request.head('/help/planner.mp4')).status()).toBe(200);
 });
+
+test('Approvals’ “?” has the money how-to video, and Finance’s too', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => '__hmmiTestSignIn' in window);
+  await page.evaluate(() =>
+    (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('pat@example.com'),
+  );
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  for (const [tab, title] of [
+    ['expenses', 'Approvals'],
+    ['finance', 'Finance'],
+  ]) {
+    await page.goto(`/?tab=${tab}`);
+    await page.getByRole('button', { name: 'Help for this page' }).click();
+    const help = page.getByRole('dialog', { name: `Help: ${title}` });
+    await help.getByRole('button', { name: /Watch the video: Receipts, approvals and payments/ }).click();
+    await expect(help.locator('video')).toHaveAttribute('src', '/help/finance.mp4');
+    await page.keyboard.press('Escape');
+  }
+  await expect.poll(async () => (await page.request.head('/help/finance.mp4')).status()).toBe(200);
+});

@@ -1,0 +1,60 @@
+{
+  "intro": [
+    "Finance: the church’s money in one place.",
+    "Finance. The church's money, in one place. Cash in hand is at the top. Under it, how much is free to approve."
+  ],
+  "receipt": ["Receipts: tap “+ Receipt” for each gift.", "Open Receipts, and tap, plus Receipt, for each gift."],
+  "giver": [
+    "Choose the giver from the address book, then the category and the amount.",
+    "Choose the giver from the address book. Then the category, and the amount."
+  ],
+  "saved": [
+    "The app numbers the receipt. It waits for a second person to confirm it.",
+    "The app numbers the receipt. It now waits for a second person to confirm it."
+  ],
+  "collection": [
+    "“+ Collection” is the counted offering: the amount, who counted, who verified.",
+    "Plus Collection, is the counted offering. Give the amount, who counted it, and who verified it."
+  ],
+  "second": [
+    "An Elder, another Treasurer, or a witness named on it confirms the money.",
+    "Now a second person. An Elder, another Treasurer, or a witness named on it, confirms the money. It is under Approvals."
+  ],
+  "confirm": [
+    "Check the amount against what was counted, then tap Confirm.",
+    "Check the amount against what was counted. Then tap Confirm."
+  ],
+  "ask": [
+    "To ask for money: Approvals, then “+ Raise a request”.",
+    "To ask for money, open Approvals, and tap, plus Raise a request."
+  ],
+  "route": [
+    "Say what it is for and how much. The app says who must approve it.",
+    "Say what it is for, and how much. The app tells you who must approve it."
+  ],
+  "raised": ["It is sent. The request shows how far it has got.", "It is sent. The request shows how far it has got."],
+  "elder": [
+    "Each Elder opens the request and taps Approve.",
+    "Each Elder opens the request, reads it, and taps Approve."
+  ],
+  "elder2": [
+    "A second Elder approves. Now it goes to the Treasury.",
+    "A second Elder approves. Now it goes to the Treasury, to be paid."
+  ],
+  "pay": [
+    "The Treasurer pays it: Finance, Payments, then Pay.",
+    "The Treasurer pays it. Open Finance, then Payments, and tap Pay."
+  ],
+  "paid": [
+    "Add the reference and tap Paid. The person who asked is told.",
+    "Add the reference, and tap Paid. The person who asked is told."
+  ],
+  "overview": [
+    "Overview is up to date: what came in, what was paid, cash in hand.",
+    "Overview is up to date. What came in, what was paid out, and the cash in hand."
+  ],
+  "end": [
+    "Tap “?” at the top of any page for the steps.",
+    "For the steps in writing, tap the question mark, at the top of any page."
+  ]
+}

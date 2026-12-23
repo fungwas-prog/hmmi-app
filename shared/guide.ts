@@ -205,6 +205,12 @@ export const GUIDE: GuideTopic[] = [
     icon: 'finance',
     title: 'Finance (Treasury)',
     for: ['treasurer'],
+    video: {
+      src: '/help/finance.mp4',
+      poster: '/help/finance.jpg',
+      title: 'Receipts, approvals and payments',
+      length: 'about 2 minutes, with a voice and captions',
+    },
     steps: [
       'Finance has four views: Overview, Receipts, Payments and Pledges. Overview shows what came in, what is still promised, what was paid out, cash in hand and what is free to approve.',
       'Receipts: record each gift (member or giver, fund, amount, method). The app numbers receipts; send one on WhatsApp. Record the service collection by fund, with who counted and who checked it: choose both names from the list.',
@@ -220,6 +226,12 @@ export const GUIDE: GuideTopic[] = [
     icon: 'expenses',
     title: 'Approvals: asking for money',
     for: 'everyone',
+    video: {
+      src: '/help/finance.mp4',
+      poster: '/help/finance.jpg',
+      title: 'Receipts, approvals and payments',
+      length: 'about 2 minutes, with a voice and captions',
+    },
     steps: [
       'Approvals shows your own money requests and where each has got to. Elders and Treasurers see them all. For an event or project, ask from its card in the Planner (Details → Money request).',
       'Church workers also raise requests here. Approvals → + Raise a request: what it is for, the amount, the kind of expense and when it is needed. Type what it is for first: “fuel” chooses the kind of expense, and your department is filled in; change either if it is wrong. Add a photo of the quotation.',
