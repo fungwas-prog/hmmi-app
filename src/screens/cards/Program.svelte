@@ -130,7 +130,8 @@
     let late = (h! * 60 + m! - (last.start + last.mins)) % 1440;
     if (late > 720) late -= 1440;
     if (late <= -720) late += 1440;
-    return { hm, late };
+    // (Run through on another day, or hours from the planned time: early or late says nothing.)
+    return { hm, late: Math.abs(late) > 240 ? null : late };
   });
   const gaps = $derived(p?.items.filter((i) => !i.time || !i.mins || !i.by).length ?? 0);
 </script>

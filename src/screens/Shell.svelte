@@ -209,6 +209,19 @@
   }
 </script>
 
+<!-- A screen that could not be fetched (no signal, and not yet kept on this phone). -->
+{#snippet cantOpen()}
+  <div class="cant" role="alert">
+    <b>This screen could not be opened.</b>
+    <p>
+      {connection.online
+        ? 'Something went wrong fetching it. Check the internet and try again.'
+        : `There is no internet, and this screen is not on ${here} yet. Open it once where there is a signal, and after that it works offline.`}
+    </p>
+    <button class="btn" onclick={() => location.reload()}>Try again</button>
+  </div>
+{/snippet}
+
 {#snippet loading()}
   <section class="card skeleton" aria-busy="true" aria-label="Loading screen">
     <div class="sk-line sk-title"></div>
@@ -277,30 +290,40 @@
             ongo={go}
             onbible={openBible}
           />
+        {:catch}
+          {@render cantOpen()}
         {/await}
       {:else if current === 'checkin'}
         {#await import('./checkin/CheckInScreen.svelte')}
           {@render loading()}
         {:then { default: CheckInScreen }}
           <CheckInScreen uid={user.uid} onregister={() => go('register')} />
+        {:catch}
+          {@render cantOpen()}
         {/await}
       {:else if current === 'hymns'}
         {#await import('./hymns/HymnsScreen.svelte')}
           {@render loading()}
         {:then { default: HymnsScreen }}
           <HymnsScreen uid={user.uid} elder={isElder(roles)} />
+        {:catch}
+          {@render cantOpen()}
         {/await}
       {:else if current === 'bible'}
         {#await import('./bible/BibleScreen.svelte')}
           {@render loading()}
         {:then { default: BibleScreen }}
           <BibleScreen open={bibleAt} />
+        {:catch}
+          {@render cantOpen()}
         {/await}
       {:else if current === 'register'}
         {#await import('./register/RegisterScreen.svelte')}
           {@render loading()}
         {:then { default: RegisterScreen }}
           <RegisterScreen uid={user.uid} {roles} />
+        {:catch}
+          {@render cantOpen()}
         {/await}
       {:else if current === 'people'}
         {#await import('./people/PeopleScreen.svelte')}
@@ -312,6 +335,8 @@
             merger={canMerge(roles)}
             admin={roles.includes('admin')}
           />
+        {:catch}
+          {@render cantOpen()}
         {/await}
       {:else if current === 'finance'}
         {#await import('./finance/FinanceScreen.svelte')}
@@ -324,6 +349,8 @@
             name={user.displayName ?? user.email ?? ''}
             ongo={go}
           />
+        {:catch}
+          {@render cantOpen()}
         {/await}
       {:else if current === 'expenses'}
         {#await import('./expenses/ExpensesScreen.svelte')}
@@ -336,54 +363,72 @@
             name={user.displayName ?? user.email ?? ''}
             ongo={go}
           />
+        {:catch}
+          {@render cantOpen()}
         {/await}
       {:else if current === 'care'}
         {#await import('./care/CareScreen.svelte')}
           {@render loading()}
         {:then { default: CareScreen }}
           <CareScreen uid={user.uid} {roles} personId={access.personId} name={user.displayName ?? user.email ?? ''} />
+        {:catch}
+          {@render cantOpen()}
         {/await}
       {:else if current === 'deacons'}
         {#await import('./deacons/Deacons.svelte')}
           {@render loading()}
         {:then { default: Deacons }}
           <Deacons uid={user.uid} {roles} personId={access.personId} name={user.displayName ?? user.email ?? ''} />
+        {:catch}
+          {@render cantOpen()}
         {/await}
       {:else if current === 'library'}
         {#await import('./library/Library.svelte')}
           {@render loading()}
         {:then { default: Library }}
           <Library uid={user.uid} {roles} onbible={openBible} name={churchName} />
+        {:catch}
+          {@render cantOpen()}
         {/await}
       {:else if current === 'guide'}
         {#await import('./guide/Guide.svelte')}
           {@render loading()}
         {:then { default: Guide }}
           <Guide {roles} />
+        {:catch}
+          {@render cantOpen()}
         {/await}
       {:else if current === 'planner'}
         {#await import('./cards/CardsScreen.svelte')}
           {@render loading()}
         {:then { default: Planner }}
           <Planner uid={user.uid} {roles} name={churchName} personId={access.personId} ongo={go} />
+        {:catch}
+          {@render cantOpen()}
         {/await}
       {:else if current === 'roles'}
         {#await import('./roles/Roles.svelte')}
           {@render loading()}
         {:then { default: Roles }}
           <Roles uid={user.uid} admin={roles.includes('admin')} />
+        {:catch}
+          {@render cantOpen()}
         {/await}
       {:else if current === 'messages'}
         {#await import('./messages/Messages.svelte')}
           {@render loading()}
         {:then { default: Messages }}
           <Messages uid={user.uid} />
+        {:catch}
+          {@render cantOpen()}
         {/await}
       {:else if current === 'admin'}
         {#await import('./admin/AdminScreen.svelte')}
           {@render loading()}
         {:then { default: AdminScreen }}
           <AdminScreen uid={user.uid} admin={roles.includes('admin')} onviewas={setViewAs} />
+        {:catch}
+          {@render cantOpen()}
         {/await}
       {:else if current === 'more'}
         {#if extra.length}
@@ -538,6 +583,21 @@
 </div>
 
 <style>
+  .cant {
+    max-width: 30rem;
+    margin: 2rem auto;
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+    display: grid;
+    gap: 0.5rem;
+    justify-items: start;
+  }
+  .cant p {
+    margin: 0;
+    color: var(--c-muted);
+  }
   .shell {
     display: grid;
     grid-template-rows: auto 1fr auto;

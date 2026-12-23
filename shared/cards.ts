@@ -846,7 +846,7 @@ export function stateOf(c: Card, tree: Tree, today: string): State {
     if (c.done) return r.bal > 0 ? owed : { text: 'Done', tone: 'ok' };
     if (overdueSince(c, tree, today)) return { text: 'Overdue', tone: 'bad' };
     const bl = tree.blockers(c);
-    const no = bl.find((b) => jobOf(b) === 'declined');
+    const no = bl.find((b) => jobOf(b) === 'declined' || jobOf(b) === 'stuck');
     if (no) return { text: no, tone: 'bad' };
     const soon = dueSoon(c, tree, today);
     if (soon) return { text: soon + (bl.length ? ` +${bl.length}` : ''), tone: 'warn' };
