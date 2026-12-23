@@ -200,6 +200,26 @@
   function saveTemplate() {
     localStorage.setItem(KEY, JSON.stringify(templates));
   }
+  // The words that are filled in, as buttons.
+  const FILL = [
+    ['{name}', 'Name', 'Each person’s first name'],
+    ['{service}', 'Service', 'The service, e.g. Sabbath Service'],
+    ['{day}', 'Day', '“today” or “on Saturday”'],
+    ['{church}', 'Church', 'HMMI'],
+  ] as const;
+  let box = $state<HTMLTextAreaElement>();
+  function insert(word: string) {
+    const t = templates[audience];
+    const at = box?.selectionStart ?? t.length;
+    const end = box?.selectionEnd ?? at;
+    templates[audience] = t.slice(0, at) + word + t.slice(end);
+    saveTemplate();
+    // The cursor goes after the new word, ready to carry on typing.
+    queueMicrotask(() => {
+      box?.focus();
+      box?.setSelectionRange(at + word.length, at + word.length);
+    });
+  }
   function reset() {
     templates[audience] = TEMPLATES[audience];
     saveTemplate();
@@ -250,12 +270,16 @@
 
   <section class="panel" aria-labelledby="tpl-title">
     <h3 id="tpl-title">Message</h3>
-    <textarea bind:value={templates[audience]} oninput={saveTemplate} rows="3" aria-label="Message"></textarea>
-    <p class="muted">
-      <b>{'{name}'}</b> becomes each person's first name, <b>{'{service}'}</b> the service, <b>{'{day}'}</b>
-      “today” or “on Saturday”, <b>{'{church}'}</b> HMMI.
-      <button class="link" onclick={reset}>Reset</button>
-    </p>
+    <textarea bind:this={box} bind:value={templates[audience]} oninput={saveTemplate} rows="3" aria-label="Message"
+    ></textarea>
+    <!-- Words the app fills in for each person: tap one to put it where the cursor is. -->
+    <div class="fill" role="group" aria-label="Add a word the app fills in">
+      {#each FILL as [word, label, means] (word)}
+        <button class="btn small" title={means} onclick={() => insert(word)}>+ {label}</button>
+      {/each}
+      <button class="btn small btn-quiet" onclick={reset}>Use the usual message</button>
+    </div>
+    <p class="muted">A word in curly brackets, such as {'{name}'}, is filled in for each person.</p>
     <p><b>Preview:</b> {preview}</p>
   </section>
 
@@ -381,12 +405,11 @@
     background: var(--c-ok-bg);
     color: var(--c-ok);
   }
-  .link {
-    border: 0;
-    background: none;
-    color: var(--c-brand);
-    text-decoration: underline;
-    cursor: pointer;
+  .fill {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0.4rem 0;
   }
   .muted {
     color: var(--c-muted);

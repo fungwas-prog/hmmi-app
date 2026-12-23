@@ -268,6 +268,7 @@
       return void (error = `Could not save: ${(e as Error).message}`);
     }
     meetings = structuredClone(out);
+    renaming = '';
     say('Meetings saved');
   }
 
@@ -293,23 +294,31 @@
   const isNewMeeting = (m: Meeting) => !m.slug;
   const isNewFund = (f: Fund) => !(JSON.parse(savedFunds || '[]') as Fund[]).some((x) => x.name === f.name && f.name);
   let sureClear = $state(false);
+  const PARTS = [
+    ['access', 'Access'],
+    ['meetings', 'Meetings'],
+    ['categories', 'Categories'],
+    ['checks', 'Checks'],
+  ] as const;
+  let part = $state<(typeof PARTS)[number][0]>('access');
+  // The saved meeting whose name is being changed (by its id).
+  let renaming = $state('');
 </script>
 
 <section class="admin" aria-labelledby="admin-title">
   <h2 id="admin-title" class="visually-hidden">Admin</h2>
-  <!-- A long page: jump to the part wanted. -->
-  <nav class="jump" aria-label="Parts of this page">
-    {#each [['acc-title', 'Access'], ['va-title', 'View as'], ['mr-title', 'Reminder'], ['err-title', 'Errors'], ['mt-title', 'Meetings'], ['fund-title', 'Categories']] as [id, label] (id)}
-      <button
-        class="btn small btn-quiet"
-        onclick={() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-      >
-        {label}
-      </button>
-    {/each}
-  </nav>
+  <!-- The page in four parts (an Admin; an Elder has the first only). -->
+  {#if admin}
+    <div class="segs gap" role="tablist" aria-label="Part of Admin">
+      {#each PARTS as [k, label] (k)}
+        <button role="tab" aria-selected={part === k} class:on={part === k} onclick={() => (part = k)}>
+          {label}{k === 'checks' && errors.length ? ` (${errors.length})` : ''}
+        </button>
+      {/each}
+    </div>
+  {/if}
 
-  <section class="panel" aria-labelledby="acc-title">
+  <section class="panel" aria-labelledby="acc-title" hidden={part !== 'access'}>
     <h3 id="acc-title">Who has access ({accounts.length})</h3>
     <p class="muted">To change someone's roles, open their page in People, then App access.</p>
     {#if waiting}
@@ -364,7 +373,7 @@
   </section>
 
   {#if admin}
-    <section class="panel" aria-labelledby="va-title">
+    <section class="panel" aria-labelledby="va-title" hidden={part !== 'access'}>
       <h3 id="va-title">View as</h3>
       <p class="muted">See the app as someone with that role sees it: the tabs and screens they have.</p>
       <div class="viewas">
@@ -374,7 +383,7 @@
       </div>
     </section>
 
-    <section class="panel" aria-labelledby="mr-title">
+    <section class="panel" aria-labelledby="mr-title" hidden={part !== 'checks'}>
       <h3 id="mr-title">Morning reminder</h3>
       <p class="muted">
         Sent by itself at 07:00 every day: one notification each, to those with notifications on who have something
@@ -384,7 +393,7 @@
       {#if reminded}<p role="status">{reminded}</p>{/if}
     </section>
 
-    <section class="panel" aria-labelledby="err-title">
+    <section class="panel" aria-labelledby="err-title" hidden={part !== 'checks'}>
       <h3 id="err-title">Error log ({errors.length})</h3>
       {#if !errors.length}
         <p class="muted">No problems reported from members' phones.</p>
@@ -410,7 +419,7 @@
       {/if}
     </section>
 
-    <section class="panel" aria-labelledby="mt-title">
+    <section class="panel" aria-labelledby="mt-title" hidden={part !== 'meetings'}>
       <h3 id="mt-title">Meetings</h3>
       <p class="muted">
         What ushers can check people in to. A meeting held on no particular day (a department meeting) shows every day.
@@ -418,7 +427,7 @@
       </p>
       {#each meetings as m, i (i)}
         <div class="row" class:hidden={m.hidden} data-testid="meeting">
-          {#if isNewMeeting(m)}
+          {#if isNewMeeting(m) || renaming === m.slug}
             <input
               bind:value={m.name}
               placeholder="Name, e.g. Youth Meeting"
@@ -427,6 +436,9 @@
             />
           {:else}
             <b>{m.name}</b>
+            <button class="btn small btn-quiet" onclick={() => (renaming = m.slug)} aria-label="Rename {m.name}">
+              Rename
+            </button>
           {/if}
           <div class="days" role="group" aria-label="Days for {m.name || 'the new meeting'}">
             {#each DAYS as d, n (d)}
@@ -459,13 +471,16 @@
           </label>
         </div>
       {/each}
+      {#if renaming}
+        <p class="muted">Notes and receipts already written keep the old name; new ones use the new name.</p>
+      {/if}
       <div class="buttons">
         <button class="btn" onclick={addMeeting}>+ Add meeting</button>
         <button class="btn btn-primary" disabled={!meetingsChanged} onclick={saveMeetings}>Save meetings</button>
       </div>
     </section>
 
-    <section class="panel" aria-labelledby="fund-title">
+    <section class="panel" aria-labelledby="fund-title" hidden={part !== 'categories'}>
       <h3 id="fund-title">Finance categories</h3>
       <p class="muted">Income categories appear on receipts and collections; expense categories on money requests.</p>
       {#each funds as f, i (i)}
@@ -587,11 +602,8 @@
   .row .label {
     width: 6rem;
   }
-  .jump {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.1rem;
-    margin-bottom: 0.25rem;
+  .panel[hidden] {
+    display: none;
   }
   .days {
     display: grid;

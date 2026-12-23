@@ -80,4 +80,10 @@ test('an Elder thanks those who came and checks on members who missed, on WhatsA
   await expect(page.getByRole('combobox', { name: 'Service' })).toHaveValue('plan-o1');
   await expect(page.getByTestId('msg-row')).toHaveText([/Cy Zulu/]);
   await expect(page.getByTestId('msg-row').getByRole('link')).toHaveAttribute('href', /Overnight%20Prayer/);
+
+  // A word the app fills in is added with a tap, and lands in the message that is sent.
+  await page.getByLabel('Message', { exact: true }).fill('Shalom ');
+  await page.getByRole('button', { name: '+ Name' }).click();
+  await expect(page.getByLabel('Message', { exact: true })).toHaveValue('Shalom {name}');
+  await expect(page.getByTestId('msg-row').getByRole('link')).toHaveAttribute('href', /Shalom%20Cy/);
 });

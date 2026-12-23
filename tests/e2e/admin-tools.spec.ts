@@ -45,7 +45,9 @@ test('an Admin views the app as an usher, reads the error log and signs out a lo
 
   const pat = await as(browser, base, 'pat@example.com');
   await openAdmin(pat);
+  await pat.getByRole('tab', { name: /Checks/ }).click();
   await expect(pat.getByRole('region', { name: /Error log/ })).toContainText('Something broke on Una’s phone');
+  await pat.getByRole('tab', { name: 'Access' }).click();
 
   // View as an usher: their tabs, no Admin; then back.
   await pat.getByRole('region', { name: 'View as' }).getByRole('button', { name: 'Usher' }).click();

@@ -20,6 +20,7 @@ test('an Admin sees who has access and edits the meetings list', async ({ page }
   await expect(page.getByRole('row', { name: /Uma Usher/ })).toContainText('Usher');
 
   // A new Saturday meeting, and the midweek service hidden.
+  await page.getByRole('tab', { name: 'Meetings' }).click();
   await page.getByRole('button', { name: '+ Add meeting' }).click();
   await page.getByRole('textbox', { name: 'Meeting name' }).fill('Youth Meeting');
   await page.getByRole('group', { name: 'Days for Youth Meeting' }).getByRole('button', { name: 'Sat' }).click();
@@ -38,4 +39,16 @@ test('an Admin sees who has access and edits the meetings list', async ({ page }
       return cfg?.meetings.map((m) => `${m.slug}:${m.days.join('')}${m.hidden ? ':hidden' : ''}`);
     })
     .toEqual(['sabbath-service:6', 'midweek-service:3:hidden', 'holy-communion:6', 'youth-meeting:6']);
+
+  // A saved meeting is renamed (a spelling put right): it keeps its id, so its attendance stays with it.
+  await page.getByRole('button', { name: 'Rename Youth Meeting' }).click();
+  await page.getByRole('textbox', { name: 'Meeting name' }).fill('Youth Fellowship');
+  await page.getByRole('button', { name: 'Save meetings' }).click();
+  await expect
+    .poll(async () => {
+      const cfg = (await readAll('config')).find((d) => d.id === 'meetings')?.data as
+        { meetings: { slug: string; name: string }[] } | undefined;
+      return cfg?.meetings.find((m) => m.slug === 'youth-meeting')?.name;
+    })
+    .toBe('Youth Fellowship');
 });

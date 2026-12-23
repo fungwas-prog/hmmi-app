@@ -6,6 +6,8 @@
   import { emptyDetails, type PersonDetails } from '../checkin/actions';
   import { FAMILY_ROLES, FAMILY_ROLE_LABEL, STATUSES, STATUS_LABEL } from '../../../shared/people';
   import Modal from '../../lib/Modal.svelte';
+  import Avatar from '../../lib/Avatar.svelte';
+  import { whatsApp } from '../../../shared/messages';
   import DetailsFields from '../../lib/forms/DetailsFields.svelte';
   import KnownAsField from '../../lib/forms/KnownAsField.svelte';
   import { savePerson } from './actions';
@@ -108,13 +110,37 @@
       hour: '2-digit',
       minute: '2-digit',
     });
+  const wa = $derived(whatsApp(person.phone, ''));
 </script>
 
 <Modal title={person.name} onclose={() => onclose()}>
   <form class="form" onsubmit={save}>
-    {#if details.portrait}
-      <img class="portrait" src={details.portrait} alt="Portrait of {person.name}" />
-    {/if}
+    <!-- Who this is, and the two things most wanted: to call and to message. -->
+    <div class="who" data-testid="person-head">
+      {#if details.portrait}
+        <img class="portrait" src={details.portrait} alt="Portrait of {person.name}" />
+      {:else}
+        <Avatar name={person.name} size={64} />
+      {/if}
+      <div class="who-text">
+        <b>{person.knownAs || person.name}</b>
+        <span class="muted">
+          {[
+            person.kind === 'visitor' ? 'Visitor' : 'Member',
+            person.kind === 'member' && STATUS_LABEL[person.status],
+            person.phone,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+      </div>
+      {#if wa}
+        <div class="who-acts">
+          <a class="btn small" href="tel:{person.phone}"><Icon name="call" size={16} /> Call</a>
+          <a class="btn small" href={wa} target="_blank" rel="noopener">WhatsApp</a>
+        </div>
+      {/if}
+    </div>
     <div class="chips" role="radiogroup" aria-label="Member or visitor">
       <label class:on={roll.kind === 'member'}>
         <input type="radio" bind:group={roll.kind} value="member" /> Member
@@ -224,11 +250,36 @@
 {/if}
 
 <style>
+  .who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 0.8rem;
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid var(--c-border);
+  }
+  .who-text {
+    flex: 1 1 9rem;
+    display: grid;
+    min-width: 0;
+  }
+  .who-text b {
+    font-size: var(--text-lg);
+  }
+  .who-acts {
+    display: flex;
+    gap: 0.4rem;
+  }
+  .who-acts a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: inherit;
+    text-decoration: none;
+  }
   .portrait {
-    display: block;
-    width: 96px;
-    height: 96px;
-    margin: 0 auto 0.5rem;
+    width: 64px;
+    height: 64px;
     border-radius: 50%;
     object-fit: cover;
   }

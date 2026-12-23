@@ -75,6 +75,23 @@
   const tabs = $derived(wide ? [...screensFor(roles), 'more' as Tab] : tabsFor(roles));
   // Screens that do not fit in the bar are reached from More.
   const extra = $derived(screensFor(roles).filter((t) => !tabs.includes(t)));
+  // A computer's side menu lists every screen: in groups, each under a small heading.
+  const GROUPS: [string, Tab[]][] = [
+    ['', ['home']],
+    ['Worship', ['hymns', 'bible', 'library']],
+    ['Attendance', ['checkin', 'register', 'people', 'messages']],
+    ['Money', ['finance', 'expenses']],
+    ['Serving', ['care', 'planner', 'deacons', 'roles']],
+    ['The app', ['admin', 'guide', 'more']],
+  ];
+  const menu = $derived.by((): { tab: Tab; head: string }[] => {
+    if (!wide) return tabs.map((tab) => ({ tab, head: '' }));
+    const out: { tab: Tab; head: string }[] = [];
+    for (const [name, list] of GROUPS)
+      list.filter((t) => tabs.includes(t)).forEach((tab, i) => out.push({ tab, head: i ? '' : name }));
+    for (const tab of tabs) if (!out.some((o) => o.tab === tab)) out.push({ tab, head: '' });
+    return out;
+  });
   // Reopen on the tab used last (sign-out clears it), so an usher lands straight on Check-In.
   const saved = localStorage.getItem('hmmi:tab') as Tab | null;
   // svelte-ignore state_referenced_locally
@@ -509,7 +526,8 @@
   {/if}
 
   <nav aria-label="Main" class="immerse-hide">
-    {#each tabs as tab (tab)}
+    {#each menu as { tab, head } (tab)}
+      {#if head}<span class="grp" aria-hidden="true"><span>{head}</span></span>{/if}
       {@const isActive = current === tab || (tab === 'more' && inExtra)}
       <button class:active={isActive} aria-current={current === tab ? 'page' : undefined} onclick={() => go(tab)}>
         <Icon name={wide && tab === 'more' ? 'account' : tab} size={22} active={isActive} />
@@ -697,6 +715,21 @@
     grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
     gap: 0.6rem;
   }
+  /* A phone: three to a row, so Look, Notifications and Sign out are closer below. */
+  @media (max-width: 600px) {
+    .extra {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.45rem;
+    }
+    .extra .tile {
+      padding: 0.6rem 0.2rem 0.55rem;
+      font-size: var(--text-sm);
+    }
+    .extra .tile-icon {
+      width: 38px;
+      height: 38px;
+    }
+  }
   .tile {
     display: grid;
     justify-items: center;
@@ -853,8 +886,38 @@
       background: var(--c-accent);
       box-shadow: inset 3px 0 0 var(--c-brand);
     }
+    /* Between groups: a fine line on the narrow rail, a small heading on the wide menu. */
+    .grp {
+      display: block;
+      margin: 0.3rem 0.6rem 0.1rem;
+      border-top: 1px solid var(--c-border);
+    }
+    .grp span {
+      display: none;
+    }
   }
   @media (min-width: 1024px) {
+    .grp {
+      margin: 0.7rem 0.75rem 0.15rem;
+      border: 0;
+    }
+    /* With a mouse the rows can be closer: every screen and its heading fit a small laptop. */
+    @media (hover: hover) {
+      .shell nav button {
+        min-height: 34px;
+      }
+      .grp {
+        margin-top: 0.35rem;
+      }
+    }
+    .grp span {
+      display: block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--c-muted);
+    }
     .shell {
       grid-template-columns: 13.5rem minmax(0, 1fr);
     }

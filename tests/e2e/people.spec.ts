@@ -95,6 +95,9 @@ test('an Admin gives access before someone first signs in, and it applies when t
   await nav(page).getByRole('button', { name: 'People' }).click();
   await page.getByTestId('person-row').filter({ hasText: 'Daniel Mwale' }).click();
   const d = page.getByRole('dialog');
+  // Who it is, at the top of the page.
+  await expect(d.getByTestId('person-head')).toContainText('Daniel Mwale');
+  await expect(d.getByTestId('person-head')).toContainText('Member');
   // Closed at first, showing the state; tap to open.
   await expect(d.getByTestId('access-state')).toHaveText('No app access yet');
   await expect(d.getByLabel('Google email')).toHaveCount(0);
