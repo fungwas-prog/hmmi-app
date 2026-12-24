@@ -1,0 +1,180 @@
+/* A card’s or an event’s own page: its name, fields, hints, drawers and the foot. Part of the Planner’s styles (see ../cards.css). */
+.cards .empty {
+  padding: 1.4rem 1rem;
+  text-align: center;
+  color: var(--c-muted);
+  border: 1px dashed var(--c-border);
+  border-radius: 12px;
+}
+.cards .crumb {
+  font-size: var(--text-sm);
+  color: var(--c-muted);
+  overflow-wrap: anywhere;
+}
+.cards .crumb button {
+  min-height: 0;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--c-brand);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+.cards .page {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: 12px;
+  padding: 0.9rem;
+}
+.cards .page h3 {
+  font-size: 1rem;
+  margin: 1.1rem 0 0.4rem;
+}
+.cards .titlein {
+  font-size: 1.35rem !important;
+  font-weight: 700 !important;
+  border-color: transparent !important;
+  padding-left: 0 !important;
+}
+.cards .titlein:hover,
+.cards .titlein:focus {
+  border-color: var(--c-border) !important;
+  padding-left: 0.6rem !important;
+}
+.cards .grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.7rem;
+}
+.cards .grid.two {
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+}
+.cards .fld label,
+.cards .fld .lbl {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--c-muted);
+  margin-bottom: 0.2rem;
+}
+.cards .req {
+  color: var(--c-bad);
+}
+.cards .chk {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 42px;
+  color: var(--c-text) !important;
+  font-size: var(--text) !important;
+}
+.cards .chk input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.cards .sum {
+  background: var(--c-accent);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.7rem;
+  margin-top: 0.6rem;
+  font-size: var(--text-sm);
+}
+.cards .sum div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.7rem;
+  padding: 0.1rem 0;
+  font-variant-numeric: tabular-nums;
+}
+.cards .hint {
+  margin-top: 0.5rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--c-wait) 14%, var(--c-surface));
+  font-size: var(--text-sm);
+}
+.cards .hint.bad {
+  background: color-mix(in srgb, var(--c-bad) 12%, var(--c-surface));
+  color: var(--c-bad);
+}
+.cards .hint.ok {
+  background: var(--c-ok-bg);
+  color: var(--c-ok);
+}
+.cards details.drawer {
+  margin-top: 0.5rem;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+}
+.cards details.drawer > summary {
+  cursor: pointer;
+  padding: 0.6rem 0.7rem;
+  font-weight: 600;
+  font-size: var(--text-sm);
+  min-height: 44px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cards details.drawer > summary small {
+  font-weight: 400;
+  color: var(--c-muted);
+}
+.cards details.drawer > div {
+  padding: 0 0.7rem 0.7rem;
+}
+.cards .lrow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  width: 100%;
+  text-align: left;
+  margin-top: 0.45rem;
+  min-height: 48px;
+}
+.cards .lrow .ttl {
+  min-width: 140px;
+}
+.cards .pbox {
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  padding: 0.6rem 0.7rem;
+  margin-top: 0.45rem;
+  background: var(--c-surface);
+}
+.cards .phead {
+  display: flex;
+  gap: 0.5rem 0.6rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+/* A name keeps room to be read; what stands beside it goes below when there is none. */
+.cards .phead .ttl {
+  flex: 1 1 11rem;
+}
+.cards .phead .pills {
+  max-width: 100%;
+}
+.cards .foot {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 0.9rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--c-border);
+}
+.cards .pbox .foot {
+  margin-top: 0.5rem;
+  padding-top: 0;
+  border-top: 0;
+}
+.cards .links {
+  display: flex;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+  flex-wrap: wrap;
+  align-items: center;
+}

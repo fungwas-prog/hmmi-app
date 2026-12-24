@@ -1,0 +1,172 @@
+/* Answering on the spot: quick answers, large buttons, a person’s own jobs, adding a card. Part of the Planner’s styles (see ../cards.css). */
+.cards .pbox > .quick {
+  margin-top: 0.6rem;
+  /* (A name or a date: no need for the full width of a computer screen.) */
+  max-width: 34rem;
+}
+.cards .ask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.7rem;
+  align-items: center;
+}
+.cards .ask > .fld {
+  flex: 1 1 100%;
+}
+.cards .seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.cards .seg [aria-pressed='true'],
+.cards .big [aria-pressed='true'] {
+  outline: 2px solid var(--c-brand);
+  outline-offset: -2px;
+}
+.cards .use {
+  margin-top: 0.3rem;
+}
+.cards .find {
+  display: flex;
+  gap: 0.5rem;
+}
+.cards .find input {
+  flex: 1;
+  min-width: 0;
+}
+.cards .find .btn {
+  flex: none;
+}
+.cards .rev {
+  display: grid;
+  gap: 0.6rem;
+}
+.cards .rev label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: var(--text-sm);
+  color: var(--c-muted);
+}
+.cards .learned {
+  margin-top: 0.8rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: var(--radius);
+  background: var(--c-accent);
+}
+.cards .learned p {
+  margin: 0.35rem 0 0;
+}
+.cards .learned span {
+  color: var(--c-muted);
+}
+.cards .whos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.35rem;
+}
+.cards .who {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.15rem 0.2rem 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--c-accent);
+  font-size: var(--text-sm);
+}
+.cards .who button {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: none;
+  color: var(--c-muted);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+.cards .pbox.sorted {
+  border-color: var(--c-ok);
+}
+.cards .morejob > summary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--c-brand);
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  width: max-content;
+}
+.cards .morejob > .big {
+  margin-top: 0.3rem;
+}
+.cards .stuckbox {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.6rem 0.7rem;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--c-bad) 9%, var(--c-surface));
+}
+.cards .when {
+  margin: 0.9rem 0 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--c-muted);
+}
+.cards .when.bad {
+  color: var(--c-bad);
+}
+.cards .when span {
+  font-weight: 500;
+}
+.cards .myjob {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: 12px;
+  padding: 0.8rem;
+  margin-top: 0.6rem;
+  display: grid;
+  gap: 0.7rem;
+}
+.cards .myjob .phead .ttl {
+  font-size: 1.1rem;
+}
+.cards .big {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.cards .big > span {
+  flex: 1 1 100%;
+}
+.cards .big .btn {
+  flex: 1 1 8rem;
+  min-height: 50px;
+}
+.cards .addrow {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 0.45rem;
+}
+.cards .addrow input {
+  flex: 1 1 13rem;
+  min-width: 140px;
+}
+.cards .links .addrow:has(input) {
+  flex: 1 1 100%;
+}
+.cards .addrow select {
+  width: auto;
+}
+.cards .dashed {
+  border-style: dashed;
+  color: var(--c-muted);
+}
+.cards .err {
+  color: var(--c-bad);
+  font-size: var(--text-sm);
+  width: 100%;
+}
