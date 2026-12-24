@@ -82,3 +82,66 @@ test('Back steps out of a dialog, a page in the Planner, a hymn and a screen, in
   await page.goBack();
   await expect(title).toHaveText('HMMI');
 });
+
+test('Back steps through the tabs inside a screen before it leaves the screen', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => '__hmmiTestSignIn' in window);
+  await page.evaluate(() =>
+    (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('pat@example.com'),
+  );
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await expect(nav).toBeVisible();
+  const title = page.getByRole('heading', { level: 1 });
+  const settle = () => page.waitForTimeout(400);
+
+  // Finance: Overview → Receipts → Pledges, and back the same way, then out to More.
+  await nav.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'Finance' }).click();
+  const parts = page.getByRole('navigation', { name: 'Parts of Finance' });
+  const on = (name: string) => expect(parts.getByRole('button', { name })).toHaveAttribute('aria-current', 'page');
+  await on('Overview');
+  await parts.getByRole('button', { name: 'Receipts' }).click();
+  await parts.getByRole('button', { name: 'Pledges' }).click();
+  await on('Pledges');
+  await page.goBack();
+  await on('Receipts');
+  await page.goBack();
+  await on('Overview');
+  await expect(title).toHaveText('Finance');
+  await page.goBack();
+  await expect(title).toHaveText('More');
+
+  // To and fro between two tabs does not pile steps up: one Back, then out.
+  await page.getByRole('button', { name: 'People' }).click();
+  const tab = (name: string) => page.getByRole('tab', { name });
+  await tab('Families').click();
+  await tab('People').click();
+  await tab('Families').click();
+  await expect(tab('Families')).toHaveAttribute('aria-selected', 'true');
+  await settle();
+  await page.goBack();
+  await expect(tab('People')).toHaveAttribute('aria-selected', 'true');
+  await page.goBack();
+  await expect(title).toHaveText('More');
+
+  // The screen's own “Back to More” leaves no step: Back from More is then Home.
+  await page.getByRole('button', { name: 'Admin' }).click();
+  await page.getByRole('tab').nth(1).click();
+  await expect(page.getByRole('tab').nth(1)).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', { name: 'Back to More' }).click();
+  await expect(title).toHaveText('More');
+  await settle();
+  await page.goBack();
+  await expect(title).toHaveText('HMMI');
+
+  // Leaving a screen from one of its tabs by the bottom bar: Back returns to that screen.
+  await nav.getByRole('button', { name: 'People' }).click();
+  await tab('Families').click();
+  await nav.getByRole('button', { name: 'More' }).click();
+  await expect(title).toHaveText('More');
+  await page.goBack();
+  await expect(title).toHaveText('People');
+  await settle();
+  await page.goBack();
+  await expect(title).toHaveText('HMMI');
+});

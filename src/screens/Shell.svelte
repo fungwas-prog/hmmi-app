@@ -108,7 +108,7 @@
   let bibleOver = $state<Ref | null>(null);
   // Each screen gone to is a step Back returns from; going Home starts afresh, so that Back
   // on Home leaves the app as it always did.
-  let steps: number[] = [];
+  let steps: { id: number; from: Tab }[] = [];
   function show(tab: Tab) {
     current = tab;
     localStorage.setItem('hmmi:tab', tab);
@@ -118,15 +118,20 @@
     if (bibleOver || peek) closeLayer();
     const from = current;
     if (tab === from) return show(tab);
+    const last = steps.at(-1);
     if (tab === 'home') {
-      if (steps.length) closed(steps[0]!);
+      for (const s of steps) closed(s.id);
       steps = [];
+    } else if (last && last.from === tab) {
+      // Gone back by a button on the screen (“Back to More”): that step is taken away, not added to.
+      steps = steps.slice(0, -1);
+      closed(last.id);
     } else {
       const id = opened(() => {
-        steps = steps.filter((x) => x !== id);
+        steps = steps.filter((x) => x.id !== id);
         show(from);
       });
-      steps = [...steps, id];
+      steps = [...steps, { id, from }];
     }
     show(tab);
   }

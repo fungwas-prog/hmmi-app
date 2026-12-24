@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { backTabs } from '../../lib/backTabs.svelte';
   import Icon from '../../lib/Icon.svelte';
   import { onDestroy } from 'svelte';
   import { collection, deleteDoc, doc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
@@ -44,6 +45,11 @@
   let roster = $state<RosterEntry[]>([]);
   let appRoles = $state<Record<string, string[]>>({});
   let view = $state<'dept' | 'ending'>('dept');
+  // The phone's Back returns to the tab one was on before.
+  backTabs(
+    () => view,
+    (v) => (view = v),
+  );
   let showEnded = $state(false);
   let editing = $state<RosterEntry | null>(null);
   let sure = $state('');

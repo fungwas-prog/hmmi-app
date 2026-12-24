@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { backTabs } from '../../lib/backTabs.svelte';
   import EventPapers from './EventPapers.svelte';
   import Loading from '../../lib/Loading.svelte';
   import Empty from '../../lib/Empty.svelte';
@@ -45,6 +46,11 @@
   const asked = sessionStorage.getItem('hmmi:library-view');
   sessionStorage.removeItem('hmmi:library-view');
   let view = $state<View>([...VIEWS, ['workspace']].some(([v]) => v === asked) ? (asked as View) : 'notes');
+  // The phone's Back returns to the tab one was on before.
+  backTabs(
+    () => view,
+    (v) => (view = v),
+  );
 
   const today = churchDate(Date.now());
   let notes = $state<SermonNote[]>([]);

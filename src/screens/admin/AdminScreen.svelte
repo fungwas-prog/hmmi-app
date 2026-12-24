@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { backTabs } from '../../lib/backTabs.svelte';
   import Icon from '../../lib/Icon.svelte';
   import { onDestroy } from 'svelte';
   import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, type Unsubscribe } from 'firebase/firestore';
@@ -301,6 +302,11 @@
     ['checks', 'Checks'],
   ] as const;
   let part = $state<(typeof PARTS)[number][0]>('access');
+  // The phone's Back returns to the tab one was on before.
+  backTabs(
+    () => part,
+    (v) => (part = v),
+  );
   // The saved meeting whose name is being changed (by its id).
   let renaming = $state('');
 </script>

@@ -186,7 +186,7 @@
       }
     });
   });
-  onDestroy(() => backSteps.length && closed(backSteps[0]!));
+  onDestroy(() => backSteps.forEach(closed));
   const backLabel = $derived(
     from === 'blockers'
       ? 'Back to what to sort out'

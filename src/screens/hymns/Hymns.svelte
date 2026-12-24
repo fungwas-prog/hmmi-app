@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { backTabs } from '../../lib/backTabs.svelte';
   import { here } from '../../lib/device';
   import { onDestroy, untrack } from 'svelte';
   import { closed, opened } from '../../lib/back';
@@ -42,6 +43,11 @@
   );
 
   let mode = $state<'number' | 'titles' | 'favourites' | 'topics'>('number');
+  // The phone's Back returns to the tab one was on before.
+  backTabs(
+    () => mode,
+    (v) => (mode = v),
+  );
   let digits = $state('');
   let q = $state('');
   let topic = $state<string | null>(null);

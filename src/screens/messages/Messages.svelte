@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { backTabs } from '../../lib/backTabs.svelte';
   import Loading from '../../lib/Loading.svelte';
   import { onDestroy } from 'svelte';
   import {
@@ -84,6 +85,11 @@
   let looking = $state(true);
   let slug = $state(asked?.slug ?? '');
   let audience = $state<Audience>(asked?.audience ?? 'came');
+  // The phone's Back returns to the tab one was on before.
+  backTabs(
+    () => audience,
+    (v) => (audience = v),
+  );
   let templates = $state<Record<Audience, string>>({
     came: keep('came'),
     missed: keep('missed'),

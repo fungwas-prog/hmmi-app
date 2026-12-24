@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { backTabs } from '../../lib/backTabs.svelte';
   import Empty from '../../lib/Empty.svelte';
   import Icon from '../../lib/Icon.svelte';
   import {
@@ -19,6 +20,11 @@
   const asked = sessionStorage.getItem('hmmi:care-view');
   sessionStorage.removeItem('hmmi:care-view');
   let view = $state<'requests' | 'visits'>(asked === 'visits' ? 'visits' : 'requests');
+  // The phone's Back returns to the tab one was on before.
+  backTabs(
+    () => view,
+    (v) => (view = v),
+  );
 
   let filter = $state<CareFilter>('open');
   let kindFilter = $state<CareKind | ''>('');

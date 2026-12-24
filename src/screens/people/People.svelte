@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { backTabs } from '../../lib/backTabs.svelte';
   import Loading from '../../lib/Loading.svelte';
   import type { SyncEngine } from '../../lib/sync/engine';
   import type { PeopleData, RollEntry } from '../../lib/data/people.svelte';
@@ -25,6 +26,11 @@
   }: { data: PeopleData; sync: SyncEngine; elder: boolean; merger?: boolean; admin?: boolean } = $props();
 
   let view = $state<'people' | 'families'>('people');
+  // The phone's Back returns to the tab one was on before.
+  backTabs(
+    () => view,
+    (v) => (view = v),
+  );
   let q = $state('');
   let filter = $state<'all' | 'members' | 'visitors' | 'left' | 'nophone'>('all');
   let open = $state<RollEntry | null>(null);

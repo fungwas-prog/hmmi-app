@@ -4,6 +4,7 @@
    * (money in, week by week), Payments (approved requests to pay, and what was paid) and
    * Pledges (money promised). Requests are raised and approved on the Approvals page.
    */
+  import { backTabs } from '../../lib/backTabs.svelte';
   import type { FinanceData } from '../../lib/data/finance.svelte';
   import type { ExpensesData } from '../../lib/data/expenses.svelte';
   import { refreshTreasury } from '../../lib/treasury';
@@ -33,6 +34,8 @@
     view = v;
     sessionStorage.setItem('hmmi:finance-view', v);
   };
+  // The phone's Back returns to the tab one was on before.
+  backTabs(() => view, pick);
 </script>
 
 <section class="fin" aria-labelledby="fin-title">
