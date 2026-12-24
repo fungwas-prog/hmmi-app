@@ -41,6 +41,57 @@ test.beforeAll(async () => {
         members: {},
         memberIds: [],
       },
+      // A pledge of Pat's own, and a gift towards it that the Treasury has confirmed.
+      'pledges/pl1': {
+        giverName: 'Pat Admin',
+        personId: 'p-admin',
+        familyId: null,
+        fund: 'Building Fund',
+        planId: null,
+        amount: 500,
+        date: '2026-12-01',
+        note: null,
+        status: 'open',
+      },
+      'contributions/R2026-AAAAA': {
+        kind: 'receipt',
+        date: '2026-12-05',
+        fund: 'Building Fund',
+        amount: 200,
+        method: 'Cash',
+        status: 'approved',
+        pledgeId: 'pl1',
+        personId: 'p-admin',
+        giverName: 'Pat Admin',
+      },
+      // An event that is over, with its programme and what was learned.
+      'plans/old': {
+        title: 'Harvest thanksgiving',
+        kind: 'event',
+        status: 'done',
+        date: '2026-11-01',
+        description: 'Give thanks',
+        members: {},
+        memberIds: [],
+      },
+      'plans/old/tasks/o0': { title: 'Order of service', type: 'general', order: 10, done: true, role: 'programme' },
+      'plans/old/tasks/o1': {
+        title: 'Opening prayer',
+        type: 'program',
+        parentId: 'o0',
+        order: 10,
+        done: true,
+        time: '09:00',
+        whoOthers: ['Eli Elder'],
+        d: { mins: 10, end: '09:10', took: 12 },
+      },
+      'plans/old/tasks/o2': {
+        title: 'Review: what we learned',
+        type: 'general',
+        order: 20,
+        done: true,
+        d: { review: true, worked: 'Starting on time' },
+      },
       'plans/ev/tasks/t1': { title: 'Ushers', type: 'general', order: 10, done: false },
       'plans/ev/tasks/t2': { title: 'Hire speakers', type: 'hire', order: 20, done: false, d: {} },
     },
@@ -96,4 +147,26 @@ test('a repair planned in the Deacons’ list becomes a card on a project', asyn
       return t ? [t.data.budget, t.data.due] : null;
     })
     .toEqual([900, '2027-03-01']);
+});
+
+test('Home shows my own pledge and what has come in; the Library keeps a past event’s papers', async ({ page }) => {
+  await signIn(page);
+  // The Treasury's figures are brought up to date when Finance is opened: so is each person's own pledge.
+  await openTab(page, 'Finance');
+  await expect
+    .poll(async () => (await readAll('myPledges')).find((d) => d.id === 'p-admin')?.data.pledges, { timeout: 20_000 })
+    .toEqual([{ fund: 'Building Fund', amount: 500, given: 200, date: '2026-12-01' }]);
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Home' }).click();
+  const mine = page.getByTestId('my-pledge');
+  await expect(mine).toContainText('Building Fund');
+  await expect(mine).toContainText('K 500.00 promised · K 200.00 received · K 300.00 to go');
+
+  await openTab(page, 'Library');
+  await page.getByRole('tab', { name: 'Documents' }).click();
+  const papers = page.getByTestId('event-papers');
+  await papers.getByRole('button', { name: /Harvest thanksgiving/ }).click();
+  const dlg = page.getByRole('dialog', { name: 'Harvest thanksgiving' });
+  await expect(dlg).toContainText('What worked well: Starting on time');
+  await expect(dlg).toContainText('Opening prayer');
+  await expect(dlg).toContainText('took 12 min');
 });

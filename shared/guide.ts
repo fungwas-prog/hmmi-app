@@ -47,6 +47,7 @@ export const GUIDE: GuideTopic[] = [
       'If something is waiting for you (a request to approve, a visit to make, news on your request), it is listed under “Waiting for you”. Tap a line to go there.',
       'Tap a Bible reading (on Home, in notes, devotions or a study) to read it in a panel over the page; Close takes you back to where you were. “Open in the Bible” gives the whole chapter, with Back to your page.',
       'Birthdays coming up are shown. If yours is not there, tell the app your birthday (day and month only).',
+      'If you have made a pledge, Home shows what you promised and what the Treasury has received towards it. Only you can see it.',
     ],
   },
   {
@@ -109,6 +110,7 @@ export const GUIDE: GuideTopic[] = [
       'Notes: past sermon notes, readings and prayer points; search them.',
       'Devotions: the theme for the month and each day’s reading and devotion.',
       'Recordings, Videos and Documents: listen, watch and read what the Elders share.',
+      'Documents also lists past events and projects from the Planner: tap one for its programme as it ran, and what was learned.',
     ],
   },
   {
@@ -177,6 +179,7 @@ export const GUIDE: GuideTopic[] = [
       'Family: after one person, tap Family to check in the rest of the household.',
       'Away: mark someone away with the reason (sick, travelling, funeral…).',
       '+ Member / Visitor adds someone new, with their details. If they may be on the roll already, the app shows who: tap Check in beside the name instead of adding them again. “Known as” keeps how the church addresses them (Bana Ruth, Bashi Joel, Sr Mirriam) beside their own name, and search finds either. Untick “Check them in…” when you are only adding names.',
+      'The line under a name, and the message after a check-in, say what the rest of the app knows: a birthday today, that they said they would be away, or that they have not been seen for five weeks or more, so that you can greet them.',
     ],
     tips: ['Check-In works with no internet; the dot turns green once everything has been sent.'],
   },
@@ -190,6 +193,7 @@ export const GUIDE: GuideTopic[] = [
       'The chart shows how many came each week and the trend (on a phone, tap Chart to open it). By family groups the household together.',
       '“Missed the last 3 weeks”: tap Ask visitation team to send a visit request.',
       'Print or save as PDF for a paper copy.',
+      'A week someone said beforehand they would be away (I’m away, in the Planner) shows a faint travel mark, and they are left out of “Missed the last 3 weeks”.',
     ],
   },
   {
@@ -207,6 +211,7 @@ export const GUIDE: GuideTopic[] = [
       '🌳 Family tree: add father, mother, husband or wife and children, across households. “Fill in the family tree from these roles” links a household in one tap.',
       'Elders: 📱 App access on a person gives them the app: their Google email and roles. Then tap Invite on WhatsApp to send them the link and the steps.',
       'No phone number: this choice above the list shows everyone who still needs one.',
+      'A person’s page opens with “In the app”: where they serve, how often they have come lately, when they are away, their birthday, and (for Elders) their Planner jobs and the date of their last care visit. Giving is never shown there.',
     ],
   },
   {
@@ -261,6 +266,7 @@ export const GUIDE: GuideTopic[] = [
       '“Needs attention” lists what is broken or worn. Plan repair / replacement with what it will cost; Turn into money request sends it to the Treasury (it then goes through Approvals); mark it Repaired or Replaced when done.',
       'Help requests come to the Deacons in Care: a member asking for practical help, or what a care visit needs that is not money (a hamper, chairs, a tent). Take one, then mark it done.',
       'In the Planner, a Deacon is often on a card (water, toilets, candles): they fill in its details and tick it off, and can ask the Treasury for it from the card.',
+      'An Elder can put a planned repair or replacement on a project in the Planner (Add to a project…): it becomes a card there with its cost and date. When something is to be hired or bought in the Planner, the card says what the church already has like it, from this list.',
     ],
   },
   {
@@ -272,6 +278,7 @@ export const GUIDE: GuideTopic[] = [
       'It opens on the last service with attendance. Choose another date or service if you need to, then “Thank those who came” or “Check on members who missed”.',
       'Edit the message; {name} becomes each person’s first name, and {day} “today” or “on Saturday”.',
       'Tap WhatsApp beside each name: it opens with the message ready. A ✓ shows who has had it.',
+      'Birthdays this week lists whose birthday falls in the next seven days, with a greeting ready to send on WhatsApp.',
     ],
   },
   {

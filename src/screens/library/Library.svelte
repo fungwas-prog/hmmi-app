@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EventPapers from './EventPapers.svelte';
   import Loading from '../../lib/Loading.svelte';
   import Empty from '../../lib/Empty.svelte';
   import Icon from '../../lib/Icon.svelte';
@@ -21,7 +22,8 @@
     roles,
     onbible,
     name = '',
-  }: { uid: string; roles: Role[]; onbible: (r: Ref) => void; name?: string } = $props();
+    personId = '',
+  }: { uid: string; roles: Role[]; onbible: (r: Ref) => void; name?: string; personId?: string } = $props();
   type View = 'notes' | 'devotions' | 'recording' | 'video' | 'document' | 'workspace';
   const VIEWS: [View, string, IconName][] = [
     ['notes', 'Notes', 'notes'],
@@ -119,6 +121,7 @@
     <Devotions {uid} {roles} {onbible} />
   {:else if view !== 'notes'}
     {#key view}<Media kind={view} {uid} {roles} />{/key}
+    {#if view === 'document'}<EventPapers {roles} {personId} />{/if}
   {:else}
     <input
       type="search"

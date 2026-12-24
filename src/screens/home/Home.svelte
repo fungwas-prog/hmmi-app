@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MyPledge from './MyPledge.svelte';
   import Icon from '../../lib/Icon.svelte';
   import { onDestroy } from 'svelte';
   import { collection, deleteDoc, doc, getDoc, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
@@ -458,6 +459,7 @@
       {/if}
     </section>
 
+    <MyPledge {personId} />
     {#if soonBirthdays.length || !mineKnown}
       <section class="panel" aria-labelledby="bd">
         <h3 id="bd">

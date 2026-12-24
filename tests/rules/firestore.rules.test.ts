@@ -1082,6 +1082,19 @@ describe('birthdays', () => {
   });
 });
 
+describe('a person’s own pledges', () => {
+  it('are for that person alone, and written only by the server', async () => {
+    await seed('myPledges/p-ann', {
+      pledges: [{ fund: 'Building Fund', amount: 500, given: 200, date: '2026-12-01' }],
+    });
+    await assertSucceeds(getDoc(doc(member(), 'myPledges/p-ann')));
+    await assertFails(getDoc(doc(usher(), 'myPledges/p-ann')));
+    await assertFails(getDoc(doc(elder(), 'myPledges/p-ann')));
+    await assertFails(getDoc(doc(treasurer(), 'myPledges/p-ann')));
+    await assertFails(setDoc(doc(member(), 'myPledges/p-ann'), { pledges: [] }));
+  });
+});
+
 describe('away dates', () => {
   it('lets each person say when they are away; everyone signed in sees it', async () => {
     const a = (uid: string, extra: Record<string, unknown> = {}) => ({

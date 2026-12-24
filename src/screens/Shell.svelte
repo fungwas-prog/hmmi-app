@@ -396,7 +396,7 @@
         {#await import('./library/Library.svelte')}
           {@render loading()}
         {:then { default: Library }}
-          <Library uid={user.uid} {roles} onbible={openBible} name={churchName} />
+          <Library uid={user.uid} {roles} onbible={openBible} name={churchName} personId={access.personId} />
         {:catch}
           {@render cantOpen()}
         {/await}

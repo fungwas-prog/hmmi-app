@@ -1069,6 +1069,13 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // A person's own open pledges and what has come in against them (kept by the server): for
+    // that person alone. Not the Treasury's records, and nobody else's to read.
+    match /myPledges/{personId} {
+      allow read: if isMember() && personId == myPerson();
+      allow write: if false;
+    }
+
     // The Treasury at a glance (kept by the server): how much is free before approving.
     match /treasury/{docId} {
       allow read: if isLeader() || isTreasurer() || isElder();

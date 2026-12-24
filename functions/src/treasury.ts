@@ -10,7 +10,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { settleDoubles } from './doubles.js';
 import { claimsFrom } from '../../shared/roles.js';
 import { rulesFrom } from '../../shared/approvals.js';
-import { treasurySummary, type Pledge } from '../../shared/treasury.js';
+import { pledgeReceived, treasurySummary, type Pledge } from '../../shared/treasury.js';
 
 const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
 const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -52,7 +52,51 @@ export async function recomputeTreasury() {
     rulesFrom(cfg.data()),
   );
   await db.doc('treasury/summary').set({ ...summary, at: FieldValue.serverTimestamp() });
+  await ownPledges(
+    pledges.docs.map((d) => ({
+      id: d.id,
+      personId: s(d.get('personId')),
+      fund: String(d.get('fund') ?? ''),
+      amount: n(d.get('amount')),
+      date: String(d.get('date') ?? ''),
+      open: d.get('status') !== 'closed',
+    })),
+    pledgeReceived(
+      money.docs.map((d) => ({
+        amount: n(d.get('amount')),
+        date: String(d.get('date') ?? ''),
+        status: String(d.get('status') ?? ''),
+        planId: s(d.get('planId')),
+        pledgeId: s(d.get('pledgeId')),
+      })),
+    ),
+  ).catch((e: unknown) => console.warn('Own pledges not written', e));
   return summary;
+}
+
+/**
+ * Each person's own open pledges and what has come in against them (myPledges/<personId>):
+ * shown to that person alone, on their Home. Nobody else can read it, and it names no one.
+ */
+async function ownPledges(
+  pledges: { id: string; personId: string | null; fund: string; amount: number; date: string; open: boolean }[],
+  received: Record<string, number>,
+) {
+  const db = getFirestore();
+  const by = new Map<string, { fund: string; amount: number; given: number; date: string }[]>();
+  for (const p of pledges) {
+    if (!p.personId || !p.open) continue;
+    by.set(p.personId, [
+      ...(by.get(p.personId) ?? []),
+      { fund: p.fund, amount: p.amount, given: received[p.id] ?? 0, date: p.date },
+    ]);
+  }
+  const had = await db.collection('myPledges').get();
+  const batch = db.batch();
+  for (const d of had.docs) if (!by.has(d.id)) batch.delete(d.ref);
+  for (const [personId, list] of by)
+    batch.set(db.doc(`myPledges/${personId}`), { pledges: list.slice(0, 10), at: FieldValue.serverTimestamp() });
+  await batch.commit();
 }
 
 export const refreshTreasury = onCall({ region: 'africa-south1', maxInstances: 5 }, async (req) => {
