@@ -1,8 +1,8 @@
 <script lang="ts">
+  import { listeners } from '../../lib/listeners';
   import { backTabs } from '../../lib/backTabs.svelte';
   import Icon from '../../lib/Icon.svelte';
-  import { onDestroy } from 'svelte';
-  import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, type Unsubscribe } from 'firebase/firestore';
+  import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
   import { getDb, getFns } from '../../lib/firebase';
   import type { Role } from '../../../shared/roles';
   import { syncFor } from '../../lib/sync/index.svelte';
@@ -79,7 +79,7 @@
   let signingOut = $state('');
   let error = $state('');
   let sync: SyncEngine | null = null;
-  const stops: Unsubscribe[] = [];
+  const stops = listeners();
 
   const accounts = $derived<Account[]>(
     [
@@ -224,7 +224,6 @@
     );
   }
   void start();
-  onDestroy(() => stops.forEach((s) => s()));
 
   function say(t: string) {
     toast = t;

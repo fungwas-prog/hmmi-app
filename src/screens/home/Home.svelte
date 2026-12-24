@@ -1,8 +1,8 @@
 <script lang="ts">
+  import { listeners } from '../../lib/listeners';
   import MyPledge from './MyPledge.svelte';
   import Icon from '../../lib/Icon.svelte';
-  import { onDestroy } from 'svelte';
-  import { collection, deleteDoc, doc, getDoc, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
+  import { collection, deleteDoc, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import { addDays, churchDate, DEFAULT_MEETINGS, type Meeting } from '../../../shared/attendance';
@@ -91,7 +91,7 @@
   let phones = $state<Record<string, string | null>>({});
   let myDay = $state('');
   let myMonth = $state('');
-  const stops: Unsubscribe[] = [];
+  const stops = listeners();
   const MONTHS = [
     'January',
     'February',
@@ -319,7 +319,6 @@
     );
   }
   void start();
-  onDestroy(() => stops.forEach((x) => x()));
 </script>
 
 <div class="home">

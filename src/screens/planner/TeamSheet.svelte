@@ -4,8 +4,8 @@
    * and what they may change; and who sees the plan and each of its parts. The
    * Project lead (and Elders) keep it.
    */
-  import { onDestroy } from 'svelte';
-  import { collection, onSnapshot, type Unsubscribe } from 'firebase/firestore';
+  import { listeners } from '../../lib/listeners';
+  import { collection, onSnapshot } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import Modal from '../../lib/Modal.svelte';
@@ -34,15 +34,14 @@
   let custom = $state('');
   let names = $state<Map<string, string>>(new Map());
   let saved = $state('');
-  let stop: Unsubscribe | null = null;
+  const stops = listeners();
   void getDb().then((db) => {
-    stop = onSnapshot(
+    stops.one = onSnapshot(
       collection(db, 'people'),
       (snap) => (names = new Map(snap.docs.map((d) => [d.id, String(d.get('name') ?? '')]))),
       () => {},
     );
   });
-  onDestroy(() => stop?.());
 
   // What the whole church sees of an open plan (its programme is among its cards).
   const PART_LABEL: Partial<Record<Part, string>> = { tasks: 'The cards', budget: 'The money' };

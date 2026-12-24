@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { listeners } from '../../lib/listeners';
   import Loading from '../../lib/Loading.svelte';
   import Icon from '../../lib/Icon.svelte';
   /**
@@ -6,17 +7,7 @@
    * devotion and prayer points. Elders set the theme, plan a month's readings one line
    * per day, and write a day's devotion. Everyone reads; days ahead are for Elders only.
    */
-  import { onDestroy } from 'svelte';
-  import {
-    collection,
-    deleteDoc,
-    doc,
-    documentId,
-    onSnapshot,
-    query,
-    where,
-    type Unsubscribe,
-  } from 'firebase/firestore';
+  import { collection, deleteDoc, doc, documentId, onSnapshot, query, where } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import Modal from '../../lib/Modal.svelte';
@@ -59,7 +50,7 @@
   let themeEdit = $state<Theme | null>(null);
   let toast = $state('');
   let sure = $state('');
-  let stops: Unsubscribe[] = [];
+  const stops = listeners();
 
   const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null);
   const monthName = (m: string) =>
@@ -85,8 +76,7 @@
 
   $effect(() => {
     const m = month;
-    stops.forEach((x) => x());
-    stops = [];
+    stops.clear();
     ready = false;
     void getDb().then((db) => {
       if (m !== month) return;
@@ -125,7 +115,6 @@
       );
     });
   });
-  onDestroy(() => stops.forEach((x) => x()));
 
   async function saveDay(d: Day, label: string) {
     const sync = await syncFor(uid);

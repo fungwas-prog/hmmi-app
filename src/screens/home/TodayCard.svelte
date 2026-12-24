@@ -1,8 +1,8 @@
 <script lang="ts">
+  import { listeners } from '../../lib/listeners';
   import Icon from '../../lib/Icon.svelte';
   /** Home's Today card: today's service (or the next one this week) and who is on duty. Elders keep the rota. */
-  import { onDestroy } from 'svelte';
-  import { doc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
+  import { doc, onSnapshot } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import Modal from '../../lib/Modal.svelte';
@@ -18,8 +18,8 @@
   let duties = $state<Record<string, Record<string, string>>>({});
   let editing = $state<NextService | null>(null);
   let form = $state<{ role: string; names: string }[]>([]);
-  let stops: Unsubscribe[] = [];
-  let svcStops: Unsubscribe[] = [];
+  const stops = listeners();
+  const svcStops = listeners();
 
   const services = $derived(nextServices(meetings, today));
   const when = (d: string) =>
@@ -44,11 +44,14 @@
       ),
     ),
   );
+  let turn = 0;
   $effect(() => {
     const ids = services.map((s) => s.id);
-    svcStops.forEach((x) => x());
-    svcStops = [];
+    svcStops.clear();
+    const mine = ++turn;
     void getDb().then((db) => {
+      // (The services have changed again meanwhile: that turn opens its own.)
+      if (mine !== turn) return;
       for (const id of ids)
         svcStops.push(
           onSnapshot(
@@ -59,7 +62,6 @@
         );
     });
   });
-  onDestroy(() => [...stops, ...svcStops].forEach((x) => x()));
 
   function open(s: NextService) {
     const cur = duties[s.id] ?? {};

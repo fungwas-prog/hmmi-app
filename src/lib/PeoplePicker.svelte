@@ -4,8 +4,8 @@
    * that is not on the roll (a guest preacher, "Youth choir"). Gives back the ids of
    * people on the roll and the names as one line ("Joe Mwale, Ruth Banda").
    */
-  import { onDestroy } from 'svelte';
-  import { collection, onSnapshot, type Unsubscribe } from 'firebase/firestore';
+  import { listeners } from './listeners';
+  import { collection, onSnapshot } from 'firebase/firestore';
   import { getDb } from './firebase';
   import { onRoll } from '../../shared/people';
 
@@ -17,9 +17,9 @@
 
   let roll = $state<{ id: string; name: string }[]>([]);
   let q = $state('');
-  let stop: Unsubscribe | null = null;
+  const stops = listeners();
   void getDb().then((db) => {
-    stop = onSnapshot(
+    stops.one = onSnapshot(
       collection(db, 'people'),
       (snap) =>
         (roll = snap.docs
@@ -29,7 +29,6 @@
       () => {},
     );
   });
-  onDestroy(() => stop?.());
 
   const nameOf = (id: string) => roll.find((p) => p.id === id)?.name ?? '…';
   const matches = $derived.by(() => {

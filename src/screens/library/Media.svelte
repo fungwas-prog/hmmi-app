@@ -1,9 +1,9 @@
 <script lang="ts">
+  import { listeners } from '../../lib/listeners';
   import Loading from '../../lib/Loading.svelte';
   import Empty from '../../lib/Empty.svelte';
   import Icon from '../../lib/Icon.svelte';
-  import { onDestroy } from 'svelte';
-  import { collection, deleteDoc, doc, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
+  import { collection, deleteDoc, doc, onSnapshot, query, where } from 'firebase/firestore';
   import { getDb, getFiles } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import Modal from '../../lib/Modal.svelte';
@@ -38,7 +38,7 @@
   let adding = $state(false);
   let sure = $state('');
   let toast = $state('');
-  let stop: Unsubscribe | null = null;
+  const stops = listeners();
 
   const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
   const shown = $derived(
@@ -67,7 +67,7 @@
     const base = isLeader(roles)
       ? query(col, where('kind', '==', kind))
       : query(col, where('kind', '==', kind), where('leadersOnly', '==', false));
-    stop = onSnapshot(
+    stops.one = onSnapshot(
       base,
       (snap) => {
         items = snap.docs.map((d) => ({
@@ -89,7 +89,6 @@
     );
   }
   void start();
-  onDestroy(() => stop?.());
 
   function say(t: string) {
     toast = t;

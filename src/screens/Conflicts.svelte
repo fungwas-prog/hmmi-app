@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
-  import { collection, deleteDoc, doc, onSnapshot, orderBy, query, type Unsubscribe } from 'firebase/firestore';
+  import { listeners } from '../lib/listeners';
+  import { collection, deleteDoc, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
   import { getDb } from '../lib/firebase';
   import { syncFor } from '../lib/sync/index.svelte';
 
@@ -16,9 +16,9 @@
   }
 
   let items = $state<Conflict[]>([]);
-  let stop: Unsubscribe | null = null;
+  const stops = listeners();
   void getDb().then((db) => {
-    stop = onSnapshot(query(collection(db, 'conflicts'), orderBy('tapAt', 'desc')), (snap) => {
+    stops.one = onSnapshot(query(collection(db, 'conflicts'), orderBy('tapAt', 'desc')), (snap) => {
       items = snap.docs.map((d) => ({
         id: d.id,
         path: d.get('path'),
@@ -29,7 +29,6 @@
       }));
     });
   });
-  onDestroy(() => stop?.());
 
   const when = (ms: number) =>
     new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

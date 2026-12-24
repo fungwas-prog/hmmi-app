@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { listeners } from '../../lib/listeners';
   import Loading from '../../lib/Loading.svelte';
   import Empty from '../../lib/Empty.svelte';
   import Icon from '../../lib/Icon.svelte';
-  import { onDestroy, untrack } from 'svelte';
-  import { collection, doc, getDoc, getDocs, onSnapshot, type Unsubscribe } from 'firebase/firestore';
+  import { untrack } from 'svelte';
+  import { collection, doc, getDoc, getDocs, onSnapshot } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import Modal from '../../lib/Modal.svelte';
@@ -42,7 +43,7 @@
   let toast = $state('');
   let error = $state('');
   let myName = untrack(() => name);
-  const stops: Unsubscribe[] = [];
+  const stops = listeners();
 
   const n = (v: unknown) => (typeof v === 'number' ? v : Number(v) || 0);
   const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
@@ -116,7 +117,6 @@
     );
   }
   void start();
-  onDestroy(() => stops.forEach((x) => x()));
 
   // A planned repair or replacement as a card on a project (the Planner), with its cost and date.
   const elder = $derived(isElder(roles));

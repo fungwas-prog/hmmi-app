@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { listeners } from '../../lib/listeners';
   import Icon from '../../lib/Icon.svelte';
   /** Home's "Waiting for you": expense steps and care requests for this person's role, and news on their own requests. */
   import { onDestroy, untrack } from 'svelte';
-  import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
+  import { collection, onSnapshot, query, where } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import { moneyToConfirm } from '../../lib/confirm';
   import { churchDate } from '../../../shared/attendance';
@@ -53,7 +54,7 @@
   let jobs = $state<MyJob[]>([]);
   let later = $state(false);
   const soon = setTimeout(() => (later = true), 600);
-  const stops: Unsubscribe[] = [];
+  const stops = listeners();
 
   const lines = $derived([
     ...visitLines(visits, today, addDays(today, 1), name),
@@ -142,7 +143,6 @@
   void start();
   onDestroy(() => {
     clearTimeout(soon);
-    stops.forEach((s) => s());
   });
 </script>
 

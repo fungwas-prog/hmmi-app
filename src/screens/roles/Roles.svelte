@@ -1,8 +1,8 @@
 <script lang="ts">
+  import { listeners } from '../../lib/listeners';
   import { backTabs } from '../../lib/backTabs.svelte';
   import Icon from '../../lib/Icon.svelte';
-  import { onDestroy } from 'svelte';
-  import { collection, deleteDoc, doc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
+  import { collection, deleteDoc, doc, onSnapshot } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import { rollUsable } from '../../lib/data/roll';
@@ -55,7 +55,7 @@
   let sure = $state('');
   let toast = $state('');
   let error = $state('');
-  const stops: Unsubscribe[] = [];
+  const stops = listeners();
 
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? id;
   const deptName = (id: string) => depts.find((d) => d.id === id)?.name ?? id;
@@ -143,7 +143,6 @@
     );
   }
   void start();
-  onDestroy(() => stops.forEach((x) => x()));
 
   function say(t: string) {
     toast = t;

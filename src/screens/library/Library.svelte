@@ -1,12 +1,12 @@
 <script lang="ts">
+  import { listeners } from '../../lib/listeners';
   import { backTabs } from '../../lib/backTabs.svelte';
   import EventPapers from './EventPapers.svelte';
   import Loading from '../../lib/Loading.svelte';
   import Empty from '../../lib/Empty.svelte';
   import Icon from '../../lib/Icon.svelte';
   import type { IconName } from '../../../shared/icons';
-  import { onDestroy } from 'svelte';
-  import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
+  import { collection, onSnapshot, query, where } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import { churchDate } from '../../../shared/attendance';
   import { readingRefs, type Ref } from '../../../shared/bible';
@@ -59,7 +59,7 @@
   let open = $state('');
   let shown = $state(30);
   let reading = $state<SermonNote | null>(null);
-  let stop: Unsubscribe | null = null;
+  const stops = listeners();
 
   const found = $derived(searchNotes(notes, q, today));
   const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
@@ -83,7 +83,7 @@
     const qy = isLeader(roles)
       ? collection(db, 'serviceNotes')
       : query(collection(db, 'serviceNotes'), where('leadersOnly', '==', false));
-    stop = onSnapshot(
+    stops.one = onSnapshot(
       qy,
       (snap) => {
         notes = snap.docs.map((d) => ({
@@ -105,7 +105,6 @@
     );
   }
   void start();
-  onDestroy(() => stop?.());
 </script>
 
 <section class="library" aria-labelledby="lib-title">

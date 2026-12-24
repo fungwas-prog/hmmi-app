@@ -1,8 +1,8 @@
 <script lang="ts">
+  import { listeners } from '../../lib/listeners';
   import Icon from '../../lib/Icon.svelte';
   /** Home's "Today's word": the month's theme and today's reading, devotion and prayer points. */
-  import { onDestroy } from 'svelte';
-  import { doc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
+  import { doc, onSnapshot } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import Readings from '../../lib/Readings.svelte';
   import { churchDate } from '../../../shared/attendance';
@@ -22,7 +22,7 @@
   } | null>(null);
   let theme = $state<{ title: string; scripture: string | null } | null>(null);
   let all = $state(false);
-  const stops: Unsubscribe[] = [];
+  const stops = listeners();
 
   void getDb().then((db) => {
     stops.push(
@@ -47,7 +47,6 @@
       ),
     );
   });
-  onDestroy(() => stops.forEach((x) => x()));
 
   const clip = (t: string) => (t.length > 420 ? `${t.slice(0, 420).replace(/\s+\S*$/, '')}…` : t);
   function more() {

@@ -33,8 +33,10 @@ async function plannerJobs(names: Map<string, string>, people: { personId: strin
   const plans = (await db.collection('plans').get()).docs
     .map((d) => ({ ...(d.data() as PlanDoc), id: d.id }))
     .filter((p) => p.status !== 'cancelled' && isActivePlan({ ...p, date: p.date ?? '' }, today));
-  for (const p of plans) {
-    const tasks = (await db.collection(`plans/${p.id}/tasks`).get()).docs.map(
+  // (Every plan's cards asked for at once.)
+  const read = await Promise.all(plans.map((p) => db.collection(`plans/${p.id}/tasks`).get()));
+  for (const [i, p] of plans.entries()) {
+    const tasks = read[i]!.docs.map(
       (d) =>
         ({
           due: null,
@@ -111,10 +113,19 @@ export async function morning(now = Date.now()): Promise<{ told: number; waiting
     if (!notice) continue;
     waiting++;
     const marker = db.doc(`pushLog/morning_${today}_${a.uid}`);
-    if ((await marker.get()).exists) continue;
     const to = phones.get(a.uid)!;
-    const sent = await send(to, notice);
-    await marker.set({ at: FieldValue.serverTimestamp(), to, sent, body: notice.body });
+    // The day's mark is made before sending, and only one maker can make it: should the timer
+    // fire twice, or an Admin send by hand at the same moment, nobody is told twice.
+    const mine = await marker.create({ at: FieldValue.serverTimestamp(), to, body: notice.body }).then(
+      () => true,
+      () => false,
+    );
+    if (!mine) continue;
+    const sent = await send(to, notice).catch((e) => {
+      console.warn('Morning reminder not sent', a.uid, e);
+      return 0;
+    });
+    await marker.set({ sent }, { merge: true });
     if (sent) told++;
   }
   return { told, waiting };

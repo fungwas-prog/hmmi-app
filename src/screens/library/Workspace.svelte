@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { listeners } from '../../lib/listeners';
   import { here } from '../../lib/device';
   import Loading from '../../lib/Loading.svelte';
   import Icon from '../../lib/Icon.svelte';
@@ -64,7 +65,7 @@
   let creating = $state(false);
   let newKind = $state<DocKind>('sermon');
   let toast = $state('');
-  const stops: Unsubscribe[] = [];
+  const stops = listeners();
 
   const docs = $derived(
     [...new Map([...shared, ...mine].map((d) => [d.id, d])).values()].sort((a, b) => b.updatedAt - a.updatedAt),
@@ -132,7 +133,6 @@
   addEventListener('online', onlineNow);
   addEventListener('offline', onlineNow);
   onDestroy(() => {
-    stops.forEach((x) => x());
     removeEventListener('online', onlineNow);
     removeEventListener('offline', onlineNow);
   });

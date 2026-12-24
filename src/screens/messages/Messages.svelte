@@ -1,18 +1,8 @@
 <script lang="ts">
+  import { listeners } from '../../lib/listeners';
   import { backTabs } from '../../lib/backTabs.svelte';
   import Loading from '../../lib/Loading.svelte';
-  import { onDestroy } from 'svelte';
-  import {
-    collection,
-    doc,
-    getDocs,
-    limit,
-    onSnapshot,
-    orderBy,
-    query,
-    where,
-    type Unsubscribe,
-  } from 'firebase/firestore';
+  import { collection, doc, getDocs, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import { rollUsable } from '../../lib/data/roll';
@@ -105,8 +95,8 @@
   const birthdayOf = (id: string) => soon.find((b) => b.id === id)?.date ?? '';
   let marks = $state<Record<string, string>>({});
   let sent = $state<Set<string>>(new Set());
-  const stops: Unsubscribe[] = [];
-  let serviceStops: Unsubscribe[] = [];
+  const stops = listeners();
+  const serviceStops = listeners();
 
   // A programme with its own attendance (an overnight, a brick piling), on its own date.
   const programmes = $derived(activities.filter((a) => a.date === date).map(asMeeting));
@@ -194,8 +184,7 @@
   // The chosen service's attendance and messages already sent.
   $effect(() => {
     const id = svc;
-    serviceStops.forEach((s) => s());
-    serviceStops = [];
+    serviceStops.clear();
     marks = {};
     sent = new Set();
     void getDb().then((db) => {
@@ -223,8 +212,6 @@
     if (!options.some((m) => m.slug === slug && heldOn(m, d)))
       slug = (serviceOn(meetings, d) ?? options[0])?.slug ?? '';
   });
-
-  onDestroy(() => [...stops, ...serviceStops].forEach((s) => s()));
 
   function saveTemplate() {
     localStorage.setItem(KEY, JSON.stringify(templates));
