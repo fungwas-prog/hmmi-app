@@ -22,7 +22,17 @@ function run(f: () => void) {
   if (moving) waiting.push(f);
   else f();
 }
+// (Should the browser not report a step taken away, as when there was none left to take,
+// nothing is left waiting for it.)
+let giveUp: ReturnType<typeof setTimeout> | undefined;
+function away(steps: number) {
+  moving = true;
+  history.go(-steps);
+  clearTimeout(giveUp);
+  giveUp = setTimeout(() => moving && settled(), 600);
+}
 function settled() {
+  clearTimeout(giveUp);
   moving = false;
   while (!moving && waiting.length) waiting.shift()!();
 }
@@ -56,10 +66,7 @@ function sweep() {
   let steps = 0;
   while (stack.at(-1)?.dead) if (stack.pop()!.pushed) steps++;
   if (!steps) return;
-  run(() => {
-    moving = true;
-    history.go(-steps);
-  });
+  run(() => away(steps));
 }
 
 /** Whether this layer is the one Back would close now. */

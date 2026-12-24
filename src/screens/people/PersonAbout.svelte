@@ -4,11 +4,11 @@
    * how often they have come lately, when they are away, their birthday, their Planner jobs
    * and their last care visit. Read only; never their giving, nor what a visit was about.
    */
-  import { collection, doc, getDoc, getDocs, orderBy, query, where, type Firestore } from 'firebase/firestore';
+  import { collection, doc, getDoc, getDocs, orderBy, query, where } from 'firebase/firestore';
   import { addDays, churchDate } from '../../../shared/attendance';
   import { awayTimes } from '../../../shared/away';
   import { shortDate } from '../../../shared/cards';
-  import { isActivePlan } from '../../../shared/planner';
+  import { activePlans, departments } from '../../lib/data/kept';
   import { getDb } from '../../lib/firebase';
 
   let { personId, elder }: { personId: string; elder: boolean } = $props();
@@ -29,40 +29,6 @@
     'December',
   ];
   type Line = { label: string; text: string };
-
-  // The departments and the plans now running are the same for everyone looked at: read once,
-  // and kept for a few minutes while going through several people.
-  let keptDepts: { at: number; all: Promise<Map<string, string>> } | null = null;
-  function departments(db: Firestore) {
-    if (!keptDepts || Date.now() - keptDepts.at > 300_000)
-      keptDepts = {
-        at: Date.now(),
-        all: getDocs(collection(db, 'departments')).then(
-          (d) => new Map(d.docs.map((x) => [x.id, String(x.get('name') ?? '')])),
-        ),
-      };
-    return keptDepts.all;
-  }
-  let keptPlans: { at: number; all: Promise<{ id: string; title: string }[]> } | null = null;
-  function activePlans(db: Firestore) {
-    if (!keptPlans || Date.now() - keptPlans.at > 300_000)
-      keptPlans = {
-        at: Date.now(),
-        all: getDocs(collection(db, 'plans')).then((s) =>
-          s.docs
-            .filter(
-              (p) =>
-                p.get('status') !== 'cancelled' &&
-                isActivePlan(
-                  { kind: p.get('kind') ?? 'event', date: p.get('date') ?? '', status: p.get('status') },
-                  today,
-                ),
-            )
-            .map((p) => ({ id: p.id, title: String(p.get('title') ?? '') })),
-        ),
-      };
-    return keptPlans.all;
-  }
 
   /** Each piece on its own: one that cannot be read (no access, no signal) is simply left out. */
   async function gather(): Promise<Line[]> {
@@ -114,7 +80,7 @@
       // An Elder sees every event and project: their cards in those now running.
       tryFor(async () => {
         if (!elder) return null;
-        const plans = await activePlans(db);
+        const plans = await activePlans(db, today);
         // Each plan's cards with them on, all asked at once.
         const found = await Promise.all(
           plans.map((p) =>

@@ -92,13 +92,21 @@ async function ownPledges(
     ]);
   }
   const had = await db.collection('myPledges').get();
-  const stored = new Map(had.docs.map((d) => [d.id, JSON.stringify(d.get('pledges') ?? [])]));
+  // (Compared field by field in a set order: what is read back does not keep the order written.)
+  type Line = { fund: string; amount: number; given: number; date: string };
+  const same = (list: Line[]) => JSON.stringify(list.map((l) => [l.fund, l.amount, l.given, l.date]));
+  const stored = new Map(
+    had.docs.map((d) => {
+      const list = d.get('pledges');
+      return [d.id, Array.isArray(list) ? same(list as Line[]) : ''];
+    }),
+  );
   // Only what has changed is written, a few hundred at a time (a batch holds 500 at most).
   const writes: ((b: FirebaseFirestore.WriteBatch) => void)[] = [];
   for (const d of had.docs) if (!by.has(d.id)) writes.push((b) => b.delete(d.ref));
   for (const [personId, list] of by) {
     const pledges = list.slice(0, 10);
-    if (stored.get(personId) === JSON.stringify(pledges)) continue;
+    if (stored.get(personId) === same(pledges)) continue;
     writes.push((b) => b.set(db.doc(`myPledges/${personId}`), { pledges, at: FieldValue.serverTimestamp() }));
   }
   for (let i = 0; i < writes.length; i += 400) {

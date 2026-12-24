@@ -64,7 +64,7 @@
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  min-height: 42px;
+  min-height: var(--tap);
   color: var(--c-text) !important;
   font-size: var(--text) !important;
 }

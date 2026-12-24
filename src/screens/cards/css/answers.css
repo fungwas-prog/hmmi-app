@@ -91,7 +91,7 @@
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--c-brand);
-  min-height: 40px;
+  min-height: var(--tap);
   display: flex;
   align-items: center;
   width: max-content;

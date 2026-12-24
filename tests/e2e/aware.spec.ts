@@ -165,6 +165,15 @@ test('Home shows my own pledge and what has come in; the Library keeps a past ev
   const mine = page.getByTestId('my-pledge');
   await expect(mine).toContainText('Building Fund');
   await expect(mine).toContainText('K 500.00 promised · K 200.00 received · K 300.00 to go');
+  // Worked out again with nothing changed, a person's own figures are left as they are (not rewritten).
+  const stamp = async (path: string, id: string) =>
+    JSON.stringify((await readAll(path)).find((d) => d.id === id)?.data.at ?? null);
+  await page.waitForTimeout(6000); // (the second, later asking that follows opening Finance)
+  const [sum, own] = [await stamp('treasury', 'summary'), await stamp('myPledges', 'p-admin')];
+  await openTab(page, 'Finance');
+  await expect.poll(() => stamp('treasury', 'summary'), { timeout: 20_000 }).not.toBe(sum);
+  expect(await stamp('myPledges', 'p-admin')).toBe(own);
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Home' }).click();
 
   await openTab(page, 'Library');
   await page.getByRole('tab', { name: 'Documents' }).click();

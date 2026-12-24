@@ -57,7 +57,7 @@
 .cards select,
 .cards textarea {
   width: 100%;
-  min-height: 42px;
+  min-height: var(--tap);
   padding: 0.4rem 0.6rem;
   border: 1px solid var(--c-border);
   border-radius: var(--radius);
