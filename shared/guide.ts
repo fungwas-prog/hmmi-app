@@ -163,6 +163,7 @@ export const GUIDE: GuideTopic[] = [
       'Help wanted (under My jobs): a card can ask for more people (People needed in all, on its Details). Anyone who can see it taps “Take a place”. Share on WhatsApp passes the request round. Changed your mind? More, then “Give up my place”, and it is open again.',
       'A list inside a card (Details, List): things to pack or steps to take, ticked as they are done, without a card for each. Type several separated by commas.',
       'Going to be away? (at the foot of My jobs, and under Options) Give the first and last day; a second trip can be added beside the first. Whoever plans an event on those days is told, on the event’s page and beside your name.',
+      'WhatsApp messages sent from the Planner (a reminder, “are you coming?”, “how is it going?”, “we need people”) end with a link. Tapped, it opens the app at that card or event, once the person is signed in.',
     ],
   },
   {

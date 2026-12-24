@@ -3,6 +3,7 @@
    * How each person's jobs are going: everyone with a card still to do, their cards, and one
    * WhatsApp message asking "On track, or stuck?". Nothing is sent until the button is tapped.
    */
+  import { linked } from '../../lib/cardLink';
   import { churchDate } from '../../../shared/attendance';
   import { checkText, longDate, owners, waNumber } from '../../../shared/cards';
   import type { CardsData } from '../../lib/data/cards.svelte';
@@ -66,7 +67,9 @@
         {#if n}
           <a
             class="btn sm"
-            href="https://wa.me/{n}?text={encodeURIComponent(checkText(o, e.plan))}"
+            href="https://wa.me/{n}?text={encodeURIComponent(
+              linked(checkText(o, e.plan), e.plan.id, o.jobs.length === 1 ? o.jobs[0]!.id : null),
+            )}"
             target="_blank"
             rel="noopener"
             aria-label="Ask {o.name} how it is going, on WhatsApp"

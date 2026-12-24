@@ -1,3 +1,4 @@
+import { linkTarget } from '../../shared/cards/links';
 import { here } from './device';
 // Push notifications on this phone: turn on (asks the phone's permission), keep the
 // token up to date, and ask the server to notify others after an action.
@@ -111,6 +112,13 @@ export async function onPushTap(go: (tab: string) => void) {
   const params = new URLSearchParams(location.search);
   const tab = params.get('tab');
   if (tab) {
+    // A link to one event or card (from a message): the Planner opens at it.
+    const at = linkTarget(location.search);
+    if (at)
+      sessionStorage.setItem(
+        'hmmi:cards',
+        JSON.stringify({ view: 'tree', plan: at.plan, card: at.card, open: [at.plan], linked: true }),
+      );
     go(tab);
     history.replaceState(null, '', location.pathname + location.hash);
   }

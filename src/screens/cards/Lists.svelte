@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Lists across the planner: what to sort out (job by job, answered here), who needs transport, dates coming up, one person's cards. */
+  import { linked } from '../../lib/cardLink';
   import Pills from './Pills.svelte';
   import Quick from './Quick.svelte';
   import {
@@ -207,7 +208,9 @@
               <span class="pill {b === 'overdue' ? 'bad' : b === 'today' ? 'warn' : ''}">{longDate(r.x.date)}</span>
               {#each ts as w (w.name)}
                 {@const n = waNumber(w.phone)}
-                {@const msg = encodeURIComponent(nudgeText(r.c, r.e.plan.title, r.x, w.name))}
+                {@const msg = encodeURIComponent(
+                  linked(nudgeText(r.c, r.e.plan.title, r.x, w.name), r.e.plan.id, r.c.id),
+                )}
                 {#if n}
                   <a class="pill" href="https://wa.me/{n}?text={msg}" target="_blank" rel="noopener">
                     WhatsApp {firstName(w.name)}

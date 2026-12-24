@@ -15,7 +15,7 @@ test.beforeAll(async () => {
         members: {},
         memberIds: [],
       },
-      'plans/ev/tasks/t1': { title: 'Ushers', type: 'general', order: 10, done: false },
+      'plans/ev/tasks/t1': { title: 'Ushers', type: 'general', order: 10, done: false, d: { need: 3 } },
     },
   );
   await makeAdmin('pat@example.com', 'p-admin');
@@ -144,4 +144,48 @@ test('Back steps through the tabs inside a screen before it leaves the screen', 
   await settle();
   await page.goBack();
   await expect(title).toHaveText('HMMI');
+});
+
+test('a link in a message opens the app at that card; one that is not there says so', async ({ page }) => {
+  const signIn = async () => {
+    await page.waitForFunction(() => '__hmmiTestSignIn' in window);
+    await page.evaluate(() =>
+      (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('pat@example.com'),
+    );
+    await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  };
+  // Opened before signing in: the card is there once signed in.
+  await page.goto('/?tab=planner&plan=ev&card=t1');
+  await signIn();
+  await expect(page.getByTestId('card-page').locator('.titlein')).toHaveValue('Ushers');
+  // The address is tidied, so that a reload does not open it again.
+  expect(new URL(page.url()).search).toBe('');
+  // The phone's Back leaves the card for the Planner's cards.
+  await page.goBack();
+  await expect(page.getByTestId('plan-card')).toBeVisible();
+
+  // The event alone.
+  await page.goto('/?tab=planner&plan=ev');
+  await expect(page.getByTestId('plan-page').locator('.titlein')).toHaveValue('Youth day');
+
+  // A card that has gone: its event, and a word about it.
+  await page.goto('/?tab=planner&plan=ev&card=gone');
+  await expect(page.getByTestId('link-note')).toContainText('That card is not open to you');
+  await expect(page.getByTestId('plan-page')).toBeVisible();
+  // An event that is not there: the Planner as usual.
+  await page.goto('/?tab=planner&plan=nothere&card=t1');
+  await expect(page.getByTestId('link-note')).toContainText('That event is not open to you');
+  await expect(page.getByTestId('plan-card')).toBeVisible();
+
+  // A message asking for helpers carries the link to its card.
+  await page.goto('/?tab=planner&plan=ev&card=t1');
+  const card = page.getByTestId('card-page');
+  await expect(card).toBeVisible();
+  const hrefs = await card
+    .locator('a[href^="https://wa.me/"]')
+    .evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
+  const withText = hrefs.filter((h) => h.includes('text='));
+  expect(withText.length).toBeGreaterThan(0);
+  for (const h of withText)
+    expect(decodeURIComponent(h)).toContain(`${new URL(page.url()).origin}/?tab=planner&plan=ev&card=t1`);
 });

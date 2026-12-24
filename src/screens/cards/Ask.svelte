@@ -4,6 +4,7 @@
    * their jobs. Those with the app are told there; the rest get one WhatsApp message. An
    * answer given here goes on every card of theirs.
    */
+  import { linked } from '../../lib/cardLink';
   import { churchDate } from '../../../shared/attendance';
   import { askText, asks, normName, waNumber, type Ask, type Card } from '../../../shared/cards';
   import { isActivePlan } from '../../../shared/planner';
@@ -117,7 +118,7 @@
         {#if n}
           <a
             class="btn sm"
-            href="https://wa.me/{n}?text={encodeURIComponent(askText(a, x!.e.plan))}"
+            href="https://wa.me/{n}?text={encodeURIComponent(linked(askText(a, x!.e.plan), x!.e.plan.id))}"
             target="_blank"
             rel="noopener"
             aria-label="Ask {a.name} on WhatsApp"

@@ -68,6 +68,7 @@
     scope?: { planId: string; cardId: string | null } | null;
     from?: View;
     whole?: boolean;
+    linked?: boolean;
   };
   let view = $state<View>(saved.view ?? 'tree');
   let cur = $state<{ plan: string; card: string | null } | null>(
@@ -330,6 +331,24 @@
   }
 
   const current = $derived(cur ? entries.find((e) => e.plan.id === cur!.plan) : undefined);
+  // Come by a link from a message: should the event or card not be there for this person (not
+  // on it, or it has gone), they are told, and see the Planner as usual.
+  let byLink = saved.linked === true;
+  let linkNote = $state('');
+  $effect(() => {
+    if (!byLink || !data?.ready || loading) return;
+    // (Its cards are still on their way.)
+    if (cur && current && !data.loaded[cur.plan]) return;
+    byLink = false;
+    if (!cur) return;
+    if (!current) {
+      cur = null;
+      linkNote = 'That event is not open to you, or is no longer there.';
+    } else if (cur.card && !current.tree.byId.has(cur.card)) {
+      cur = { plan: cur.plan, card: null };
+      linkNote = 'That card is not open to you, or is no longer there. This is its event.';
+    }
+  });
   // On a wide screen a card's details open beside the cards, not in their place.
   const splitQuery = matchMedia('(min-width: 1280px)');
   let split = $state(splitQuery.matches);
@@ -365,6 +384,12 @@
   data-ready={!!data?.ready && !loading}
 >
   <h2 id="cards-title" class="visually-hidden">Planner</h2>
+  {#if linkNote}
+    <p class="hint" role="status" data-testid="link-note">
+      {linkNote}
+      <button type="button" class="link" onclick={() => (linkNote = '')}>OK</button>
+    </p>
+  {/if}
   {#snippet detail()}
     {#if data && cur && current}
       {#if cur.card && current.tree.byId.has(cur.card)}

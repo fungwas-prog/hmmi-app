@@ -13,7 +13,13 @@ self.addEventListener('push', (event) => {
       body: n.body || '',
       icon: '/icons/icon-192.png',
       badge: '/icons/favicon-32.png',
-      data: { url: `/?tab=${encodeURIComponent(tab)}` },
+      // (A notice about one event or card opens the app at it.)
+      data: {
+        url:
+          `/?tab=${encodeURIComponent(tab)}` +
+          (msg.data && msg.data.plan ? `&plan=${encodeURIComponent(msg.data.plan)}` : '') +
+          (msg.data && msg.data.card ? `&card=${encodeURIComponent(msg.data.card)}` : ''),
+      },
     }),
   );
 });

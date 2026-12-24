@@ -500,3 +500,18 @@ describe('moving a card', () => {
     expect(text).toContain('tap “Take a place” under Help wanted');
   });
 });
+
+describe('links to an event or a card', () => {
+  it('builds the address, and reads back only what looks like an id', async () => {
+    const { cardLink, linkTarget, withLink } = await import('../../shared/cards');
+    const url = cardLink('ev1', 't-2');
+    expect(url).toBe('https://hmmi-activity-book.web.app/?tab=planner&plan=ev1&card=t-2');
+    expect(linkTarget(new URL(url).search)).toEqual({ plan: 'ev1', card: 't-2' });
+    expect(linkTarget(new URL(cardLink('ev1')).search)).toEqual({ plan: 'ev1', card: null });
+    expect(withLink('Hello.', url).split('\n')).toEqual(['Hello.', `Open it in the app: ${url}`]);
+    // Not a link to the Planner, or not an id: nothing is taken from it.
+    expect(linkTarget('?tab=finance&plan=ev1')).toBeNull();
+    expect(linkTarget('?tab=planner&plan=../x')).toBeNull();
+    expect(linkTarget('?tab=planner&plan=ev1&card=a/b')).toEqual({ plan: 'ev1', card: null });
+  });
+});

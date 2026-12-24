@@ -1,5 +1,6 @@
 <script lang="ts">
   /** A card's details: only what its type needs, who is on it, payment, a reminder and notes. */
+  import { linked } from '../../lib/cardLink';
   import AddCard from './AddCard.svelte';
   import Pills from './Pills.svelte';
   import NamePick from './NamePick.svelte';
@@ -430,7 +431,7 @@
             under “Help wanted”).
             <a
               class="btn sm"
-              href="https://wa.me/?text={encodeURIComponent(wantedText(c, plan, placesLeft(c)))}"
+              href="https://wa.me/?text={encodeURIComponent(linked(wantedText(c, plan, placesLeft(c)), plan.id, c.id))}"
               target="_blank"
               rel="noopener"
             >
@@ -706,7 +707,7 @@
         {/if}
         {#each targets as w (w.name)}
           {@const n = waNumber(w.phone)}
-          {@const msg = nudgeText(c, plan.title, next, w.name)}
+          {@const msg = linked(nudgeText(c, plan.title, next, w.name), plan.id, c.id)}
           {#if n}
             <a class="pill" href="https://wa.me/{n}?text={encodeURIComponent(msg)}" target="_blank" rel="noopener">
               Remind {firstName(w.name)} on WhatsApp
