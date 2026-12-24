@@ -181,6 +181,16 @@
     jumps++;
     go(tab);
   }
+  // A hymn number tapped anywhere (a programme item, service notes): Hymns opens at it.
+  $effect(() => {
+    const open = (e: Event) => {
+      const { n, book } = (e as CustomEvent<{ n: number; book?: string }>).detail;
+      sessionStorage.setItem('hmmi:open-hymn-no', JSON.stringify({ n, book }));
+      jump('hymns');
+    };
+    addEventListener('hmmi:hymn', open);
+    return () => removeEventListener('hmmi:hymn', open);
+  });
 
   let sureEverywhere = $state(false);
   async function everywhere() {

@@ -5,6 +5,8 @@
   import type { RegisterData } from '../../lib/data/register.svelte';
   import { addDays, AWAY_ICONS, takesAttendance, weekNum, weekStart } from '../../../shared/attendance';
   import { matchesName } from '../../../shared/people';
+  import { awayIn, awayOn, type Away } from '../../../shared/away';
+  import { loadAway } from '../../lib/data/away';
   import { byFamily, missedNote, trendOf, TREND_LABEL, type Trend } from '../../../shared/register';
   import type { RegisterPerson } from '../../lib/data/register.svelte';
 
@@ -56,11 +58,17 @@
 
   // Active members not present in any of the last three weeks with a register (only when viewing up to now).
   const lastThree = $derived(held.filter((w) => w < thisWeek).slice(-3));
-  const missed = $derived(
+  // Who has said they are away ("I'm away", in the Planner): a week they were travelling is
+  // shown as that, and they are not put down as having missed.
+  let awayAll = $state<Record<string, Away[]>>({});
+  void loadAway().then((a) => (awayAll = a));
+  const said = (w: string, id: string) => awayIn(awayAll[id], w, addDays(w, 6));
+  const missedAll = $derived(
     offset === 0 && lastThree.length === 3
       ? activeMembers.filter((p) => lastThree.every((w) => !present(w, p.id)))
       : [],
   );
+  const missed = $derived(missedAll.filter((p) => !awayOn(awayAll[p.id], today)));
 
   // The weeks so far, oldest first, for trends (weeks with a register only).
   const past = $derived(weeks.filter((w) => w <= thisWeek));
@@ -138,6 +146,10 @@
       {:else if a}
         <td class="ab" class:cur={w === thisWeek} title="{p.name}: {a}, week of {fmt(w)}">
           <span class="mark-ab"><Icon name={AWAY_ICONS[a] ?? 'notes'} size={15} /></span>
+        </td>
+      {:else if said(w, p.id)}
+        <td class="ab said" class:cur={w === thisWeek} title="{p.name} said they would be away, week of {fmt(w)}">
+          <span class="mark-ab"><Icon name="travel" size={15} /></span>
         </td>
       {:else}
         <td class:cur={w === thisWeek}></td>
@@ -227,7 +239,9 @@
       <summary>Missed the last 3 weeks ({missed.length})</summary>
       <p class="hint">
         Active members not at {meeting.name} in any of the last three weeks. Send them to the visitation team for a call or
-        a visit.
+        a visit.{missedAll.length > missed.length
+          ? ` ${missedAll.length - missed.length} more ${missedAll.length - missed.length === 1 ? 'has' : 'have'} said they are away, and ${missedAll.length - missed.length === 1 ? 'is' : 'are'} left out.`
+          : ''}
       </p>
       <ul>
         {#each missed as p (p.id)}
@@ -421,6 +435,10 @@
 {#if toast}<div class="toast" role="status">{toast}</div>{/if}
 
 <style>
+  /* (Said beforehand, in the app, not marked by an usher: a lighter mark.) */
+  td.said :global(svg) {
+    opacity: 0.55;
+  }
   .insights {
     margin-bottom: 0.6rem;
   }

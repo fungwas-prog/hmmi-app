@@ -12,6 +12,7 @@
   import KnownAsField from '../../lib/forms/KnownAsField.svelte';
   import { savePerson } from './actions';
   import AccessSection from './AccessSection.svelte';
+  import PersonAbout from './PersonAbout.svelte';
   import FamilyTree from './FamilyTree.svelte';
 
   let {
@@ -141,6 +142,7 @@
         </div>
       {/if}
     </div>
+    <PersonAbout personId={person.id} {elder} />
     <div class="chips" role="radiogroup" aria-label="Member or visitor">
       <label class:on={roll.kind === 'member'}>
         <input type="radio" bind:group={roll.kind} value="member" /> Member

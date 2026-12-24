@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { awayOn, type Away } from '../../../shared/away';
+  import { loadAway } from '../../lib/data/away';
   import Loading from '../../lib/Loading.svelte';
   import Icon from '../../lib/Icon.svelte';
   import { untrack } from 'svelte';
@@ -21,6 +23,9 @@
       .filter((v) => v.status === 'done' && (v.doneDate ?? v.date) >= addDays(today, -30))
       .sort((a, b) => (b.doneDate ?? '').localeCompare(a.doneDate ?? '')),
   );
+  // Someone who has said they are away is still listed, last, with when they are back.
+  let awayAll = $state<Record<string, Away[]>>({});
+  void loadAway().then((a) => (awayAll = a));
   const toVisit = $derived(
     whoToVisit(
       visits.people,
@@ -30,7 +35,12 @@
         .map((r) => ({ id: r.id, personId: r.personId, name: r.name })),
       new Set(planned.map((v) => v.personId)),
       today,
-    ),
+    )
+      .map((t) => {
+        const a = awayOn(awayAll[t.personId], today);
+        return a ? { ...t, away: true, reason: `${t.reason} · away until ${short(a.to)}` } : { ...t, away: false };
+      })
+      .sort((a, b) => Number(a.away) - Number(b.away)),
   );
 
   // Plan

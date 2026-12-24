@@ -203,3 +203,31 @@ export function tunePath(e: Entry, available: TuneList): string | null {
   if (h.m && elder.includes(h.m)) return `tunes/elder/${h.m}.mid`;
   return null;
 }
+
+/** A piece of text, or a hymn number in it ("Hymn 214", "Song 26", "CIS 105", "SDAH 100"). */
+export interface HymnPiece {
+  text: string;
+  hymn?: number;
+  /** The book it names, when it names one. */
+  book?: Book;
+}
+const HYMN_RE = /\b(hymn|song|cis|sdah|sda\s+hymnal)\s*(?:no\.?|number|#)?\s*(\d{1,3})\b/gi;
+/** Finds the hymn numbers in a line of text and returns it as pieces to link. */
+export function linkHymns(text: string): HymnPiece[] {
+  const out: HymnPiece[] = [];
+  let at = 0;
+  for (const m of text.matchAll(HYMN_RE)) {
+    const n = Number(m[2]);
+    if (!(n >= 1)) continue;
+    if (m.index > at) out.push({ text: text.slice(at, m.index) });
+    const word = m[1]!.toLowerCase();
+    out.push({
+      text: m[0],
+      hymn: n,
+      ...(word === 'cis' ? { book: 'z' as Book } : word.startsWith('sda') ? { book: 'sdah' as Book } : {}),
+    });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) out.push({ text: text.slice(at) });
+  return out.length ? out : [{ text }];
+}

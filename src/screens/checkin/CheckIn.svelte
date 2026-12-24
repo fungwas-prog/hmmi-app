@@ -23,6 +23,10 @@
   import { swipe } from '../../lib/swipe';
   import PhonesDialog from './PhonesDialog.svelte';
   import { needsPhone } from '../../../shared/messages';
+  import { collection, getDocs } from 'firebase/firestore';
+  import { awayOn, type Away } from '../../../shared/away';
+  import { loadAway } from '../../lib/data/away';
+  import { getDb } from '../../lib/firebase';
   import FamilyCheckIn from './FamilyCheckIn.svelte';
   import { matchesName } from '../../../shared/people';
   import Modal from '../../lib/Modal.svelte';
@@ -155,6 +159,9 @@
       return `${mark.reason} today${mark.note ? ` — ${mark.note}` : ''}`;
     }
     const seen = data.lastSeen.get(p.id);
+    const gone = awayOn(awayAll[p.id], today);
+    if (gone) return `Said they are away until ${fmtDate(gone.to)}`;
+    if (born[p.id] === today.slice(5)) return `Birthday today${seen ? ` · last here ${fmtDate(seen)}` : ''}`;
     const when = seen ? `Last here ${fmtDate(seen)}` : 'Absent 5+ weeks';
     return p.kind === 'visitor' ? `Visitor${seen ? ` · last here ${fmtDate(seen)}` : ''}` : when;
   }
@@ -173,11 +180,32 @@
   }
   onDestroy(() => clearTimeout(toastTimer));
 
+  // What the rest of the app knows about whoever is at the door: a birthday today, a long
+  // time away, or that they had said they would be travelling. Said with the check-in.
+  let awayAll = $state<Record<string, Away[]>>({});
+  let born = $state<Record<string, string>>({});
+  void loadAway().then((a) => (awayAll = a));
+  void getDb()
+    .then((db) => getDocs(collection(db, 'birthdays')))
+    .then((snap) => (born = Object.fromEntries(snap.docs.map((d) => [d.id, String(d.get('md') ?? '')]))))
+    .catch(() => {});
+  function greeting(p: Person): string {
+    const out: string[] = [];
+    if (born[p.id] === today.slice(5)) out.push('Birthday today');
+    // (The roll remembers the last five weeks: nobody seen in them has been away a while.)
+    if (p.kind === 'member' && data.ready && !data.lastSeen.get(p.id))
+      out.push('not seen for 5+ weeks: welcome them back');
+    return out.join(' · ');
+  }
+
   async function tapCheckIn(p: Person) {
+    const hello = greeting(p);
     await checkIn(sync, svc, p.id, p.name);
     const offline = !navigator.onLine;
     say(
-      offline ? `${p.name} saved on ${thisDevice} — sent when the signal returns` : `✓ ${p.name} checked in`,
+      offline
+        ? `${p.name} saved on ${thisDevice} — sent when the signal returns`
+        : `✓ ${p.name} checked in${hello ? ` — ${hello}` : ''}`,
       () => undo(p),
       p,
     );

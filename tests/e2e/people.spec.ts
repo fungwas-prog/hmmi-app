@@ -98,6 +98,8 @@ test('an Admin gives access before someone first signs in, and it applies when t
   // Who it is, at the top of the page.
   await expect(d.getByTestId('person-head')).toContainText('Daniel Mwale');
   await expect(d.getByTestId('person-head')).toContainText('Member');
+  // …and what the rest of the app knows of them.
+  await expect(d.getByTestId('person-about')).toContainText('Attendance');
   // Closed at first, showing the state; tap to open.
   await expect(d.getByTestId('access-state')).toHaveText('No app access yet');
   await expect(d.getByLabel('Google email')).toHaveCount(0);

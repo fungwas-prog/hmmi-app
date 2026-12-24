@@ -220,7 +220,9 @@ test('service notes open as a study: sections, a verse to read, and Back returns
   await expect(study.getByRole('heading', { name: '1. The lamp and the oil' })).toBeVisible();
   await expect(study.getByRole('heading', { name: 'Order of service' })).toBeVisible();
   await expect(study.getByText('18:05 - Song 214')).toBeVisible();
-  await expect(study.getByRole('link', { name: /Song 214/ })).toHaveCount(0);
+  // A hymn number is not a Bible reading: it opens the hymn.
+  await expect(study.getByRole('link', { name: 'Read Song 214' })).toHaveCount(0);
+  await expect(study.getByRole('link', { name: 'Open Song 214' })).toBeVisible();
   await expect(study.getByRole('heading', { name: 'Key takeaways' })).toBeVisible();
 
   // A verse in the text opens the passage over the study; closing it comes back to the study.
@@ -245,6 +247,11 @@ test('service notes open as a study: sections, a verse to read, and Back returns
   await page.keyboard.press('Escape');
   await expect(study).toHaveCount(0);
   await expect(card).toBeVisible();
+
+  // A hymn number in the order of service opens that hymn.
+  await card.getByRole('button', { name: 'Read the study' }).click();
+  await study.getByRole('link', { name: 'Open Song 214' }).click();
+  await expect(page.getByText(/· No\. 214/)).toBeVisible({ timeout: 20_000 });
 });
 
 test('a study to pray through, lead in 30 minutes, and reflect on privately', async ({ page }) => {

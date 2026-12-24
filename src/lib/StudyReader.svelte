@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HymnText from './HymnText.svelte';
   import { here } from './device';
   /**
    * A service's notes as a study to read: a full-screen page over Home or the Library,
@@ -351,7 +352,7 @@
         aria-label="Read {p.text}"
       >
         {p.text}
-      </a>{:else}{p.text}{/if}{/each}{/snippet}
+      </a>{:else}<HymnText text={p.text} />{/if}{/each}{/snippet}
 
 {#snippet prayCard(id: string, list: Piece[][], full: boolean)}
   <div class="praycard" data-testid="pray-card">

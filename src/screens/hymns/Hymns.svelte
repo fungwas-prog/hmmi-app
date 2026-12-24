@@ -61,7 +61,15 @@
   untrack(() => {
     const e = byKey.get(sessionStorage.getItem('hmmi:open-hymn') ?? '');
     sessionStorage.removeItem('hmmi:open-hymn');
-    if (e) show(e);
+    if (e) return show(e);
+    // …or from a hymn number in a programme or in service notes: in the book it names, else
+    // the book in use.
+    const at = JSON.parse(sessionStorage.getItem('hmmi:open-hymn-no') ?? 'null') as { n: number; book?: Book } | null;
+    sessionStorage.removeItem('hmmi:open-hymn-no');
+    if (!at) return;
+    const hit = byKey.get(`${at.book ?? prefs.book}:${at.n}`);
+    if (hit) show(hit);
+    else message = `No hymn number ${at.n} in this book.`;
   });
   function press(d: string) {
     if (digits.length < 3) digits += d;

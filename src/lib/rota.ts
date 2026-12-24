@@ -1,6 +1,8 @@
 // What the duty rota is suggested from: the department lists, and who served before.
 import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
 import { suggestRota, type PastRota } from '../../shared/rota';
+import { awayOn } from '../../shared/away';
+import { loadAway } from './data/away';
 import { getDb } from './firebase';
 
 /** Names for the duties not yet set, for this service (see shared/rota.ts). */
@@ -27,7 +29,10 @@ export async function lookUpRota(date: string, meeting: string, set: Record<stri
   const name = new Map(people.docs.map((p) => [p.id, String(p.get('name') ?? '')]));
   const dept = new Map(depts.docs.map((d) => [d.id, String(d.get('name') ?? '')]));
   const lists: Record<string, string[]> = {};
+  const away = await loadAway();
   for (const r of roster.docs) {
+    // Someone who has said they are away that day is not suggested.
+    if (awayOn(away[r.get('personId')], date)) continue;
     const n = name.get(r.get('personId'));
     // Those on every department because of their office are not on its rota.
     if (n && !/^ex/i.test(String(r.get('role') ?? ''))) (lists[dept.get(r.get('deptId')) ?? ''] ??= []).push(n);

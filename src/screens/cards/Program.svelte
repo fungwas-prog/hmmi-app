@@ -5,6 +5,7 @@
    * the item running, a tick for each item done (with the time), and notes.
    */
   import { onDestroy } from 'svelte';
+  import HymnText from '../../lib/HymnText.svelte';
   import { addMinutes, duration, hoursMinutes, program, type Card } from '../../../shared/cards';
   import type { CardsData } from '../../lib/data/cards.svelte';
   import type { Entry, Nav } from './nav';
@@ -334,7 +335,7 @@
             <td class="ptime">{it.time}</td>
             <td class="pmin">{it.mins || ''}</td>
             <td class="pitem">
-              <strong>{it.title}</strong>
+              <strong><HymnText text={it.title} /></strong>
               {#if live && doneN && running?.id === it.id}<span class="pnext">Next</span>{/if}
               {#each it.subs as s (s)}<small>{s}</small>{/each}
               {#if it.done && it.doneAt}
