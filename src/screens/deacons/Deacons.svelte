@@ -3,7 +3,7 @@
   import Empty from '../../lib/Empty.svelte';
   import Icon from '../../lib/Icon.svelte';
   import { onDestroy, untrack } from 'svelte';
-  import { collection, doc, getDoc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
+  import { collection, doc, getDoc, getDocs, onSnapshot, type Unsubscribe } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import Modal from '../../lib/Modal.svelte';
@@ -23,7 +23,7 @@
     type Condition,
     conditionOf,
   } from '../../../shared/assets';
-  import { has, isAdmin, type Role } from '../../../shared/roles';
+  import { has, isAdmin, isElder, type Role } from '../../../shared/roles';
   import { routing } from '../../lib/treasury';
 
   let { uid, roles, personId, name }: { uid: string; roles: Role[]; personId: string; name: string } = $props();
@@ -117,6 +117,52 @@
   }
   void start();
   onDestroy(() => stops.forEach((x) => x()));
+
+  // A planned repair or replacement as a card on a project (the Planner), with its cost and date.
+  const elder = $derived(isElder(roles));
+  let toProject = $state('');
+  let projects = $state<{ id: string; title: string }[]>([]);
+  async function pickProject(a: Asset) {
+    toProject = a.id;
+    const db = await getDb();
+    const snap = await getDocs(collection(db, 'plans')).catch(() => null);
+    projects = (snap?.docs ?? [])
+      .filter((p) => p.get('kind') === 'project' && !['done', 'cancelled'].includes(String(p.get('status'))))
+      .map((p) => ({ id: p.id, title: String(p.get('title') ?? '') }))
+      .sort((x, y) => x.title.localeCompare(y.title));
+  }
+  async function addToProject(a: Asset, planId: string) {
+    const plan = projects.find((p) => p.id === planId);
+    toProject = '';
+    if (!plan) return;
+    const sync = await syncFor(uid);
+    const id = crypto.randomUUID().replaceAll('-', '').slice(0, 16);
+    const title = `${a.planAction === 'Replace' ? 'Replace' : 'Repair'}: ${a.name}`.slice(0, 200);
+    await sync.submit({
+      path: `plans/${planId}/tasks/${id}`,
+      data: {
+        title,
+        type: 'general',
+        d: a.planCost > 0 ? { cost: a.planCost } : {},
+        people: [],
+        whoIds: [],
+        whoOthers: [],
+        budget: a.planCost > 0 ? a.planCost : null,
+        due: a.planNeededBy || null,
+        time: null,
+        started: false,
+        confirmed: false,
+        done: false,
+        parentId: null,
+        // (After the cards already there.)
+        order: Math.floor(Date.now() / 1000) % 1_000_000_000,
+        notes: `From the Deacons’ list (No. ${a.no})${a.planNote ? `: ${a.planNote}` : ''}`.slice(0, 500),
+        status: 'proposed',
+      },
+      label: `${plan.title}: ${title}`,
+    });
+    say(`Added to ${plan.title} in the Planner as “${title}”`);
+  }
 
   function say(t: string) {
     toast = t;
@@ -359,6 +405,22 @@
             <button class="btn small btn-primary" onclick={() => toRequest(a)}>
               {#if sure === a.id}Tap again to send{:else}<Icon name="cash" size={18} /> Turn into money request{/if}
             </button>
+          {/if}
+          <!-- An Elder can put a planned repair on a project in the Planner, as a card with its cost. -->
+          {#if elder && a.planStatus === 'planned'}
+            {#if toProject === a.id}
+              <select
+                aria-label="Project for {a.name}"
+                onchange={(e) => e.currentTarget.value && addToProject(a, e.currentTarget.value)}
+              >
+                <option value="">{projects.length ? 'Which project?' : 'No project is running'}</option>
+                {#each projects as p (p.id)}<option value={p.id}>{p.title}</option>{/each}
+              </select>
+            {:else}
+              <button class="btn small" onclick={() => pickProject(a)}>
+                <Icon name="planner" size={18} /> Add to a project…
+              </button>
+            {/if}
           {/if}
           {#if a.planStatus === 'planned' || a.planStatus === 'requested'}
             <button class="btn small" onclick={() => markDone(a)}>

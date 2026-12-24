@@ -6,6 +6,7 @@
   import MoveCard from './MoveCard.svelte';
   import TeamSection from './TeamSection.svelte';
   import Checklist from './Checklist.svelte';
+  import Owned from './Owned.svelte';
   import Attachments from '../../lib/Attachments.svelte';
   import {
     CARD_TYPES,
@@ -69,6 +70,11 @@
   // its team's lead and full editors change everything in it.
   const may = $derived(can(data, plan, tree, access, c));
   const checklist = $derived(listOf(c));
+  const fromDept = $derived.by(() => {
+    const d = data.deptFor(tree, c);
+    const ids = d?.ids.filter((x) => !c.people.some((p) => p.personId === x)) ?? [];
+    return d && ids.length ? { name: d.name, ids } : null;
+  });
   const mine = $derived(may.mine);
   const full = $derived(may.full);
   const ro = $derived(!may.edit);
@@ -229,6 +235,7 @@
   <div class="pills" style="margin-top:0.4rem">
     <Pills {tree} card={c} full onblockers={() => nav.blockers(plan.id, id)} />
   </div>
+  <Owned {data} card={c} />
   {#if c.d.stuck}
     <div class="stuckbox" data-testid="stuck" style="margin-top:0.5rem">
       <b>Stuck{c.d.stuckNote ? `: ${c.d.stuckNote}` : ''}</b>
@@ -396,7 +403,7 @@
         <label for="padd">
           {c.people.length ? 'Add a helper' : isProg ? 'Add the person leading' : 'Add the person responsible'}
         </label>
-        <NamePick id="padd" roll={data.roll} clearOnPick onpick={addPerson} />
+        <NamePick id="padd" roll={data.roll} clearOnPick first={fromDept} onpick={addPerson} />
       </div>
       <div class="fld" style="margin-top:0.6rem">
         <label for="pneed">People needed in all (optional)</label>

@@ -22,12 +22,21 @@
     serviceId,
     serviceOn,
     takesAttendance,
+    weekStart,
     type Meeting,
   } from '../../../shared/attendance';
   import { asMeeting, toActivity, type Activity } from '../../../shared/activities';
   import { missed } from '../../../shared/after';
   import { onRoll } from '../../../shared/people';
-  import { TEMPLATES, dayWords, fill, messageId, whatsApp, type Audience } from '../../../shared/messages';
+  import {
+    TEMPLATES,
+    birthdaysSoon,
+    dayWords,
+    fill,
+    messageId,
+    whatsApp,
+    type Audience,
+  } from '../../../shared/messages';
 
   let { uid }: { uid: string } = $props();
 
@@ -78,7 +87,16 @@
   let templates = $state<Record<Audience, string>>({
     came: keep('came'),
     missed: keep('missed'),
+    birthday: keep('birthday'),
   });
+  // Birthdays in the next seven days (day and month only are kept), from the same list Home uses.
+  let born = $state<{ id: string; md: string }[]>([]);
+  void getDb()
+    .then((db) => getDocs(collection(db, 'birthdays')))
+    .then((snap) => (born = snap.docs.map((d) => ({ id: d.id, md: String(d.get('md') ?? '') }))))
+    .catch(() => {});
+  const soon = $derived(birthdaysSoon(born, today));
+  const birthdayOf = (id: string) => soon.find((b) => b.id === id)?.date ?? '';
   let marks = $state<Record<string, string>>({});
   let sent = $state<Set<string>>(new Set());
   const stops: Unsubscribe[] = [];
@@ -88,13 +106,18 @@
   const programmes = $derived(activities.filter((a) => a.date === date).map(asMeeting));
   const options = $derived([...programmes, ...meetings]);
   const meeting = $derived(options.find((m) => m.slug === slug) ?? options[0]!);
-  const svc = $derived(serviceId(date, meeting.slug));
+  // (Birthday greetings are kept by the week, so nobody is greeted twice.)
+  const svc = $derived(
+    audience === 'birthday' ? serviceId(weekStart(today), 'birthdays') : serviceId(date, meeting.slug),
+  );
   const day = $derived(dayWords(date, today));
   const list = $derived(
-    (audience === 'came'
-      ? people.filter((p) => marks[p.id] === 'present')
-      : // Members not checked in (those marked away gave a reason, so are left out).
-        people.filter((p) => p.kind === 'member' && p.status === 'active' && missed(marks[p.id]))
+    (audience === 'birthday'
+      ? soon.map((b) => people.find((p) => p.id === b.id)).filter((p): p is Person => !!p)
+      : audience === 'came'
+        ? people.filter((p) => marks[p.id] === 'present')
+        : // Members not checked in (those marked away gave a reason, so are left out).
+          people.filter((p) => p.kind === 'member' && p.status === 'active' && missed(marks[p.id]))
     )
       // Those who can be sent a message come first; those with no number are together at the end.
       .map((p, i) => ({ p, i, no: whatsApp(p.phone, '') ? 0 : 1 }))
@@ -265,6 +288,14 @@
       >
         Check on members who missed
       </button>
+      <button
+        role="tab"
+        aria-selected={audience === 'birthday'}
+        class:on={audience === 'birthday'}
+        onclick={() => (audience = 'birthday')}
+      >
+        Birthdays this week{soon.length ? ` (${soon.length})` : ''}
+      </button>
     </div>
   </div>
 
@@ -285,7 +316,8 @@
 
   <section class="panel" aria-labelledby="ppl-title">
     <h3 id="ppl-title">
-      {audience === 'came' ? 'Came' : 'Missed'} ({list.length}) · {done} of {withPhone} sent on WhatsApp
+      {audience === 'birthday' ? 'Birthdays in the next 7 days' : audience === 'came' ? 'Came' : 'Missed'} ({list.length})
+      · {done} of {withPhone} sent on WhatsApp
     </h3>
     <p class="muted">
       Tap WhatsApp beside each name: it opens with the message ready from your own WhatsApp; tap send, then come back. A
@@ -295,9 +327,11 @@
       <Loading label="Reading the roll…" />
     {:else if !list.length}
       <p class="muted">
-        {audience === 'came'
-          ? `Nobody is checked in for the ${meeting.name} on this day.`
-          : 'Every member is accounted for.'}
+        {audience === 'birthday'
+          ? 'No birthday on record in the next seven days. Birthdays come from each person’s details (day and month).'
+          : audience === 'came'
+            ? `Nobody is checked in for the ${meeting.name} on this day.`
+            : 'Every member is accounted for.'}
       </p>
     {/if}
     {#each list as p (p.id)}
@@ -305,7 +339,11 @@
       <div class="row" data-testid="msg-row">
         <div>
           <b>{p.name}</b>
-          <div class="muted">{p.phone ?? 'No phone on record'}</div>
+          <div class="muted">
+            {audience === 'birthday'
+              ? `${birthdayOf(p.id) === today ? 'Today' : dayWords(birthdayOf(p.id), today).replace(/^on /, '')} · `
+              : ''}{p.phone ?? 'No phone on record'}
+          </div>
         </div>
         {#if link}
           <a

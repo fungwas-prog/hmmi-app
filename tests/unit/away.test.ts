@@ -33,3 +33,29 @@ describe('hymn numbers in a line of text', () => {
     expect(linkHymns('Psalm 23 and 3 songs')).toEqual([{ text: 'Psalm 23 and 3 songs' }]);
   });
 });
+
+describe('what one page knows from another', () => {
+  it('finds what the church owns that is like a card', async () => {
+    const { ownedLike } = await import('../../shared/assets');
+    const a = (name: string, condition = 'Good') => ({ id: name, name, qty: 2, condition }) as never;
+    const list = [a('Speaker'), a('Plastic chairs'), a('Old speaker', 'Disposed'), a('Speaker stand', 'Needs repair')];
+    expect(ownedLike('Hire speakers ×2', list).map((x: { name: string }) => x.name)).toEqual([
+      'Speaker',
+      'Speaker stand',
+    ]);
+    expect(ownedLike('Chairs for the hall', list).map((x: { name: string }) => x.name)).toEqual(['Plastic chairs']);
+    expect(ownedLike('Flyers', list)).toEqual([]);
+  });
+  it('lists the birthdays of the next seven days, across the new year', async () => {
+    const { birthdaysSoon } = await import('../../shared/messages');
+    const all = [
+      { id: 'a', md: '12-30' },
+      { id: 'b', md: '01-02' },
+      { id: 'c', md: '01-10' },
+    ];
+    expect(birthdaysSoon(all, '2026-12-29').map((b) => [b.id, b.date])).toEqual([
+      ['a', '2026-12-30'],
+      ['b', '2027-01-02'],
+    ]);
+  });
+});

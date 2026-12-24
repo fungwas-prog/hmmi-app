@@ -5,6 +5,7 @@
    */
   import { onDestroy } from 'svelte';
   import NamePick from './NamePick.svelte';
+  import Owned from './Owned.svelte';
   import { can } from './can';
   import {
     CARD_TYPES,
@@ -124,6 +125,12 @@
     });
   // Once a name is given the box stays, for the next: an item may have several people.
   let another = $state(false);
+  // Those who serve in the card's department (Roles), not yet on it: offered first.
+  const fromDept = $derived.by(() => {
+    const d = data.deptFor(tree, c);
+    const ids = d?.ids.filter((x) => !c.people.some((p) => p.personId === x)) ?? [];
+    return d && ids.length ? { name: d.name, ids } : null;
+  });
   const whoBox = $derived(may.edit && hasPeople(c.type) && (wants('who') || (another && (!job || job === 'who'))));
   const addFirst = (name: string, personId: string | null) =>
     name.trim() &&
@@ -150,6 +157,7 @@
 
 {#if whoBox || asked.length || fields.length || fares.length || (c.d.stuck && !skipMe && (!job || job === 'stuck'))}
   <div class="quick" data-testid="quick">
+    {#if !job}<Owned {data} card={c} />{/if}
     {#if c.d.stuck && !skipMe && (!job || job === 'stuck')}
       <div class="stuckbox" data-testid="stuck">
         <b>Stuck{c.d.stuckNote ? `: ${c.d.stuckNote}` : ''}</b>
@@ -194,7 +202,7 @@
               ? 'Who is leading? (more than one can be added)'
               : 'Who is responsible? (more than one can be added)'}
         </label>
-        <NamePick id="{uid}-who" roll={data.roll} clearOnPick onpick={addFirst} />
+        <NamePick id="{uid}-who" roll={data.roll} clearOnPick first={fromDept} onpick={addFirst} />
       </div>
     {/if}
     {#each asked as p (p.ix)}

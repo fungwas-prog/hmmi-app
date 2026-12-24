@@ -13,6 +13,7 @@
     label,
     disabled = false,
     clearOnPick = false,
+    first,
     onpick,
   }: {
     id: string;
@@ -22,6 +23,8 @@
     label?: string;
     disabled?: boolean;
     clearOnPick?: boolean;
+    /** People to offer before the rest (those who serve in the card's department), by a tap. */
+    first?: { name: string; ids: string[] } | null;
     onpick: (name: string, personId: string | null) => void;
   } = $props();
 
@@ -58,6 +61,28 @@
     }
   }}
 />
+{#if first && first.ids.length && !disabled}
+  <div class="sugg" role="group" aria-label="From {first.name}">
+    <span>From {first.name}:</span>
+    {#each first.ids.filter((x) => roll.get(x)?.name).slice(0, 8) as pid (pid)}
+      <button type="button" class="btn sm" onclick={() => onpick(roll.get(pid)!.name, pid)}>
+        {roll.get(pid)!.name}
+      </button>
+    {/each}
+  </div>
+{/if}
 <datalist id="{id}-roll">
   {#each names as [pid, p] (pid)}<option value={p.name}></option>{/each}
 </datalist>
+
+<style>
+  .sugg {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+    margin-top: 0.35rem;
+    font-size: var(--text-sm);
+    color: var(--c-muted);
+  }
+</style>

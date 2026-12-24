@@ -5,6 +5,7 @@
 import {
   collection,
   doc,
+  getDocs,
   onSnapshot,
   query,
   where,
@@ -31,6 +32,7 @@ import {
 import { rightsFor, seesPart, type PlanDoc, type PlanTask, type TeamMember } from '../../../shared/planner';
 import { isElder, isTreasurer, type Role } from '../../../shared/roles';
 import { churchDate, churchTime } from '../../../shared/attendance';
+import { conditionOf, type Asset } from '../../../shared/assets';
 import { refreshProject } from '../projects';
 import { refreshTreasury, routing } from '../treasury';
 import { notifyOthers } from '../push';
@@ -93,6 +95,64 @@ export class CardsData {
   /** Asked of the Treasury and paid, card by card, for each plan whose money one may see. */
   money = $state<Record<string, Totals>>({});
   roll = $state<Map<string, { name: string; phone: string | null }>>(new Map());
+  /** What the church owns (the Deacons' list), for those who may see it: asked for when a card needs it. */
+  assets = $state<Asset[]>([]);
+  private askedAssets = false;
+  wantAssets() {
+    if (this.askedAssets) return;
+    this.askedAssets = true;
+    getDocs(collection(this.db, 'assets'))
+      .then((snap) => {
+        this.assets = snap.docs.map(
+          (d) =>
+            ({
+              id: d.id,
+              name: String(d.get('name') ?? ''),
+              qty: Number(d.get('qty')) || 1,
+              condition: conditionOf(d.get('condition')),
+              location: (d.get('location') as string) || null,
+            }) as Asset,
+        );
+      })
+      .catch(() => {});
+  }
+  /** Who serves in each department (Roles), to offer first for a card that is that department's. */
+  depts = $state<{ name: string; ids: string[] }[]>([]);
+  private loadDepts() {
+    Promise.all([getDocs(collection(this.db, 'departments')), getDocs(collection(this.db, 'roster'))])
+      .then(([d, r]) => {
+        const today = churchDate(Date.now());
+        this.depts = d.docs
+          .map((x) => ({
+            name: String(x.get('name') ?? ''),
+            ids: [
+              ...new Set(
+                r.docs
+                  .filter(
+                    (e) =>
+                      e.get('deptId') === x.id &&
+                      e.get('active') !== false &&
+                      !(e.get('end') && e.get('end') < today) &&
+                      !/^ex/i.test(String(e.get('role') ?? '')),
+                  )
+                  .map((e) => String(e.get('personId'))),
+              ),
+            ],
+          }))
+          .filter((x) => x.name && x.ids.length);
+      })
+      .catch(() => {});
+  }
+  /** The department a card belongs to, by its name or that of a card it sits in ("Ushers", "Choir practice"). */
+  deptFor(tree: Tree, c: Card): { name: string; ids: string[] } | null {
+    const titles = [c, ...tree.path(c.id).reverse()].map((x) => x.title.toLowerCase());
+    for (const t of titles)
+      for (const d of this.depts) {
+        const key = d.name.toLowerCase().replace(/s$/, '');
+        if (key.length >= 4 && t.includes(key)) return d;
+      }
+    return null;
+  }
   /** Who has said they will be away, and when (by person). */
   away = $state<Record<string, { from: string; to: string }[]>>({});
   /** Looking at the planner as someone else sees it (for whoever manages it). */
@@ -151,6 +211,7 @@ export class CardsData {
           () => (this.ready = true),
         ),
       );
+    if (!light) this.loadDepts();
     if (!light)
       this.stops.push(
         onSnapshot(

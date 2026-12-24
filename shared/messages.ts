@@ -1,7 +1,7 @@
 /** After a service: thank those who came, or check on members who did not (Version 55's Messages). */
 import { callName } from './duplicates.js';
 
-export type Audience = 'came' | 'missed';
+export type Audience = 'came' | 'missed' | 'birthday';
 
 export const CHURCH = 'HMMI';
 
@@ -9,7 +9,19 @@ export const TEMPLATES: Record<Audience, string> = {
   came: 'Dear {name}, thank you for worshipping with us at the {service} {day}. God bless you and see you next week! – {church}',
   missed:
     'Dear {name}, we missed you at the {service} {day}. We hope all is well with you, and we are praying for you. – {church}',
+  birthday:
+    'Happy birthday, {name}! May the Lord bless you and keep you in the year ahead. With love from your church family. – {church}',
 };
+
+/** Whose birthday falls in the seven days from `today` (md is "MM-DD"), the soonest first. */
+export function birthdaysSoon<T extends { md: string }>(all: readonly T[], today: string): (T & { date: string })[] {
+  const out: (T & { date: string })[] = [];
+  for (let i = 0; i < 7; i++) {
+    const date = new Date(Date.parse(`${today}T12:00:00Z`) + i * 86400000).toISOString().slice(0, 10);
+    for (const b of all) if (b.md === date.slice(5)) out.push({ ...b, date });
+  }
+  return out;
+}
 
 /** The message for one person: {name} is their first name, {service} the service, {day} "today" or "on Saturday". */
 export function fill(template: string, fullName: string, service: string, day = 'today', church = CHURCH): string {
