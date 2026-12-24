@@ -10,7 +10,17 @@ export const PROJECT = 'demo-hmmi';
 
 export async function seedPeople(people: Record<string, string>, extra?: Record<string, Record<string, unknown>>) {
   const env = await initializeTestEnvironment({ projectId: PROJECT, firestore: { host: '127.0.0.1', port: 8080 } });
-  await env.clearFirestore();
+  // (Pages left open by the tests before may still be writing: a wipe that finds the data
+  // locked is tried again.)
+  for (let i = 0; ; i++) {
+    try {
+      await env.clearFirestore();
+      break;
+    } catch (e) {
+      if (i >= 4) throw e;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     await Promise.all(
