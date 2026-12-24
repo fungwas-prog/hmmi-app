@@ -67,6 +67,9 @@ test('Approvals’ “?” has the money how-to video, and Finance’s too', asy
     await help.getByRole('button', { name: /Watch the video: Receipts, approvals and payments/ }).click();
     await expect(help.locator('video')).toHaveAttribute('src', '/help/finance.mp4');
     await page.keyboard.press('Escape');
+    // (The dialog's Back step is taken away before the next page is loaded.)
+    await expect(help).toHaveCount(0);
+    await page.waitForTimeout(400);
   }
   await expect.poll(async () => (await page.request.head('/help/finance.mp4')).status()).toBe(200);
 });

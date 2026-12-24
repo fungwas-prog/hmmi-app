@@ -54,8 +54,12 @@ export function closed(id: number) {
 export const onTop = (id: number) => stack.at(-1)?.id === id;
 
 if (typeof window !== 'undefined')
-  addEventListener('popstate', () => {
+  window.addEventListener('popstate', (e: PopStateEvent) => {
     // A step we took away ourselves.
     if (moving) return settled();
-    stack.pop()?.close();
+    const top = stack.pop();
+    if (top) return top.close();
+    // A step left from before the page was loaded again (nothing is open for it now): passed
+    // over, so that Back is not pressed for nothing.
+    if (e.state && typeof e.state === 'object' && 'hmmiBack' in e.state) history.back();
   });
