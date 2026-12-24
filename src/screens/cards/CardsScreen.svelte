@@ -7,7 +7,8 @@
    * program), takes their place. Someone who only helps starts with their own jobs.
    */
   import './cards.css';
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
+  import { closed, opened } from '../../lib/back';
   import { getDb } from '../../lib/firebase';
   import { syncFor } from '../../lib/sync/index.svelte';
   import { CardsData } from '../../lib/data/cards.svelte';
@@ -166,6 +167,26 @@
     view = from;
     scrollTo(0, 0);
   }
+  // The phone's Back: out of a card's or event's page, then out of a list, to the cards.
+  let backSteps: number[] = [];
+  $effect(() => {
+    const depth = (view !== 'tree' ? 1 : 0) + (cur && !beside ? 1 : 0);
+    untrack(() => {
+      while (backSteps.length < depth) {
+        const id = opened(() => {
+          backSteps = backSteps.filter((x) => x !== id);
+          if (cur) back();
+          else go('tree');
+        });
+        backSteps = [...backSteps, id];
+      }
+      while (backSteps.length > depth) {
+        closed(backSteps.at(-1)!);
+        backSteps = backSteps.slice(0, -1);
+      }
+    });
+  });
+  onDestroy(() => backSteps.length && closed(backSteps[0]!));
   const backLabel = $derived(
     from === 'blockers'
       ? 'Back to what to sort out'

@@ -5,6 +5,7 @@
   import { syncFor } from './sync/index.svelte';
   import type { SyncEngine } from './sync/engine';
   import { connection } from './connection.svelte';
+  import { closed, opened } from './back';
 
   let { uid, onclose }: { uid: string; onclose: () => void } = $props();
   let dialog: HTMLDialogElement;
@@ -16,17 +17,34 @@
   }
   onMount(() => {
     dialog.showModal();
+    // The phone's Back closes the panel.
+    step = opened(() => {
+      step = 0;
+      dialog.close();
+    });
     let stop = () => {};
     void syncFor(uid).then((s) => {
       sync = s;
       stop = s.onCounts(() => void refresh());
     });
-    return () => stop();
+    return () => {
+      stop();
+      if (step) closed(step);
+    };
   });
+  let step = 0;
   const time = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="outbox-title" {onclose}>
+<dialog
+  bind:this={dialog}
+  aria-labelledby="outbox-title"
+  onclose={() => {
+    if (step) closed(step);
+    step = 0;
+    onclose();
+  }}
+>
   <h2 id="outbox-title">Changes on {here}</h2>
   <p class="state">
     {#if connection.sync === 'attention'}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
   import Icon from './Icon.svelte';
+  import { closed, opened } from './back';
 
   let {
     title,
@@ -21,11 +22,25 @@
   // A tap that starts on the backdrop closes; a drag out of a text field does not.
   let downOnBackdrop = false;
 
+  // The phone's Back closes the dialog on top (see lib/back.ts).
+  let step = 0;
+  function shown() {
+    dialog.showModal();
+    step = opened(() => {
+      step = 0;
+      requestClose();
+    });
+  }
+  function gone() {
+    if (step) closed(step);
+    step = 0;
+  }
   onMount(() => {
-    if (open === undefined) dialog.showModal();
+    if (open === undefined) shown();
+    return gone;
   });
   $effect(() => {
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) shown();
     else if (open === false && dialog.open) dialog.close();
   });
 
@@ -38,7 +53,10 @@
 <dialog
   bind:this={dialog}
   aria-labelledby="{id}-title"
-  {onclose}
+  onclose={() => {
+    gone();
+    onclose();
+  }}
   onpointerdown={(e) => (downOnBackdrop = e.target === dialog)}
   onclick={(e) => {
     if (downOnBackdrop && e.target === dialog) requestClose();

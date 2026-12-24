@@ -10,6 +10,7 @@
   import { signOutAndWipe } from '../lib/auth';
   import SyncDot from '../lib/SyncDot.svelte';
   import { connection } from '../lib/connection.svelte';
+  import { closed, opened } from '../lib/back';
   import { startBackgroundDownloads } from '../lib/content/background';
   import { myName } from '../lib/me';
   import { disablePush, enablePush, onPushTap, pushOn, pushSupported, refreshPush } from '../lib/push';
@@ -105,11 +106,29 @@
   let bibleAt = $state<Ref | null>(null);
   let peek = $state<Ref | null>(null);
   let bibleOver = $state<Ref | null>(null);
-  function go(tab: Tab) {
-    if (bibleOver || peek) closeLayer();
+  // Each screen gone to is a step Back returns from; going Home starts afresh, so that Back
+  // on Home leaves the app as it always did.
+  let steps: number[] = [];
+  function show(tab: Tab) {
     current = tab;
     localStorage.setItem('hmmi:tab', tab);
     window.scrollTo({ top: 0 });
+  }
+  function go(tab: Tab) {
+    if (bibleOver || peek) closeLayer();
+    const from = current;
+    if (tab === from) return show(tab);
+    if (tab === 'home') {
+      if (steps.length) closed(steps[0]!);
+      steps = [];
+    } else {
+      const id = opened(() => {
+        steps = steps.filter((x) => x !== id);
+        show(from);
+      });
+      steps = [...steps, id];
+    }
+    show(tab);
   }
   // A tapped notification opens its screen.
   void onPushTap((t) => {
@@ -143,25 +162,27 @@
    * want, the whole Bible as a layer with "Back" to the page as they left it.
    */
   // The phone's Back closes the panel or the layer (not the app): each is a history entry.
+  let bibleStep = 0;
   function openBible(ref: Ref) {
-    if (!peek && !bibleOver) history.pushState({ hmmiLayer: true }, '');
+    if (!peek && !bibleOver)
+      bibleStep = opened(() => {
+        bibleStep = 0;
+        peek = bibleOver = null;
+      });
     peek = ref;
   }
   function openFull(ref: Ref) {
     peek = null;
     if (current === 'bible') {
       bibleAt = ref;
-      history.back();
+      closeLayer();
     } else bibleOver = ref;
   }
   function closeLayer() {
-    if (history.state?.hmmiLayer) history.back();
-    else peek = bibleOver = null;
+    if (bibleStep) closed(bibleStep);
+    bibleStep = 0;
+    peek = bibleOver = null;
   }
-  addEventListener('popstate', () => {
-    peek = null;
-    bibleOver = null;
-  });
   let signingOut = $state(false);
   let warnUnsent = $state(false);
   let showOutbox = $state(false);

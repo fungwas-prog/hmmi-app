@@ -1,5 +1,6 @@
 <script lang="ts">
   import HymnText from './HymnText.svelte';
+  import { closed, onTop, opened } from './back';
   import { here } from './device';
   /**
    * A service's notes as a study to read: a full-screen page over Home or the Library,
@@ -313,20 +314,21 @@
   // Phone Back closes the study (a history entry of its own), as for the Bible layer.
   let back: HTMLButtonElement | undefined = $state();
   const opener = document.activeElement as HTMLElement | null;
+  let backStep = 0;
   function close() {
-    if (history.state?.hmmiStudy) history.back();
-    else onclose();
-  }
-  function onpop() {
-    if (!history.state?.hmmiStudy) onclose();
+    if (backStep) closed(backStep);
+    backStep = 0;
+    onclose();
   }
   function onkey(e: KeyboardEvent) {
     // Escape belongs to whatever is open over the study (a passage, the Bible).
-    if (e.key === 'Escape' && history.state?.hmmiStudy && !document.querySelector('dialog[open]')) close();
+    if (e.key === 'Escape' && onTop(backStep) && !document.querySelector('dialog[open]')) close();
   }
   onMount(() => {
-    history.pushState({ hmmiStudy: true }, '');
-    addEventListener('popstate', onpop);
+    backStep = opened(() => {
+      backStep = 0;
+      onclose();
+    });
     addEventListener('keydown', onkey);
     document.documentElement.style.overflow = 'hidden';
     back?.focus();
@@ -334,10 +336,9 @@
   onDestroy(() => {
     clearInterval(clock);
     stop();
-    removeEventListener('popstate', onpop);
     removeEventListener('keydown', onkey);
     document.documentElement.style.overflow = '';
-    if (history.state?.hmmiStudy) history.back();
+    if (backStep) closed(backStep);
     opener?.focus?.();
   });
 </script>

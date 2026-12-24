@@ -1,6 +1,7 @@
 <script lang="ts">
   import { here } from '../../lib/device';
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
+  import { closed, opened } from '../../lib/back';
   import { AUTO_KEY, autoDownload } from '../../lib/content/background';
   import {
     bookEntries,
@@ -70,6 +71,25 @@
     const hit = byKey.get(`${at.book ?? prefs.book}:${at.n}`);
     if (hit) show(hit);
     else message = `No hymn number ${at.n} in this book.`;
+  });
+  // A hymn open is a step the phone's Back returns from (to the list it was opened from).
+  let backStep = 0;
+  $effect(() => {
+    const isOpen = !!open;
+    untrack(() => {
+      if (isOpen && !backStep)
+        backStep = opened(() => {
+          backStep = 0;
+          open = null;
+        });
+      else if (!isOpen && backStep) {
+        closed(backStep);
+        backStep = 0;
+      }
+    });
+  });
+  onDestroy(() => {
+    if (backStep) closed(backStep);
   });
   function press(d: string) {
     if (digits.length < 3) digits += d;
