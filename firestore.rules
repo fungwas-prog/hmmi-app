@@ -261,8 +261,10 @@ service cloud.firestore {
     // own (plan-<planId>), written by whoever may change the plan's details.
     match /activities/{activityId} {
       function validActivity() {
-        return data().keys().hasOnly(['name', 'slug', 'date', 'startTime', 'endTime', 'planId',
+        return data().keys().hasOnly(['name', 'slug', 'date', 'startTime', 'endTime', 'planId', 'jobs',
                                       'by', 'at', 'opId', 'device', 'tapAt'])
+          // Who has which job at a Planner event (names of jobs only, never costs), for the door.
+          && data().get('jobs', {}) is map && data().get('jobs', {}).size() <= 80
           && str(data().name, 80) && data().slug is string && data().slug.matches('^[a-z0-9-]{1,48}$')
           && isDate(data().date) && optStr('startTime', 5) && optStr('endTime', 5)
           && byMe('by') && stampedNow('at') && opMeta();

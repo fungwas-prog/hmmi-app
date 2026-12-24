@@ -161,6 +161,7 @@
     const seen = data.lastSeen.get(p.id);
     const gone = awayOn(awayAll[p.id], today);
     if (gone) return `Said they are away until ${fmtDate(gone.to)}`;
+    if (activity?.jobs?.[p.id]) return `Job: ${activity.jobs?.[p.id]}`;
     if (born[p.id] === today.slice(5)) return `Birthday today${seen ? ` · last here ${fmtDate(seen)}` : ''}`;
     const when = seen ? `Last here ${fmtDate(seen)}` : 'Absent 5+ weeks';
     return p.kind === 'visitor' ? `Visitor${seen ? ` · last here ${fmtDate(seen)}` : ''}` : when;
@@ -191,6 +192,8 @@
     .catch(() => {});
   function greeting(p: Person): string {
     const out: string[] = [];
+    // At a Planner event: what they are down for (kept by whoever keeps the event).
+    if (activity?.jobs?.[p.id]) out.push(`has a job: ${activity.jobs?.[p.id]}`);
     if (born[p.id] === today.slice(5)) out.push('Birthday today');
     // (The roll remembers the last five weeks: nobody seen in them has been away a while.)
     if (p.kind === 'member' && data.ready && !data.lastSeen.get(p.id))

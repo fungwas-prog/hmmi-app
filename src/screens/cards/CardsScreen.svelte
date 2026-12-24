@@ -106,6 +106,10 @@
   $effect(() => {
     for (const e of entries) if (e.access.edit && data?.loaded[e.plan.id]) void data.healEditors(e.plan);
   });
+  // …and tells Check-In who has which job at an event that is on now (job names only).
+  $effect(() => {
+    for (const e of entries) if (e.access.details && data?.loaded[e.plan.id]) void data.tellDoor(e.plan);
+  });
   const active = $derived(
     entries
       .filter((e) => isActivePlan(e.plan, today))

@@ -17,6 +17,7 @@ import type { SyncEngine } from '../sync/engine';
 import {
   Tree,
   cardFrom,
+  doorJobs,
   editIdsFor,
   freshCopy,
   hasPeople,
@@ -674,7 +675,9 @@ export class CardsData {
           delete: true,
           label: `Cancelled: ${p.title}`,
         });
-    } else if (next.kind === 'event')
+    } else if (next.kind === 'event') {
+      // (Its Check-In entry is written afresh: who has which job is told again.)
+      delete this.toldJobs[p.id];
       await syncPlanActivity(this.sync, {
         id: p.id,
         kind: next.kind,
@@ -683,6 +686,7 @@ export class CardsData {
         startTime: next.startTime,
         endTime: next.endTime,
       });
+    }
   }
 
   /** A new event or project, led by the person who starts it (or the lead chosen). */
@@ -729,6 +733,32 @@ export class CardsData {
         endTime: null,
       });
     return id;
+  }
+
+  /**
+   * Tells Check-In who has which job at an event (job names only), a day either side of it:
+   * kept on the event's Check-In entry by whoever keeps the event, when it has changed.
+   */
+  private toldJobs: Record<string, string> = {};
+  async tellDoor(p: PlanDoc) {
+    if (p.kind !== 'event' || !p.date || !this.access(p).details || this.as) return;
+    const today = churchDate(Date.now());
+    const day = (d: string, n: number) =>
+      new Date(Date.parse(`${d}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+    if (p.date < day(today, -1) || p.date > day(today, 1)) return;
+    const jobs = doorJobs(this.tree(p));
+    const now = JSON.stringify(jobs);
+    if (this.toldJobs[p.id] === now) return;
+    this.toldJobs[p.id] = now;
+    await syncPlanActivity(this.sync, {
+      id: p.id,
+      kind: 'event',
+      title: p.title,
+      date: p.date,
+      startTime: p.startTime,
+      endTime: p.endTime,
+      jobs,
+    });
   }
 
   /** Takes a place on a card that asks for more people: only adds this person to it. */

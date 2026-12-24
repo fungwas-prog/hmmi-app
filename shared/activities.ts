@@ -17,6 +17,8 @@ export interface Activity {
   endTime: string | null;
   /** The Planner event it comes from, if any. */
   planId: string | null;
+  /** Who has which job at it (by person), for those at the door. */
+  jobs?: Record<string, string>;
 }
 
 /** A slug for an activity's name: lower case, dashes, at most 40 characters. */
@@ -94,5 +96,9 @@ export function toActivity(id: string, d: Record<string, unknown>): Activity {
     startTime: s(d.startTime),
     endTime: s(d.endTime),
     planId: s(d.planId),
+    jobs:
+      d.jobs && typeof d.jobs === 'object'
+        ? Object.fromEntries(Object.entries(d.jobs as object).filter(([, v]) => typeof v === 'string' && v))
+        : {},
   };
 }

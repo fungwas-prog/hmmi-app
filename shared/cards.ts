@@ -1204,6 +1204,28 @@ export function takeOf(c: Card, personId: string): string | null {
   return c.people.find((x) => x.personId === personId)?.confirmed ?? null;
 }
 
+// ---- Who has a job at an event, for those at the door -----------------------------------------
+
+/** Each person on the roll with a card still to do, and what it is (job names only, never costs). */
+export function doorJobs(tree: Tree): Record<string, string> {
+  const by: Record<string, string[]> = {};
+  for (const id of tree.walk()) {
+    const c = tree.byId.get(id)!;
+    if (c.done) continue;
+    for (const x of namesOn(c)) {
+      if (!x.personId || x.role === 'Stand-in') continue;
+      const what = hasPeople(c.type) ? c.title : (tree.path(id).at(-1)?.title ?? c.title);
+      const mine = (by[x.personId] ??= []);
+      if (!mine.includes(what)) mine.push(what);
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(by)
+      .slice(0, 80)
+      .map(([k, v]) => [k, v.join('; ').slice(0, 80)]),
+  );
+}
+
 // ---- Places people can take on a card ("we need 4 to cook") -----------------------------------
 
 /** How many more people the card asks for (0 when it asks for none, or is full or done). */

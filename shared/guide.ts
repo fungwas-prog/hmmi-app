@@ -180,6 +180,7 @@ export const GUIDE: GuideTopic[] = [
       'Away: mark someone away with the reason (sick, travelling, funeral…).',
       '+ Member / Visitor adds someone new, with their details. If they may be on the roll already, the app shows who: tap Check in beside the name instead of adding them again. “Known as” keeps how the church addresses them (Bana Ruth, Bashi Joel, Sr Mirriam) beside their own name, and search finds either. Untick “Check them in…” when you are only adding names.',
       'The line under a name, and the message after a check-in, say what the rest of the app knows: a birthday today, that they said they would be away, or that they have not been seen for five weeks or more, so that you can greet them.',
+      'At a Planner event, the line under a name also says what job they have (“Job: Sound desk”). It comes from the Planner, a day either side of the event, once whoever keeps the event has opened the Planner. Only the names of jobs reach Check-In, never costs.',
     ],
     tips: ['Check-In works with no internet; the dot turns green once everything has been sent.'],
   },

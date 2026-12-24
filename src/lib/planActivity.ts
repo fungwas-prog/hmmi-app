@@ -10,6 +10,8 @@ export interface PlanForActivity {
   date: string;
   startTime: string | null;
   endTime: string | null;
+  /** Who has which job at it, by person (see doorJobs in shared/cards.ts). */
+  jobs?: Record<string, string>;
 }
 
 export async function syncPlanActivity(sync: SyncEngine, p: PlanForActivity) {
@@ -24,6 +26,7 @@ export async function syncPlanActivity(sync: SyncEngine, p: PlanForActivity) {
       startTime: p.startTime || null,
       endTime: p.endTime || null,
       planId: p.id,
+      ...(p.jobs && Object.keys(p.jobs).length ? { jobs: p.jobs } : {}),
     },
     byFields: ['by'],
     stamp: ['at'],

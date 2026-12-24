@@ -170,3 +170,51 @@ test('Home shows my own pledge and what has come in; the Library keeps a past ev
   await expect(dlg).toContainText('Opening prayer');
   await expect(dlg).toContainText('took 12 min');
 });
+
+test('Check-In says who has a job at tonight’s event, once whoever keeps it has opened the Planner', async ({
+  page,
+  browser,
+}, info) => {
+  // An event today, with Ann on a card; Pat (who keeps it) opens the Planner.
+  await signIn(page);
+  await openTab(page, 'Planner');
+  await page.getByRole('button', { name: '+ New event or project' }).click();
+  const form = page.getByTestId('start-plan');
+  await form.getByLabel('Name').fill('Prayer night');
+  await form.getByLabel('Date').fill(today);
+  await form.getByRole('button', { name: 'Start it' }).click();
+  const plan = page.getByTestId('plan-card').filter({ hasText: 'Prayer night' });
+  await plan
+    .getByRole('button', { name: /^\+ Add to / })
+    .last()
+    .click();
+  await page.getByRole('textbox', { name: 'New card name' }).fill('Sound desk');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const card = plan.getByTestId('card').filter({ hasText: 'Sound desk' });
+  await card.getByRole('button', { name: /^Sound desk/ }).click();
+  await card.getByRole('combobox').fill('Ann Banda');
+  await card.getByRole('combobox').press('Enter');
+  // Job names only reach the door: never what a card costs.
+  await expect
+    .poll(async () => (await readAll('activities')).find((a) => a.data.name === 'Prayer night')?.data.jobs, {
+      timeout: 20_000,
+    })
+    .toEqual({ 'p-ann': 'Sound desk' });
+
+  // An usher at the door sees it under Ann's name, and in the message when she is checked in.
+  const { grant } = await import('./helpers');
+  await grant('pat@example.com', 'uma@example.com', 'p-uma', ['usher']);
+  const uma = await (await browser.newContext({ baseURL: info.project.use.baseURL })).newPage();
+  await uma.goto('/');
+  await uma.waitForFunction(() => '__hmmiTestSignIn' in window);
+  await uma.evaluate(() =>
+    (window as unknown as { __hmmiTestSignIn(e: string): Promise<void> }).__hmmiTestSignIn('uma@example.com'),
+  );
+  await expect(uma.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  await openTab(uma, 'Check-In');
+  await uma.getByRole('combobox').first().selectOption({ label: 'Prayer night' });
+  const row = uma.getByTestId('row').filter({ hasText: 'Ann Banda' });
+  await expect(row).toContainText('Job: Sound desk');
+  await row.getByRole('button', { name: /Check in/ }).click();
+  await expect(uma.getByRole('status').filter({ hasText: 'has a job: Sound desk' })).toBeVisible();
+});
