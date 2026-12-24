@@ -30,6 +30,9 @@ test('Back steps out of a dialog, a page in the Planner, a hymn and a screen, in
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav).toBeVisible();
   const title = page.getByRole('heading', { level: 1 });
+  // (The test's Back goes to a fixed place in the history, where a finger's goes one step from
+  // wherever it is: so it waits a moment for a step the app is taking away itself.)
+  const settle = () => page.waitForTimeout(400);
 
   // Screens: Home → More → Planner, and back the same way.
   await nav.getByRole('button', { name: 'More' }).click();
@@ -45,6 +48,7 @@ test('Back steps out of a dialog, a page in the Planner, a hymn and a screen, in
   await page.getByRole('button', { name: 'Details for Youth day' }).click();
   await page.getByRole('button', { name: '← Back to planner' }).click();
   await expect(page.getByTestId('plan-card')).toBeVisible();
+  await settle();
   await page.goBack();
   await expect(title).toHaveText('More');
   await page.goBack();
@@ -61,6 +65,7 @@ test('Back steps out of a dialog, a page in the Planner, a hymn and a screen, in
   await page.getByTestId('person-row').first().click();
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await settle();
   await page.goBack();
   await expect(title).toHaveText('HMMI');
 
