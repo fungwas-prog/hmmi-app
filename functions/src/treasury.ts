@@ -92,11 +92,20 @@ async function ownPledges(
     ]);
   }
   const had = await db.collection('myPledges').get();
-  const batch = db.batch();
-  for (const d of had.docs) if (!by.has(d.id)) batch.delete(d.ref);
-  for (const [personId, list] of by)
-    batch.set(db.doc(`myPledges/${personId}`), { pledges: list.slice(0, 10), at: FieldValue.serverTimestamp() });
-  await batch.commit();
+  const stored = new Map(had.docs.map((d) => [d.id, JSON.stringify(d.get('pledges') ?? [])]));
+  // Only what has changed is written, a few hundred at a time (a batch holds 500 at most).
+  const writes: ((b: FirebaseFirestore.WriteBatch) => void)[] = [];
+  for (const d of had.docs) if (!by.has(d.id)) writes.push((b) => b.delete(d.ref));
+  for (const [personId, list] of by) {
+    const pledges = list.slice(0, 10);
+    if (stored.get(personId) === JSON.stringify(pledges)) continue;
+    writes.push((b) => b.set(db.doc(`myPledges/${personId}`), { pledges, at: FieldValue.serverTimestamp() }));
+  }
+  for (let i = 0; i < writes.length; i += 400) {
+    const batch = db.batch();
+    for (const w of writes.slice(i, i + 400)) w(batch);
+    await batch.commit();
+  }
 }
 
 export const refreshTreasury = onCall({ region: 'africa-south1', maxInstances: 5 }, async (req) => {

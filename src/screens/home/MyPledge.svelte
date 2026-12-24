@@ -1,7 +1,6 @@
 <script lang="ts">
   /** What I have promised to give, and what has come in: shown to me alone (kept by the server). */
   import { doc, onSnapshot } from 'firebase/firestore';
-  import { onDestroy } from 'svelte';
   import { kwacha } from '../../../shared/finance';
   import Icon from '../../lib/Icon.svelte';
   import { getDb } from '../../lib/firebase';
@@ -9,19 +8,29 @@
   let { personId }: { personId: string } = $props();
   type Line = { fund: string; amount: number; given: number };
   let lines = $state<Line[]>([]);
-  let stop: (() => void) | undefined;
-  void getDb().then((db) => {
-    if (!personId) return;
-    stop = onSnapshot(
-      doc(db, 'myPledges', personId),
-      (d) => {
-        const list = d.get('pledges') as Line[] | undefined;
-        lines = Array.isArray(list) ? list.filter((l) => l && l.amount > 0) : [];
-      },
-      () => {},
-    );
+  // (Bound to the person shown, and let go when the page is left, even if left before it had opened.)
+  $effect(() => {
+    const id = personId;
+    let gone = false;
+    let stop: (() => void) | undefined;
+    lines = [];
+    if (!id) return;
+    void getDb().then((db) => {
+      if (gone) return;
+      stop = onSnapshot(
+        doc(db, 'myPledges', id),
+        (d) => {
+          const list = d.get('pledges') as Line[] | undefined;
+          lines = Array.isArray(list) ? list.filter((l) => l && l.amount > 0) : [];
+        },
+        () => {},
+      );
+    });
+    return () => {
+      gone = true;
+      stop?.();
+    };
   });
-  onDestroy(() => stop?.());
 </script>
 
 {#if lines.length}

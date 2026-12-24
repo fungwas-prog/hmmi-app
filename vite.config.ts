@@ -60,7 +60,8 @@ export default defineConfig({
           },
         ],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/voice\//],
+        // (Files fetched on their own, never the app's page: voices and the how-to videos.)
+        navigateFallbackDenylist: [/^\/voice\//, /^\/help\//],
         cleanupOutdatedCaches: true,
         // Push notifications (public/push-sw.js).
         importScripts: ['push-sw.js'],

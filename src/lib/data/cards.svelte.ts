@@ -736,8 +736,8 @@ export class CardsData {
   }
 
   /**
-   * Tells Check-In who has which job at an event (job names only), a day either side of it:
-   * kept on the event's Check-In entry by whoever keeps the event, when it has changed.
+   * Tells Check-In who has which job at an event (job names only), from two weeks before it:
+   * kept on the event's Check-In entry by whoever keeps the event, whenever it has changed.
    */
   private toldJobs: Record<string, string> = {};
   async tellDoor(p: PlanDoc) {
@@ -745,7 +745,8 @@ export class CardsData {
     const today = churchDate(Date.now());
     const day = (d: string, n: number) =>
       new Date(Date.parse(`${d}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-    if (p.date < day(today, -1) || p.date > day(today, 1)) return;
+    // From two weeks before (jobs are given out days ahead, by someone with the Planner open) to the day after.
+    if (p.date < day(today, -1) || p.date > day(today, 14)) return;
     const jobs = doorJobs(this.tree(p));
     const now = JSON.stringify(jobs);
     if (this.toldJobs[p.id] === now) return;

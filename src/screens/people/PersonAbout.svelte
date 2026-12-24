@@ -4,7 +4,7 @@
    * how often they have come lately, when they are away, their birthday, their Planner jobs
    * and their last care visit. Read only; never their giving, nor what a visit was about.
    */
-  import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
+  import { collection, doc, getDoc, getDocs, orderBy, query, where, type Firestore } from 'firebase/firestore';
   import { addDays, churchDate } from '../../../shared/attendance';
   import { awayTimes } from '../../../shared/away';
   import { shortDate } from '../../../shared/cards';
@@ -30,25 +30,63 @@
   ];
   type Line = { label: string; text: string };
 
+  // The departments and the plans now running are the same for everyone looked at: read once,
+  // and kept for a few minutes while going through several people.
+  let keptDepts: { at: number; all: Promise<Map<string, string>> } | null = null;
+  function departments(db: Firestore) {
+    if (!keptDepts || Date.now() - keptDepts.at > 300_000)
+      keptDepts = {
+        at: Date.now(),
+        all: getDocs(collection(db, 'departments')).then(
+          (d) => new Map(d.docs.map((x) => [x.id, String(x.get('name') ?? '')])),
+        ),
+      };
+    return keptDepts.all;
+  }
+  let keptPlans: { at: number; all: Promise<{ id: string; title: string }[]> } | null = null;
+  function activePlans(db: Firestore) {
+    if (!keptPlans || Date.now() - keptPlans.at > 300_000)
+      keptPlans = {
+        at: Date.now(),
+        all: getDocs(collection(db, 'plans')).then((s) =>
+          s.docs
+            .filter(
+              (p) =>
+                p.get('status') !== 'cancelled' &&
+                isActivePlan(
+                  { kind: p.get('kind') ?? 'event', date: p.get('date') ?? '', status: p.get('status') },
+                  today,
+                ),
+            )
+            .map((p) => ({ id: p.id, title: String(p.get('title') ?? '') })),
+        ),
+      };
+    return keptPlans.all;
+  }
+
   /** Each piece on its own: one that cannot be read (no access, no signal) is simply left out. */
   async function gather(): Promise<Line[]> {
     const db = await getDb();
     const tryFor = async (f: () => Promise<Line | null>) => f().catch(() => null);
     const lines = await Promise.all([
       tryFor(async () => {
-        const [r, d] = await Promise.all([
+        const [r, dept] = await Promise.all([
           getDocs(query(collection(db, 'roster'), where('personId', '==', personId))),
-          getDocs(collection(db, 'departments')),
+          departments(db),
         ]);
-        const dept = new Map(d.docs.map((x) => [x.id, String(x.get('name') ?? '')]));
         const now = r.docs
           .filter((x) => x.get('active') !== false && !(x.get('end') && x.get('end') < today))
           .map((x) => `${x.get('role')} · ${dept.get(x.get('deptId')) ?? ''}`);
         return now.length ? { label: 'Serves as', text: now.join('; ') } : null;
       }),
       tryFor(async () => {
-        const snap = await getDocs(query(collection(db, 'attendance'), where('personId', '==', personId)));
         const since = addDays(today, -56);
+        // The last eight weeks only (an index keeps this to a handful of records); the whole
+        // record is read only where that index is not ready yet.
+        const mine = where('personId', '==', personId);
+        const snap = await getDocs(
+          query(collection(db, 'attendance'), mine, where('serviceDate', '>=', since), orderBy('serviceDate', 'desc')),
+        ).catch(() => getDocs(query(collection(db, 'attendance'), mine)));
         const came = snap.docs
           .filter((x) => x.get('state') === 'present')
           .map((x) => String(x.get('serviceDate') ?? ''))
@@ -59,7 +97,7 @@
           label: 'Attendance',
           text: last
             ? `Here on ${lately} ${lately === 1 ? 'day' : 'days'} in the last 8 weeks; last on ${shortDate(last)}`
-            : 'No check-in on record',
+            : 'Not checked in during the last 8 weeks',
         };
       }),
       tryFor(async () => {
@@ -76,18 +114,16 @@
       // An Elder sees every event and project: their cards in those now running.
       tryFor(async () => {
         if (!elder) return null;
-        const plans = (await getDocs(collection(db, 'plans'))).docs.filter(
-          (p) =>
-            p.get('status') !== 'cancelled' &&
-            isActivePlan({ kind: p.get('kind') ?? 'event', date: p.get('date') ?? '', status: p.get('status') }, today),
+        const plans = await activePlans(db);
+        // Each plan's cards with them on, all asked at once.
+        const found = await Promise.all(
+          plans.map((p) =>
+            getDocs(query(collection(db, `plans/${p.id}/tasks`), where('whoIds', 'array-contains', personId))).then(
+              (mine) => mine.docs.filter((t) => t.get('done') !== true).map((t) => `${t.get('title')} (${p.title})`),
+            ),
+          ),
         );
-        const jobs: string[] = [];
-        for (const p of plans) {
-          const mine = await getDocs(
-            query(collection(db, `plans/${p.id}/tasks`), where('whoIds', 'array-contains', personId)),
-          );
-          for (const t of mine.docs) if (t.get('done') !== true) jobs.push(`${t.get('title')} (${p.get('title')})`);
-        }
+        const jobs = found.flat();
         return jobs.length
           ? {
               label: 'Planner jobs',

@@ -134,10 +134,25 @@
   async function addToProject(a: Asset, planId: string) {
     const plan = projects.find((p) => p.id === planId);
     toProject = '';
-    if (!plan) return;
+    if (!plan || adding) return;
+    adding = a.id;
+    try {
+      await putOnProject(a, plan);
+    } finally {
+      adding = '';
+    }
+  }
+  let adding = $state('');
+  async function putOnProject(a: Asset, plan: { id: string; title: string }) {
+    const planId = plan.id;
     const sync = await syncFor(uid);
     const id = crypto.randomUUID().replaceAll('-', '').slice(0, 16);
     const title = `${a.planAction === 'Replace' ? 'Replace' : 'Repair'}: ${a.name}`.slice(0, 200);
+    // Already there (a second tap, or put on some time ago)? The card carries the item's number.
+    const mark = `(No. ${a.no})`;
+    const there = await getDocs(collection(await getDb(), `plans/${planId}/tasks`)).catch(() => null);
+    if (there?.docs.some((t) => String(t.get('notes') ?? '').includes(mark)))
+      return say(`${a.name} is already on ${plan.title} in the Planner`);
     await sync.submit({
       path: `plans/${planId}/tasks/${id}`,
       data: {
@@ -417,7 +432,7 @@
                 {#each projects as p (p.id)}<option value={p.id}>{p.title}</option>{/each}
               </select>
             {:else}
-              <button class="btn small" onclick={() => pickProject(a)}>
+              <button class="btn small" disabled={adding === a.id} onclick={() => pickProject(a)}>
                 <Icon name="planner" size={18} /> Add to a project…
               </button>
             {/if}

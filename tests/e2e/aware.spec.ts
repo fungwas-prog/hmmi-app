@@ -147,6 +147,11 @@ test('a repair planned in the Deacons’ list becomes a card on a project', asyn
       return t ? [t.data.budget, t.data.due] : null;
     })
     .toEqual([900, '2027-03-01']);
+  // Asked for a second time, it is not put there twice.
+  await item.getByRole('button', { name: 'Add to a project…' }).click();
+  await item.getByLabel('Project for Generator').selectOption({ label: 'Hall repairs' });
+  await expect(page.getByRole('status').filter({ hasText: 'Generator is already on Hall repairs' })).toBeVisible();
+  expect((await readAll('plans/pj/tasks')).filter((x) => x.data.title === 'Repair: Generator')).toHaveLength(1);
 });
 
 test('Home shows my own pledge and what has come in; the Library keeps a past event’s papers', async ({ page }) => {
