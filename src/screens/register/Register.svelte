@@ -124,6 +124,10 @@
 
   const fmt = (d: string) =>
     new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  // A week's column carries the day the meeting is held in it (the Sabbath, 26 Dec), not the
+  // Sunday the week began on; a meeting held on several days, or any day, keeps the week's start.
+  const on = (w: string) => fmt(meeting.days.length === 1 ? addDays(w, meeting.days[0]!) : w);
+  const when = $derived(meeting.days.length === 1 ? '' : 'week of ');
 </script>
 
 {#snippet row(p: RegisterPerson)}
@@ -140,15 +144,15 @@
     {#each weeks as w (w)}
       {@const a = away(w, p.id)}
       {#if present(w, p.id)}
-        <td class="y" class:cur={w === thisWeek} title="{p.name} came, week of {fmt(w)}">
+        <td class="y" class:cur={w === thisWeek} title="{p.name} came, {when}{on(w)}">
           <span class="mark-ok">✓</span>
         </td>
       {:else if a}
-        <td class="ab" class:cur={w === thisWeek} title="{p.name}: {a}, week of {fmt(w)}">
+        <td class="ab" class:cur={w === thisWeek} title="{p.name}: {a}, {when}{on(w)}">
           <span class="mark-ab"><Icon name={AWAY_ICONS[a] ?? 'notes'} size={15} /></span>
         </td>
       {:else if said(w, p.id)}
-        <td class="ab said" class:cur={w === thisWeek} title="{p.name} said they would be away, week of {fmt(w)}">
+        <td class="ab said" class:cur={w === thisWeek} title="{p.name} said they would be away, {when}{on(w)}">
           <span class="mark-ab"><Icon name="travel" size={15} /></span>
         </td>
       {:else}
@@ -206,7 +210,7 @@
                   class:on={hover === i}
                   d="M{i * 24 + 4},84 v{-(h - r)} q0,{-r} {r},{-r} h{16 - 2 * r} q{r},0 {r},{r} v{h - r} z"
                 >
-                  <title>Week of {fmt(t.w)}: {t.n} of {activeMembers.length}</title>
+                  <title>{on(t.w)}: {t.n} of {activeMembers.length}</title>
                 </path>
               {/if}
             </g>
@@ -223,13 +227,13 @@
         {/if}
       </div>
       <div class="axis hint" aria-hidden="true">
-        <span>{fmt(totals[0]!.w)}</span>
+        <span>{on(totals[0]!.w)}</span>
         <span class="axis-mid">
           {hover !== null
-            ? `Wk ${weekNum(totals[hover]!.w)} (${fmt(totals[hover]!.w)}): ${recorded(totals[hover]!.w) ? `${totals[hover]!.n} of ${activeMembers.length}${visitorsIn(totals[hover]!.w) ? ` + ${visitorsIn(totals[hover]!.w)} visitors` : ''}` : 'no register taken'}`
+            ? `Wk ${weekNum(totals[hover]!.w)} (${on(totals[hover]!.w)}): ${recorded(totals[hover]!.w) ? `${totals[hover]!.n} of ${activeMembers.length}${visitorsIn(totals[hover]!.w) ? ` + ${visitorsIn(totals[hover]!.w)} visitors` : ''}` : 'no register taken'}`
             : `This week: ${totals[totals.length - 1]!.n} of ${activeMembers.length}${visitorsIn(thisWeek) ? ` + ${visitorsIn(thisWeek)} visitors` : ''}`}
         </span>
-        <span>{fmt(totals[totals.length - 1]!.w)}</span>
+        <span>{on(totals[totals.length - 1]!.w)}</span>
       </div>
     </figure>
   {/if}
@@ -249,7 +253,7 @@
           <li data-testid="missed">
             <span>
               {p.name}
-              <span class="hint">{seen ? `· last came ${fmt(seen)}` : `· not in the last ${pastWeeks} weeks`}</span>
+              <span class="hint">{seen ? `· last came ${on(seen)}` : `· not in the last ${pastWeeks} weeks`}</span>
             </span>
             {#if data.asked.has(p.id)}
               <span class="asked">✓ With the visitation team</span>
@@ -265,7 +269,7 @@
   {#if unrecorded.length && data.ready}
     <p class="gaps no-print" data-testid="unrecorded">
       No register for {meeting.name} in the week{unrecorded.length > 1 ? 's' : ''} of {unrecorded
-        .map((w) => fmt(w))
+        .map((w) => on(w))
         .join(', ')}: those weeks count against nobody.
     </p>
   {/if}
@@ -393,11 +397,11 @@
           <tr class="cols">
             <th scope="col" class="nm">Name</th>
             {#each weeks as w (w)}
-              <th scope="col" class="wk" class:cur={w === thisWeek} title="Week of {fmt(w)}">
+              <th scope="col" class="wk" class:cur={w === thisWeek} title="Week {weekNum(w)}: {when}{on(w)}">
                 <span class="wk-top">
                   {weekNum(w)}{#if w === thisWeek}<span class="now-pill" aria-hidden="true">Now</span>{/if}
                 </span>
-                <span class="wk-date" aria-hidden="true">{fmt(w)}</span>
+                <span class="wk-date" aria-hidden="true">{on(w)}</span>
               </th>
             {/each}
             <th scope="col" class="total">Came</th>

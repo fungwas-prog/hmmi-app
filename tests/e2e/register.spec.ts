@@ -74,6 +74,13 @@ async function signInAs(page: Page, email: string) {
 test('the Register shows weeks, totals, away reasons and who missed the last three weeks', async ({ page }) => {
   await signInAs(page, 'uma@example.com');
   await openTab(page, 'Register');
+  // A week's column carries the day of the meeting in it (the Sabbath), not the Sunday it began on.
+  const sabbath = new Date(`${addDays(weekStart(churchDate(Date.now())), 6)}T12:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+  await expect(page.locator('th.wk.cur .wk-date')).toHaveText(sabbath);
 
   const grid = page.getByRole('table');
   await expect(grid.getByRole('columnheader', { name: String(weekNum(thisWeek)), exact: true })).toBeVisible();
