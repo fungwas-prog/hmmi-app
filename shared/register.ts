@@ -58,3 +58,15 @@ export function missedNote(name: string, meeting: string, weeks: number, lastSee
     : '';
   return `${name} has not been at the ${meeting} for the last ${weeks} weeks.${last} Please call or visit.`;
 }
+
+/**
+ * The date a week's column stands for: the day the meeting is held in that week (the Sabbath
+ * for a Saturday meeting). A meeting held on several days, or on any day, keeps the Sunday the
+ * week began on. `weekStart` is that Sunday; days are 0 = Sunday … 6 = Saturday.
+ */
+export function meetingDay(weekStart: string, days: readonly number[]): string {
+  if (days.length !== 1) return weekStart;
+  const d = new Date(`${weekStart}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days[0]!);
+  return d.toISOString().slice(0, 10);
+}

@@ -7,7 +7,7 @@
   import { matchesName } from '../../../shared/people';
   import { awayIn, awayOn, type Away } from '../../../shared/away';
   import { loadAway } from '../../lib/data/away';
-  import { byFamily, missedNote, trendOf, TREND_LABEL, type Trend } from '../../../shared/register';
+  import { meetingDay, byFamily, missedNote, trendOf, TREND_LABEL, type Trend } from '../../../shared/register';
   import type { RegisterPerson } from '../../lib/data/register.svelte';
 
   let { data, today }: { data: RegisterData; today: string } = $props();
@@ -126,7 +126,7 @@
     new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   // A week's column carries the day the meeting is held in it (the Sabbath, 26 Dec), not the
   // Sunday the week began on; a meeting held on several days, or any day, keeps the week's start.
-  const on = (w: string) => fmt(meeting.days.length === 1 ? addDays(w, meeting.days[0]!) : w);
+  const on = (w: string) => fmt(meetingDay(w, meeting.days));
   const when = $derived(meeting.days.length === 1 ? '' : 'week of ');
 </script>
 

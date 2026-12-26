@@ -37,3 +37,16 @@ describe('the Register', () => {
     expect(missedNote('Joe', 'Sabbath Service', 3, null)).not.toContain('Last came');
   });
 });
+
+describe('the date a week’s column stands for', () => {
+  it('is the day the meeting is held, not the Sunday the week began on', async () => {
+    const { meetingDay } = await import('../../shared/register');
+    // The week that began on Sunday 20 December 2026.
+    expect(meetingDay('2026-12-20', [6])).toBe('2026-12-26'); // Sabbath
+    expect(meetingDay('2026-12-20', [3])).toBe('2026-12-23'); // midweek
+    expect(meetingDay('2026-12-27', [6])).toBe('2027-01-02'); // over the year's end
+    // Held on several days, or on any day: the week's start.
+    expect(meetingDay('2026-12-20', [3, 6])).toBe('2026-12-20');
+    expect(meetingDay('2026-12-20', [])).toBe('2026-12-20');
+  });
+});
