@@ -117,6 +117,13 @@ export async function readAll(collectionPath: string) {
 }
 
 /** Opens a screen: from the tab bar when it is there, otherwise through More. */
+/** Changes fields of a record as the server would (past the rules), to set a scene. */
+export async function patch(path: string, data: Record<string, unknown>) {
+  const env = await initializeTestEnvironment({ projectId: PROJECT, firestore: { host: '127.0.0.1', port: 8080 } });
+  await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc(path).set(data, { merge: true }));
+  await env.cleanup();
+}
+
 export async function openTab(page: import('@playwright/test').Page, name: string) {
   const nav = page.getByRole('navigation', { name: 'Main' });
   const tab = nav.getByRole('button', { name, exact: true });

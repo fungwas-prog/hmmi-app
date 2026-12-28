@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { grant, makeAdmin, readAll, seedPeople } from './helpers';
+import { grant, makeAdmin, patch, readAll, seedPeople } from './helpers';
+import { churchDate } from '../../shared/attendance';
 
 // The Planner as cards (shared/cards.ts): an event, its cards inside cards, a card's details,
 // the lists across the planner, and the program for the night.
@@ -168,6 +169,10 @@ test('an event as cards: details, blockers, money, the program on the night', as
   await expect(sheet.getByTestId('program-item')).toContainText('21:00 – 21:15');
   await expect(sheet.getByTestId('program-item')).toContainText('Una Usher');
   await expect(pat.getByTestId('countdown')).toContainText('Up next');
+  // Days before, the timer is not offered (a stray tap while planning starts nothing); on the day it is.
+  await expect(pat.getByTestId('countdown')).toContainText('The timer can be started on the day.');
+  const night = (await readAll('plans')).find((x) => x.data.date === '2027-12-31')!;
+  await patch(`plans/${night.id}`, { date: churchDate(Date.now()) });
   await pat.getByTestId('countdown').getByRole('button', { name: 'Start' }).click();
   await expect(pat.getByTestId('countdown')).toContainText('left');
   // When the night will end at this rate, beside what was planned.
