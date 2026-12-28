@@ -575,7 +575,7 @@
   {#if bibleOver}
     <div class="over" role="dialog" aria-modal="true" aria-label="Bible">
       <div class="overbar">
-        <button class="btn" onclick={closeLayer}>‹ Back to {TAB_LABELS[current]}</button>
+        <button class="btn" onclick={closeLayer}>← Back to {TAB_LABELS[current]}</button>
       </div>
       {#await import('./bible/BibleScreen.svelte')}
         {@render loading()}
@@ -1075,10 +1075,6 @@
   .viewing .small {
     min-height: var(--tap);
     padding: 0 0.8rem;
-  }
-  .muted {
-    color: var(--c-muted);
-    font-size: var(--text-sm);
   }
   .over {
     position: fixed;

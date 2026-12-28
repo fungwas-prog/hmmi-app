@@ -3,6 +3,7 @@
    * Money received, waiting to be confirmed by this person: an Elder, a second Treasurer, or
    * whoever the Treasurer named as counting or verifying it. Never who gave.
    */
+  import { showDate } from '../../../shared/dates';
   import { kwacha, type ToConfirm } from '../../../shared/finance';
   import { confirmIdentity, secondsSinceSignIn } from '../../lib/auth';
   import { confirmMoney, moneyToConfirm } from '../../lib/confirm';
@@ -14,13 +15,7 @@
   const load = async () => (entries = (await moneyToConfirm()) ?? entries);
   void load();
 
-  const day = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-      timeZone: 'UTC',
-    });
+  const day = (d: string) => showDate(d, 'dayW');
 
   // Alike entries show as one, until the person says they are different money.
   let apart = $state<string[]>([]);

@@ -77,8 +77,6 @@
 
 <style>
   .muted {
-    color: var(--c-muted);
-    font-size: var(--text-sm);
     margin: 0 0 0.6rem;
   }
   input {
@@ -115,10 +113,6 @@
   }
   .tag {
     margin-left: 0.4rem;
-    padding: 0.1rem 0.5rem;
-    border-radius: 999px;
-    background: var(--c-accent);
-    font-size: 0.8125rem;
   }
   .ok {
     color: var(--c-ok);
@@ -126,7 +120,6 @@
   }
   .error {
     margin: 0.3rem 0 0;
-    color: var(--c-bad);
     font-size: var(--text-sm);
   }
 </style>

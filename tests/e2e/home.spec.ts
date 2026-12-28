@@ -108,7 +108,7 @@ test('members do not see leaders-only notes', async ({ page }) => {
   await page.getByRole('button', { name: 'Open in the Bible' }).click();
   await expect(page.locator('#bb-title')).toHaveText('Psalms 23');
   await expect(page.locator('#v6')).toBeInViewport();
-  await page.getByRole('button', { name: '‹ Back to Home' }).click();
+  await page.getByRole('button', { name: '← Back to Home' }).click();
   await expect(page.getByText('Prophet Malumo')).toBeVisible();
 });
 

@@ -243,8 +243,4 @@
   .row {
     justify-content: space-between;
   }
-  .muted {
-    color: var(--c-muted);
-    font-size: var(--text-sm);
-  }
 </style>

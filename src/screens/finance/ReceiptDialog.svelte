@@ -247,7 +247,4 @@
   .first {
     margin: 0 0 0.25rem;
   }
-  .error {
-    color: var(--c-bad);
-  }
 </style>

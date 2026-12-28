@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showDate } from '../../../shared/dates';
   import Empty from '../../lib/Empty.svelte';
   /**
    * Payments: requests approved (or routine, sent straight here) waiting for the Treasury to pay,
@@ -31,10 +32,7 @@
   let error = $state('');
   let busy = $state(false);
   let showPaid = $state(20);
-  const short = (d: string | null) =>
-    d
-      ? new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
-      : '';
+  const short = (d: string | null) => (d ? showDate(d) : '');
 
   async function pay(e: SubmitEvent, r: ExpenseRequest) {
     e.preventDefault();
@@ -164,8 +162,6 @@
   .meta,
   .muted {
     margin: 0;
-    font-size: var(--text-sm);
-    color: var(--c-muted);
   }
   .warn {
     margin: 0;
@@ -191,11 +187,7 @@
     grid-column: 1 / -1;
   }
   .error {
-    color: var(--c-bad);
     margin: 0;
     grid-column: 1 / -1;
-  }
-  .small {
-    min-height: 40px;
   }
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
   /** The Treasury at a glance (kept by the server), and each project's money. */
+  import { showDate } from '../../../shared/dates';
   import { kwacha } from '../../../shared/finance';
   import { addDays, churchDate, weekStart } from '../../../shared/attendance';
   import WeekChart from './WeekChart.svelte';
@@ -40,8 +41,7 @@
   const today = churchDate(Date.now());
   const starts = Array.from({ length: 8 }, (_, i) => addDays(weekStart(today), -7 * (7 - i)));
   $effect(() => data.watchYears([...new Set([starts[0]!.slice(0, 4), today.slice(0, 4)])]));
-  const day = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const day = (d: string) => showDate(d);
   const weeks = $derived(
     starts.map((from) => ({
       label: day(from),
@@ -285,9 +285,5 @@
     /* (K and its figure never part at the end of a line.) */
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
-  }
-  .muted {
-    color: var(--c-muted);
-    font-size: var(--text-sm);
   }
 </style>

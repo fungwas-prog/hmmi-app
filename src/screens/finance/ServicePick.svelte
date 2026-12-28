@@ -4,6 +4,7 @@
    * the programme scheduled for it (a Planner event, or one named at Check-In), else the
    * person is asked for the programme's name. Nothing is guessed from another day.
    */
+  import { showDate } from '../../../shared/dates';
   import { serviceNear, takesAttendance, type Meeting } from '../../../shared/attendance';
   import { activitiesFor, programmeOn } from '../../../shared/activities';
   import type { FinanceData } from '../../lib/data/finance.svelte';
@@ -60,13 +61,7 @@
         ? serviceNear([chosen], date, -1)
         : null,
   );
-  const long = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      timeZone: 'UTC',
-    });
+  const long = (d: string) => showDate(d, 'long');
   function useLast() {
     date = last!.date;
     picked = null;

@@ -4,6 +4,7 @@
    * past midnight), laid out as an order of service to print. On the night: a countdown for
    * the item running, a tick for each item done (with the time), and notes.
    */
+  import { showDate } from '../../../shared/dates';
   import { onDestroy } from 'svelte';
   import HymnText from '../../lib/HymnText.svelte';
   import { addDays, churchDate } from '../../../shared/attendance';
@@ -33,16 +34,7 @@
   let noteFor = $state('');
   let msg = $state('');
 
-  const longDay = (d: string) =>
-    /^\d{4}-\d\d-\d\d$/.test(d)
-      ? new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
-          weekday: 'long',
-          day: 'numeric',
-          month: 'long',
-          year: 'numeric',
-          timeZone: 'UTC',
-        })
-      : '';
+  const longDay = (d: string) => (/^\d{4}-\d\d-\d\d$/.test(d) ? showDate(d, 'longY') : '');
 
   const card = (id: string) => e!.tree.byId.get(id)!;
   const copy = (x: Card): Card => ({ ...x, d: { ...x.d }, people: x.people.map((q) => ({ ...q })) });

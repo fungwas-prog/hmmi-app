@@ -1,4 +1,6 @@
 /** Who hears about what (push notifications). Pure, so it is tested without a phone. */
+import { kwacha as money } from './finance.js';
+import { showDate } from './dates.js';
 import type { Role } from './roles.js';
 
 export type PushKind = 'announcement' | 'expense' | 'care' | 'money';
@@ -19,8 +21,8 @@ export interface PushPlan {
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const clip = (s: string, n = 120) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
-const kwacha = (n: unknown) =>
-  `K ${Number(n || 0).toLocaleString('en-ZM', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// (Money is written the same way in a notification as on the screens.)
+const kwacha = (n: unknown) => money(Number(n || 0));
 const TREASURY: Role[] = ['treasurer', 'admin'];
 const ELDERS: Role[] = ['elder', 'admin'];
 
@@ -139,14 +141,7 @@ export function pushPlan(kind: PushKind, id: string, d: Record<string, unknown>)
 
 /** Asking someone on an event's cards whether they are coming. */
 export function askPush(event: string, date: string): Pick<PushPlan, 'title' | 'body' | 'tab'> {
-  const day = /^\d{4}-\d\d-\d\d$/.test(date)
-    ? new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        timeZone: 'UTC',
-      })
-    : '';
+  const day = /^\d{4}-\d\d-\d\d$/.test(date) ? showDate(date, 'long') : '';
   return {
     title: 'Will you be there?',
     body: `${clip(event, 80)}${day ? `, ${day}` : ''}. You are on the plan: tap to see your jobs and answer.`,

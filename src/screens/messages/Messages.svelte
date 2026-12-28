@@ -317,7 +317,7 @@
       ✓ shows who has had it, so nobody gets it twice.
     </p>
     {#if !ready || looking}
-      <Loading label="Reading the roll…" />
+      <Loading label="Opening the roll…" />
     {:else if !list.length}
       <p class="muted">
         {audience === 'birthday'
@@ -426,8 +426,6 @@
     border-top: 1px solid var(--c-border);
   }
   .small {
-    min-height: 40px;
-    padding: 0 0.9rem;
     text-decoration: none;
     color: inherit;
     white-space: nowrap;
@@ -443,8 +441,6 @@
     margin: 0.4rem 0;
   }
   .muted {
-    color: var(--c-muted);
-    font-size: var(--text-sm);
     margin: 0.2rem 0;
   }
 </style>

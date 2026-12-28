@@ -1,4 +1,5 @@
 /** A person’s own jobs, and asking everyone on an event whether they are coming. Part of the Planner (see shared/cards.ts). */
+import { showDate } from '../dates.js';
 import { hasPeople } from './model.js';
 import { firstName, normName } from './names.js';
 import { answerOf } from './people.js';
@@ -96,14 +97,7 @@ export function askText(
   a: Pick<Ask, 'name' | 'jobs'>,
   plan: { title: string; date: string; startTime: string | null; location: string | null },
 ): string {
-  const day = /^\d{4}-\d\d-\d\d$/.test(plan.date)
-    ? new Date(`${plan.date}T12:00:00Z`).toLocaleDateString('en-GB', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        timeZone: 'UTC',
-      })
-    : '';
+  const day = /^\d{4}-\d\d-\d\d$/.test(plan.date) ? showDate(plan.date, 'long') : '';
   const when = [day && `on ${day}`, plan.startTime && `at ${plan.startTime}`].filter(Boolean).join(' ');
   return [
     `Hello ${firstName(a.name)}. You are down to help with ${plan.title}${when ? ` ${when}` : ''}${plan.location ? ` (${plan.location})` : ''}:`,

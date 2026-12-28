@@ -118,10 +118,6 @@
     background: var(--c-surface);
     padding: 0 0.4rem;
   }
-  .small {
-    min-height: 40px;
-    padding: 0 0.8rem;
-  }
   .text {
     font-family: var(--font-hymn, Georgia, serif);
     font-size: 1.1rem;
@@ -145,9 +141,6 @@
     font-size: 0.6em;
     color: var(--c-muted);
     margin-right: 0.2em;
-  }
-  .muted {
-    color: var(--c-muted);
   }
   .actions {
     display: flex;

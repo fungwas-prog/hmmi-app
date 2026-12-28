@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Home, for Elders: what to do after the last service, until it is done (or hidden). */
+  import { showDate } from '../../../shared/dates';
   import { onDestroy } from 'svelte';
   import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
@@ -39,15 +40,7 @@
       : [],
   );
   const show = $derived(!!last && hidden !== last.id && steps.some((s) => !s.done));
-  const day = (d: string) =>
-    d === today
-      ? 'today'
-      : new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
-          weekday: 'long',
-          day: 'numeric',
-          month: 'short',
-          timeZone: 'UTC',
-        });
+  const day = (d: string) => (d === today ? 'today' : showDate(d, 'dayW'));
 
   let gone = false;
   const stops: Unsubscribe[] = [];

@@ -251,7 +251,6 @@
     align-items: center;
   }
   .tag {
-    font-size: var(--text-sm);
     font-weight: 600;
     color: var(--c-ok);
   }

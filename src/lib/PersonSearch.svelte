@@ -154,7 +154,7 @@
   {/if}
   {#if value.trim()}
     {#if !ready}
-      <p class="note" data-testid="person-loading">Loading the address book…</p>
+      <p class="note" data-testid="person-loading">Opening the address book…</p>
     {:else if person}
       <p class="note ok" data-testid="person-found">
         ✓ In the address book{person.familyId && familyName(person.familyId) ? `: ${familyName(person.familyId)}` : ''}

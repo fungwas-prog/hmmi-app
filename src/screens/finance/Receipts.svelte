@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showDate } from '../../../shared/dates';
   import Icon from '../../lib/Icon.svelte';
   import { addDays, churchDate, weekNum, weekStart } from '../../../shared/attendance';
   import { givingByGiver, kwacha, receiptText, summarize, twinsOf, type Entry } from '../../../shared/finance';
@@ -70,8 +71,7 @@
     await review(e, 'approved');
   }
 
-  const short = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const short = (d: string) => showDate(d);
 
   function say(t: string) {
     toast = t;
@@ -473,12 +473,6 @@
     gap: 0.5rem;
     margin-top: 0.35rem;
   }
-  .tag {
-    font-size: var(--text-sm);
-    padding: 0.15rem 0.6rem;
-    border-radius: 999px;
-    border: 1px solid currentColor;
-  }
   .tag.ok {
     color: var(--c-ok);
   }
@@ -489,7 +483,6 @@
     color: var(--c-bad);
   }
   .small {
-    padding: 0 0.75rem;
     text-decoration: none;
     color: inherit;
   }
@@ -498,23 +491,5 @@
     padding: 0.5rem 0.75rem;
     border-radius: var(--radius);
     border: 1px solid var(--c-wait);
-  }
-  .muted {
-    color: var(--c-muted);
-    font-size: var(--text-sm);
-  }
-  .error {
-    color: var(--c-bad);
-  }
-  .toast {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: calc(72px + env(safe-area-inset-bottom));
-    z-index: 20;
-    padding: 0.6rem 1rem;
-    border-radius: var(--radius);
-    background: var(--c-text);
-    color: var(--c-bg);
   }
 </style>

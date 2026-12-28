@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showDate } from '../../../shared/dates';
   import { here as thisDevice } from '../../lib/device';
   import Loading from '../../lib/Loading.svelte';
   import Icon from '../../lib/Icon.svelte';
@@ -80,13 +81,7 @@
   });
   const noPhone = $derived(data.people.filter(needsPhone).length);
   let phones = $state(false);
-  const longDay = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      timeZone: 'UTC',
-    });
+  const longDay = (d: string) => showDate(d, 'long');
   // Nothing regular today and nothing chosen: the page says so, rather than opening the roll for a guess.
   const quiet = $derived(!picked && !todays.length);
   const open = $derived(activity ? true : !quiet && heldOn(meeting, today));
@@ -168,7 +163,7 @@
   }
 
   function fmtDate(d: string) {
-    return new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    return showDate(d);
   }
 
   // Toast with a 10-second Undo after each check-in.
@@ -662,9 +657,6 @@
     border-radius: var(--radius);
     background: var(--c-surface);
   }
-  .error {
-    color: var(--c-bad);
-  }
   .phones {
     display: inline-flex;
     align-items: center;
@@ -805,9 +797,6 @@
     background: var(--c-bad);
     color: var(--c-bad-ink);
   }
-  .muted {
-    color: var(--c-muted);
-  }
   .legend {
     margin: 1.5rem 0 5rem;
     font-size: var(--text-sm);
@@ -821,19 +810,10 @@
     gap: 0.25rem;
   }
   .toast {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: calc(72px + env(safe-area-inset-bottom));
-    z-index: 40;
     display: flex;
     gap: 0.75rem;
     align-items: center;
-    max-width: calc(100% - 1.5rem);
     padding: 0.5rem 0.5rem 0.5rem 1rem;
-    border-radius: var(--radius);
-    background: var(--c-text);
-    color: var(--c-bg);
     box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
   }
   /* A computer: in the corner, clear of the two columns of names and their buttons. */

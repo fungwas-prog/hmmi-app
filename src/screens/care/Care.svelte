@@ -51,7 +51,7 @@
 
   function say(t: string) {
     toast = t;
-    setTimeout(() => (toast = ''), 2500);
+    setTimeout(() => (toast = ''), 3000);
   }
 
   async function ask(e: SubmitEvent) {
@@ -327,35 +327,19 @@
     margin-top: 0.5rem;
     padding-top: 0.5rem;
   }
-  .tag {
-    font-size: var(--text-sm);
-    padding: 0.1rem 0.6rem;
-    border-radius: 999px;
-    background: var(--c-accent);
-  }
-  .tag.bad {
-    background: none;
-    border: 1px solid var(--c-bad);
-    color: var(--c-bad);
-  }
+  /* (The one look for a status: filled, in its tone; see app.css.) */
   .st.open {
-    color: var(--c-wait);
-    background: none;
-    border: 1px solid currentColor;
+    background: color-mix(in srgb, var(--c-wait) 16%, var(--c-surface));
+    color: color-mix(in srgb, var(--c-wait) 70%, var(--c-text));
   }
   .st.inprogress {
     color: var(--c-brand);
-    background: none;
-    border: 1px solid currentColor;
   }
   .st.done {
+    background: var(--c-ok-bg);
     color: var(--c-ok);
-    background: none;
-    border: 1px solid currentColor;
   }
   .muted {
-    color: var(--c-muted);
-    font-size: var(--text-sm);
     margin: 0.2rem 0;
   }
   .check {
@@ -370,19 +354,5 @@
   }
   textarea {
     width: 100%;
-  }
-  .error {
-    color: var(--c-bad);
-  }
-  .toast {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: calc(72px + env(safe-area-inset-bottom));
-    z-index: 40;
-    padding: 0.6rem 1rem;
-    border-radius: var(--radius);
-    background: var(--c-text);
-    color: var(--c-bg);
   }
 </style>

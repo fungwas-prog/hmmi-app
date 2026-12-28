@@ -5,6 +5,7 @@
  * named as counting or verifying a collection, may confirm it too.
  */
 
+import { showDate } from './dates.js';
 import { isElder, isTreasurer, type Role } from './roles.js';
 
 export const METHODS = ['Cash', 'Mobile Money', 'Bank Transfer', 'Cheque'] as const;
@@ -259,12 +260,7 @@ export function givingByGiver(
 
 /** The text of a receipt, for sending on WhatsApp (as Version 55 words it). */
 export function receiptText(e: Entry, who: string, church = 'HMMI'): string {
-  const d = new Date(`${e.date}T12:00:00Z`).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
+  const d = showDate(e.date, 'dayY');
   return (
     `${church} receipt ${e.id}: received ${kwacha(e.amount)} (${e.fund}) from ${who}${e.asFamily ? ' (family)' : ''}` +
     ` on ${d} by ${e.method}${e.reference ? `, ref ${e.reference}` : ''}. Thank you. God bless you.`

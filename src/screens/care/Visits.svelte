@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showDate } from '../../../shared/dates';
   import { awayOn, type Away } from '../../../shared/away';
   import { loadAway } from '../../lib/data/away';
   import Loading from '../../lib/Loading.svelte';
@@ -71,15 +72,9 @@
 
   function say(t: string) {
     toast = t;
-    setTimeout(() => (toast = ''), 2500);
+    setTimeout(() => (toast = ''), 3000);
   }
-  const short = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-      timeZone: 'UTC',
-    });
+  const short = (d: string) => showDate(d, 'dayW');
 
   function openPlan(p: { personId: string; name: string; reason: string; requestId?: string } | null) {
     planning = p ?? { personId: '', name: '', reason: '' };
@@ -214,7 +209,7 @@
 
   <section class="panel" aria-labelledby="who-title">
     <h3 id="who-title">Who to visit ({toVisit.length})</h3>
-    {#if !visits.ready}<Loading label="Reading the roll…" />{/if}
+    {#if !visits.ready}<Loading label="Opening the roll…" />{/if}
     {#each toVisit as t (t.personId)}
       <div class="row" data-testid="to-visit">
         <div>
@@ -466,8 +461,6 @@
     margin-top: 0.4rem;
   }
   .small {
-    min-height: 40px;
-    padding: 0 0.75rem;
     text-decoration: none;
     color: inherit;
   }
@@ -475,25 +468,9 @@
     color: var(--c-brand-ink);
   }
   .muted {
-    color: var(--c-muted);
-    font-size: var(--text-sm);
     margin: 0.15rem 0;
   }
   textarea {
     width: 100%;
-  }
-  .error {
-    color: var(--c-bad);
-  }
-  .toast {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: calc(72px + env(safe-area-inset-bottom));
-    z-index: 40;
-    padding: 0.6rem 1rem;
-    border-radius: var(--radius);
-    background: var(--c-text);
-    color: var(--c-bg);
   }
 </style>

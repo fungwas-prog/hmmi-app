@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showDate } from '../../../shared/dates';
   import { listeners } from '../../lib/listeners';
   import { here } from '../../lib/device';
   import Loading from '../../lib/Loading.svelte';
@@ -337,8 +338,7 @@
   const todayStr = new Date().toISOString().slice(0, 10);
   const monthName = (m: string) =>
     new Date(`${m}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-  const dayName = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const dayName = (d: string) => showDate(d, 'plain');
   function openPublish() {
     // The first scripture reference in the writing, as the reading.
     const ref = api?.text().match(/\b(?:[1-3] ?)?[A-Z][a-z]+\.? \d+(?::\d+(?:[-–]\d+)?)?/)?.[0] ?? '';
@@ -696,13 +696,7 @@
     border-radius: var(--radius);
     background: var(--c-accent);
   }
-  .small {
-    min-height: 40px;
-    padding: 0 0.8rem;
-  }
   .muted {
-    color: var(--c-muted);
-    font-size: var(--text-sm);
     margin: 0;
   }
   .link {
@@ -714,17 +708,6 @@
   }
   .danger {
     color: var(--c-bad);
-  }
-  .toast {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: calc(72px + env(safe-area-inset-bottom));
-    z-index: 40;
-    padding: 0.6rem 1rem;
-    border-radius: var(--radius);
-    background: var(--c-text);
-    color: var(--c-bg);
   }
   @media print {
     .no-print {

@@ -45,7 +45,6 @@
 
 <style>
   .muted {
-    color: var(--c-muted);
     text-align: center;
     max-width: 30rem;
     margin: 2rem auto;

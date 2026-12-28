@@ -262,7 +262,7 @@
       {/if}
       {@render row('Grandchildren', rel.grandchildren as RollEntry[])}
       {#if focus !== personId}
-        <button class="link" onclick={() => (focus = personId)}>‹ Back to {all.get(personId)?.name}</button>
+        <button class="link" onclick={() => (focus = personId)}>← Back to {all.get(personId)?.name}</button>
       {/if}
       <p class="hint">
         Tap a name to see their tree. † passed away · “·” family only (not a member) · a small name under someone is the
@@ -499,8 +499,5 @@
     color: var(--c-muted);
     font-size: var(--text-sm);
     margin: 0;
-  }
-  .error {
-    color: var(--c-bad);
   }
 </style>

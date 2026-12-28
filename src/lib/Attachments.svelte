@@ -246,12 +246,7 @@
     border-radius: var(--radius);
     background: var(--c-surface);
   }
-  .small {
-    min-height: 40px;
-    padding: 0 0.9rem;
-  }
   .error {
-    color: var(--c-bad);
     margin: 0;
   }
 </style>

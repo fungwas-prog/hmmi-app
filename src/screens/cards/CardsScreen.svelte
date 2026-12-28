@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showDate } from '../../../shared/dates';
   import Loading from '../../lib/Loading.svelte';
   import Empty from '../../lib/Empty.svelte';
   /**
@@ -354,16 +355,7 @@
   let split = $state(splitQuery.matches);
   splitQuery.addEventListener('change', (e) => (split = e.matches));
   const beside = $derived(split && !!cur && !!current && view === 'tree');
-  const long = (d: string) =>
-    d
-      ? new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
-          weekday: 'short',
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-          timeZone: 'UTC',
-        })
-      : 'no date yet';
+  const long = (d: string) => (d ? showDate(d, 'dayWY') : 'no date yet');
   function addTop(e: Entry, title: string, type: CardType, pid: string | null) {
     void data!.add(e.plan, null, title, type, pid ? { d: { personId: pid } } : {});
   }
@@ -581,7 +573,7 @@
               </div>
               {#if open.has(k)}
                 <div class="kids">
-                  {#if !data.loaded[e.plan.id] && !e.tree.cards.length}<Loading label="Loading…" />{/if}
+                  {#if !data.loaded[e.plan.id] && !e.tree.cards.length}<Loading label="Opening…" />{/if}
                   {#each e.tree.kids('') as id (id)}
                     <CardRow {data} plan={e.plan} tree={e.tree} access={e.access} {id} {nav} />
                   {/each}

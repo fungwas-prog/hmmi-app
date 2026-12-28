@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showDate } from '../../shared/dates';
   import HymnText from './HymnText.svelte';
   import { closed, onTop, opened } from './back';
   import { here } from './device';
@@ -22,15 +23,7 @@
 
   const study = $derived(studyOf(note));
   const title = $derived(note.sermonTitle || `${note.service} notes`);
-  const date = $derived(
-    new Date(`${note.date}T12:00:00Z`).toLocaleDateString('en-GB', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }),
-  );
+  const date = $derived(showDate(note.date, 'longY'));
 
   // Text size, remembered on this phone.
   const SIZE_KEY = 'hmmi:study-size';

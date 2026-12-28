@@ -242,7 +242,4 @@
   .no {
     color: var(--c-bad);
   }
-  .error {
-    color: var(--c-bad);
-  }
 </style>

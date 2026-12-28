@@ -107,7 +107,7 @@
   function say(msg?: string) {
     if (!msg) return;
     toast = msg;
-    setTimeout(() => (toast = ''), 4000);
+    setTimeout(() => (toast = ''), 3000);
   }
 </script>
 
@@ -419,23 +419,8 @@
     padding: 1rem;
     color: var(--c-muted);
   }
-  .muted {
-    color: var(--c-muted);
-  }
   .small {
     font-size: var(--text-sm);
-  }
-  .toast {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: calc(72px + env(safe-area-inset-bottom));
-    z-index: 20;
-    max-width: calc(100% - 1.5rem);
-    padding: 0.75rem 1rem;
-    border-radius: var(--radius);
-    background: var(--c-text);
-    color: var(--c-bg);
   }
   /* Wide screens: people in columns. */
   /* Two columns when the list has about 720 px, three from about 1180 (beside the menu). */

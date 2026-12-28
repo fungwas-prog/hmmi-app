@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showDate } from '../../../shared/dates';
   import Loading from '../../lib/Loading.svelte';
   import { flushSync, onDestroy } from 'svelte';
   import Icon from '../../lib/Icon.svelte';
@@ -122,8 +123,7 @@
     setTimeout(() => (toast = ''), 3000);
   }
 
-  const fmt = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const fmt = (d: string) => showDate(d);
   // A week's column carries the day the meeting is held in it (the Sabbath, 26 Dec), not the
   // Sunday the week began on; a meeting held on several days, or any day, keeps the week's start.
   const on = (w: string) => fmt(meetingDay(w, meeting.days));
@@ -641,10 +641,6 @@
     gap: 0.4rem;
     padding: 0.25rem 0;
   }
-  .small {
-    min-height: 40px;
-    padding: 0 0.8rem;
-  }
   .asked {
     color: var(--c-ok);
     font-size: var(--text-sm);
@@ -663,17 +659,6 @@
   }
   .t-down {
     color: var(--c-bad);
-  }
-  .toast {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: calc(72px + env(safe-area-inset-bottom));
-    z-index: 40;
-    padding: 0.6rem 1rem;
-    border-radius: var(--radius);
-    background: var(--c-text);
-    color: var(--c-bg);
   }
   .register {
     max-width: var(--measure-wide);

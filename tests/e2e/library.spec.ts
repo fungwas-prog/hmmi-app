@@ -63,7 +63,7 @@ test('members read past sermon notes, search them, and open the readings in the 
   await page.getByRole('button', { name: 'Read John 10:27' }).click();
   await page.getByRole('button', { name: 'Open in the Bible' }).click();
   await expect(page.locator('#bb-title')).toHaveText('John 10');
-  await page.getByRole('button', { name: '‹ Back to Library' }).click();
+  await page.getByRole('button', { name: '← Back to Library' }).click();
   await expect(page.getByText('For the youth')).toBeVisible();
   // The phone's Back closes the passage too.
   await page.getByRole('button', { name: 'Read John 10:27' }).click();

@@ -1,4 +1,5 @@
 /** The Register's summaries: each person's and family's trend, and the weekly totals. */
+import { showDate } from './dates.js';
 
 export type Trend = 'up' | 'down' | 'steady';
 
@@ -49,13 +50,7 @@ export function byFamily<P extends { familyId: string | null; name: string }>(
 
 /** The note sent to the visitation team for someone who has stopped coming. */
 export function missedNote(name: string, meeting: string, weeks: number, lastSeen: string | null): string {
-  const last = lastSeen
-    ? ` Last came the week of ${new Date(`${lastSeen}T12:00:00Z`).toLocaleDateString('en-GB', {
-        day: 'numeric',
-        month: 'long',
-        timeZone: 'UTC',
-      })}.`
-    : '';
+  const last = lastSeen ? ` Last came the week of ${showDate(lastSeen, 'plain')}.` : '';
   return `${name} has not been at the ${meeting} for the last ${weeks} weeks.${last} Please call or visit.`;
 }
 

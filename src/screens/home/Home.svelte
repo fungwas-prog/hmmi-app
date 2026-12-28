@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showDate } from '../../../shared/dates';
   import { listeners } from '../../lib/listeners';
   import MyPledge from './MyPledge.svelte';
   import Icon from '../../lib/Icon.svelte';
@@ -135,12 +136,12 @@
     if (path.startsWith('announcements/') && data.status === 'published')
       notifyOthers('announcement', path.split('/')[1]!);
     toast = 'Saved';
-    setTimeout(() => (toast = ''), 2500);
+    setTimeout(() => (toast = ''), 3000);
   }
   async function remove(path: string) {
     await deleteDoc(doc(await getDb(), path));
     toast = 'Removed';
-    setTimeout(() => (toast = ''), 2500);
+    setTimeout(() => (toast = ''), 3000);
   }
 
   const first = $derived((name || fallbackName).split(/[\s@]/)[0] || 'friend');
@@ -176,21 +177,8 @@
   const nowAnnouncements = $derived(current(announcements, today));
 
   const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
-  const long = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    });
-  const short = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-      timeZone: 'UTC',
-    });
+  const long = (d: string) => showDate(d, 'longY');
+  const short = (d: string) => showDate(d, 'dayW');
   const lines = (t: string | null) =>
     (t ?? '')
       .split(/\n|(?:^|\s)•\s*/)
@@ -756,10 +744,6 @@
   .cal b {
     font-size: 1.2rem;
   }
-  .muted {
-    color: var(--c-muted);
-    font-size: var(--text-sm);
-  }
   .panel h3 {
     display: flex;
     flex-wrap: wrap;
@@ -768,18 +752,13 @@
   }
   .small {
     min-height: 36px;
-    padding: 0 0.75rem;
     font-size: var(--text-sm);
   }
   .item .small {
     margin-left: 0.5rem;
   }
   .tag {
-    font-size: var(--text-sm);
     font-weight: 400;
-    padding: 0.1rem 0.5rem;
-    border-radius: 999px;
-    background: var(--c-accent);
   }
   .bday {
     display: flex;
@@ -819,16 +798,5 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
-  }
-  .toast {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: calc(72px + env(safe-area-inset-bottom));
-    z-index: 40;
-    padding: 0.6rem 1rem;
-    border-radius: var(--radius);
-    background: var(--c-text);
-    color: var(--c-bg);
   }
 </style>

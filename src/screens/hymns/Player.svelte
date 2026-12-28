@@ -284,7 +284,7 @@
   {:else}
     <div class="main" title="Music: {source}">
       <button class="btn btn-primary" onclick={() => (playing ? stopByHand() : play())}>
-        {playing ? '■ Stop' : loading ? 'Loading…' : '▶ Play'}
+        {playing ? '■ Stop' : loading ? 'Opening…' : '▶ Play'}
       </button>
       <span class="part" aria-live="polite">{part}</span>
       <button class="btn small" onclick={() => (open = !open)} aria-expanded={open}>
@@ -415,9 +415,6 @@
     color: var(--c-brand);
     font-weight: 600;
   }
-  .small {
-    padding: 0 0.75rem;
-  }
   .dj {
     display: flex;
     flex: 1 1 auto;
@@ -497,7 +494,6 @@
     margin: 0;
   }
   .error {
-    color: var(--c-bad);
     margin: 0.4rem 0 0;
   }
 </style>

@@ -201,7 +201,7 @@
         <DetailsFields bind:details />
       </details>
     {:else}
-      <Loading label="Loading details…" />
+      <Loading label="Opening the details…" />
     {/if}
 
     {#if elder && loaded}
@@ -223,7 +223,7 @@
         {#if historyError}
           <p class="hint">History could not be loaded. It needs a connection; try again when online.</p>
         {:else if history === null}
-          <p class="hint">Loading…</p>
+          <p class="hint">Opening…</p>
         {:else if history.length === 0}
           <p class="hint">No changes recorded yet.</p>
         {:else}

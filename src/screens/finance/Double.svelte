@@ -3,6 +3,7 @@
    * The same amount is already recorded. If someone else recorded it, this person's count is
    * its approval, not a second entry; if they recorded it themselves, someone else approves it.
    */
+  import { showDate } from '../../../shared/dates';
   import { onMount } from 'svelte';
   import { kwacha, type Entry } from '../../../shared/finance';
   import { confirmIdentity, secondsSinceSignIn } from '../../lib/auth';
@@ -32,13 +33,7 @@
   let busy = $state(false);
   let error = $state('');
   const mine = $derived(found.createdBy === uid);
-  const day = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      timeZone: 'UTC',
-    });
+  const day = (d: string) => showDate(d, 'long');
 
   async function approve() {
     error = '';

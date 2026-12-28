@@ -86,7 +86,6 @@
 
 <style>
   .muted {
-    color: var(--c-muted);
     margin: 0 0 0.5rem;
   }
   .made {
@@ -107,10 +106,6 @@
   }
   .tag {
     margin-left: 0.4rem;
-    padding: 0.05rem 0.5rem;
-    border-radius: 999px;
-    background: var(--c-accent);
-    font-size: var(--text-sm);
     font-weight: 600;
   }
   .who {

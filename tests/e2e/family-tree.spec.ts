@@ -54,7 +54,7 @@ test('an usher builds a family tree from household roles and adds a grandparent'
   await add.getByLabel('Full name').fill('Moses Banda');
   await add.getByRole('button', { name: 'Add Moses Banda' }).click();
   await expect(tree.getByRole('group', { name: 'Parents' })).toContainText('Moses Banda');
-  await tree.getByRole('button', { name: '‹ Back to John Banda' }).click();
+  await tree.getByRole('button', { name: '← Back to John Banda' }).click();
   await expect(tree.getByRole('group', { name: 'Grandparents' })).toContainText('Moses Banda');
 
   const moses = (await readAll('people')).find((p) => p.data.name === 'Moses Banda')!;

@@ -181,7 +181,7 @@
 
   function say(t: string) {
     toast = t;
-    setTimeout(() => (toast = ''), 2500);
+    setTimeout(() => (toast = ''), 3000);
   }
 
   async function write(a: Asset, label: string) {
@@ -356,7 +356,7 @@
     Practical help people ask of the Deacons (setting up, repairs, transport, cleaning) comes under Care.
   </p>
 
-  {#if !ready}<Loading label="Opening the register…" />{/if}
+  {#if !ready}<Loading label="Opening the Register…" />{/if}
   {#each shown as a (a.id)}
     <article class="item" data-testid="asset">
       <div class="top">
@@ -655,29 +655,7 @@
     gap: 0.5rem;
     margin-top: 0.5rem;
   }
-  .small {
-    min-height: 40px;
-    padding: 0 0.75rem;
-  }
   .grow {
     flex: 1;
-  }
-  .muted {
-    color: var(--c-muted);
-    font-size: var(--text-sm);
-  }
-  .error {
-    color: var(--c-bad);
-  }
-  .toast {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: calc(72px + env(safe-area-inset-bottom));
-    z-index: 40;
-    padding: 0.6rem 1rem;
-    border-radius: var(--radius);
-    background: var(--c-text);
-    color: var(--c-bg);
   }
 </style>

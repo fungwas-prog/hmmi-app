@@ -208,9 +208,6 @@
     border-radius: var(--radius);
     background: var(--c-surface);
   }
-  .muted {
-    color: var(--c-muted);
-  }
   ul {
     list-style: none;
     margin: 0.5rem 0 0;

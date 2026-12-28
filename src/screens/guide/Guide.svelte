@@ -119,8 +119,4 @@
     border-radius: var(--radius);
     background: var(--c-accent);
   }
-  .muted {
-    color: var(--c-muted);
-    font-size: var(--text-sm);
-  }
 </style>

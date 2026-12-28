@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showDate } from '../../../shared/dates';
   import { listeners } from '../../lib/listeners';
   import { backTabs } from '../../lib/backTabs.svelte';
   import Icon from '../../lib/Icon.svelte';
@@ -146,15 +147,9 @@
 
   function say(t: string) {
     toast = t;
-    setTimeout(() => (toast = ''), 2500);
+    setTimeout(() => (toast = ''), 3000);
   }
-  const short = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      timeZone: 'UTC',
-    });
+  const short = (d: string) => showDate(d, 'dayY');
   const dates = (e: RosterEntry) =>
     !e.start && !e.end
       ? ''
@@ -392,16 +387,8 @@
     gap: 0.4rem;
     align-items: start;
   }
-  .small {
-    min-height: 40px;
-    padding: 0 0.75rem;
-  }
   .tag {
-    font-size: var(--text-sm);
-    padding: 0.05rem 0.5rem;
-    border-radius: 999px;
     margin-left: 0.25rem;
-    border: 1px solid currentColor;
   }
   .tag.current {
     color: var(--c-ok);
@@ -427,23 +414,6 @@
     height: 22px;
   }
   .muted {
-    color: var(--c-muted);
-    font-size: var(--text-sm);
     margin: 0.2rem 0;
-  }
-  .error {
-    color: var(--c-bad);
-  }
-  .toast {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: calc(72px + env(safe-area-inset-bottom));
-    z-index: 40;
-    max-width: calc(100% - 1.5rem);
-    padding: 0.6rem 1rem;
-    border-radius: var(--radius);
-    background: var(--c-text);
-    color: var(--c-bg);
   }
 </style>

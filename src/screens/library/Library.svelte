@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showDate } from '../../../shared/dates';
   import { listeners } from '../../lib/listeners';
   import { backTabs } from '../../lib/backTabs.svelte';
   import EventPapers from './EventPapers.svelte';
@@ -63,14 +64,7 @@
 
   const found = $derived(searchNotes(notes, q, today));
   const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
-  const long = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    });
+  const long = (d: string) => showDate(d, 'dayWY');
   const lines = (t: string | null) =>
     (t ?? '')
       .split(/\n|(?:^|\s)•\s*/)
@@ -252,10 +246,6 @@
   }
   .tag {
     justify-self: start;
-    font-size: var(--text-sm);
-    padding: 0.05rem 0.5rem;
-    border-radius: 999px;
-    background: var(--c-accent);
   }
   .body {
     border-top: 1px solid var(--c-border);
@@ -281,8 +271,6 @@
     cursor: pointer;
   }
   .muted {
-    color: var(--c-muted);
-    font-size: var(--text-sm);
     margin: 0;
   }
 </style>

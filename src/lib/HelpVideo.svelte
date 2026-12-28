@@ -101,7 +101,5 @@
   }
   .muted {
     margin: 0;
-    color: var(--c-muted);
-    font-size: var(--text-sm);
   }
 </style>

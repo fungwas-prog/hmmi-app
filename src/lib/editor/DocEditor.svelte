@@ -375,11 +375,4 @@
     height: 0;
     pointer-events: none;
   }
-  .error {
-    color: var(--c-bad);
-  }
-  .muted {
-    color: var(--c-muted);
-    font-size: var(--text-sm);
-  }
 </style>

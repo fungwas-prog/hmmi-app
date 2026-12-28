@@ -87,6 +87,5 @@
   }
   .error {
     margin: 0;
-    color: var(--c-bad);
   }
 </style>

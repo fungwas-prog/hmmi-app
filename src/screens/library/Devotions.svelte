@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showDate } from '../../../shared/dates';
   import { listeners } from '../../lib/listeners';
   import Loading from '../../lib/Loading.svelte';
   import Icon from '../../lib/Icon.svelte';
@@ -55,13 +56,7 @@
   const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null);
   const monthName = (m: string) =>
     new Date(`${m}-15T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-  const long = (d: string) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      timeZone: 'UTC',
-    });
+  const long = (d: string) => showDate(d, 'long');
   const shown = $derived(
     days
       .filter((d) => elder || d.date <= today)
@@ -71,7 +66,7 @@
 
   function say(t: string) {
     toast = t;
-    setTimeout(() => (toast = ''), 2500);
+    setTimeout(() => (toast = ''), 3000);
   }
 
   $effect(() => {
@@ -409,19 +404,11 @@
   }
   .tag {
     margin-left: 0.4rem;
-    font-size: var(--text-sm);
-    padding: 0.05rem 0.5rem;
-    border-radius: 999px;
-    background: var(--c-accent);
   }
   .acts {
     display: flex;
     gap: 0.5rem;
     margin-top: 0.4rem;
-  }
-  .small {
-    min-height: 40px;
-    padding: 0 0.9rem;
   }
   .no {
     color: var(--c-bad);
@@ -442,19 +429,6 @@
     border-radius: var(--radius);
   }
   .muted {
-    color: var(--c-muted);
-    font-size: var(--text-sm);
     margin: 0;
-  }
-  .toast {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: calc(72px + env(safe-area-inset-bottom));
-    z-index: 40;
-    padding: 0.6rem 1rem;
-    border-radius: var(--radius);
-    background: var(--c-text);
-    color: var(--c-bg);
   }
 </style>

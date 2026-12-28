@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showDate } from '../../../shared/dates';
   import Loading from '../../lib/Loading.svelte';
   /**
    * Approvals: requests for church money, approved by the church's rules (shared/approvals.ts).
@@ -74,16 +75,13 @@
   ];
   const of = (st: ExpenseRequest['status']) => data.requests.filter((r) => r.status === st);
   const total = (rs: ExpenseRequest[]) => rs.reduce((a, r) => a + r.amount, 0);
-  const short = (d: string | null) =>
-    d
-      ? new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
-      : '';
+  const short = (d: string | null) => (d ? showDate(d) : '');
   // Nothing goes ahead before the money is there.
   const short_ = (r: ExpenseRequest) => decider && r.status === 'submitted' && r.amount > free;
 
   function say(t: string) {
     toast = t;
-    setTimeout(() => (toast = ''), 3500);
+    setTimeout(() => (toast = ''), 3000);
   }
 
   async function ask(e: SubmitEvent) {
@@ -199,7 +197,7 @@
   <MoneyIn />
 
   {#if !data.ready}
-    <Loading label="Loading requests…" />
+    <Loading label="Opening the requests…" />
   {/if}
 
   {#if data.ready && !decider && !data.requests.length}
@@ -632,25 +630,7 @@
   .foot {
     font-size: var(--text-sm);
   }
-  .muted {
-    color: var(--c-muted);
-  }
   .error {
-    color: var(--c-bad);
     margin: 0;
-  }
-  .small {
-    min-height: 40px;
-  }
-  .toast {
-    position: fixed;
-    left: 50%;
-    bottom: calc(var(--nav-h, 64px) + 1rem);
-    transform: translateX(-50%);
-    background: var(--c-text);
-    color: var(--c-surface);
-    padding: 0.6rem 1rem;
-    border-radius: 999px;
-    z-index: 50;
   }
 </style>

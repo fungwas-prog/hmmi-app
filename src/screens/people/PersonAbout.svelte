@@ -173,7 +173,5 @@
   .hint,
   .muted {
     margin: 0.5rem 0 0;
-    color: var(--c-muted);
-    font-size: var(--text-sm);
   }
 </style>

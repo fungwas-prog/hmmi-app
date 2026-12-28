@@ -634,7 +634,6 @@
     border-radius: var(--radius);
     background: var(--c-surface);
     border: 1px solid var(--c-bad);
-    color: var(--c-bad);
     box-shadow: var(--shadow-md);
   }
   .days button.on {
@@ -658,23 +657,8 @@
     gap: 0.5rem;
     margin-top: 0.75rem;
   }
-  .muted {
-    color: var(--c-muted);
-    font-size: var(--text-sm);
-  }
   .small {
     font-size: 0.85rem;
-  }
-  .toast {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: calc(72px + env(safe-area-inset-bottom));
-    z-index: 20;
-    padding: 0.6rem 1rem;
-    border-radius: var(--radius);
-    background: var(--c-text);
-    color: var(--c-bg);
   }
   .viewas {
     display: flex;

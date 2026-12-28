@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showDate } from '../../../shared/dates';
   import { listeners } from '../../lib/listeners';
   import Icon from '../../lib/Icon.svelte';
   /** Home's Today card: today's service (or the next one this week) and who is on duty. Elders keep the rota. */
@@ -22,15 +23,7 @@
   const svcStops = listeners();
 
   const services = $derived(nextServices(meetings, today));
-  const when = (d: string) =>
-    d === today
-      ? 'Today'
-      : new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {
-          weekday: 'long',
-          day: 'numeric',
-          month: 'short',
-          timeZone: 'UTC',
-        });
+  const when = (d: string) => (d === today ? 'Today' : showDate(d, 'dayW'));
 
   void getDb().then((db) =>
     stops.push(
@@ -205,7 +198,6 @@
     margin: 0;
   }
   .muted {
-    color: var(--c-muted);
     margin: 0;
   }
   .link {

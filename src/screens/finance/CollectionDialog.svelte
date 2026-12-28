@@ -152,7 +152,4 @@
     color: var(--c-muted);
     font-size: var(--text-sm);
   }
-  .error {
-    color: var(--c-bad);
-  }
 </style>

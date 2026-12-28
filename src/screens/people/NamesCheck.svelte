@@ -133,8 +133,6 @@
   }
   .tag {
     font-size: 0.75rem;
-    padding: 0.05rem 0.5rem;
-    border-radius: 999px;
     background: var(--c-bg);
     color: var(--c-muted);
     border: 1px solid var(--c-border);

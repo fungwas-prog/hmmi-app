@@ -225,8 +225,6 @@
   .tag {
     font-size: 0.78rem;
     font-weight: 600;
-    padding: 0.1rem 0.5rem;
-    border-radius: 999px;
     background: color-mix(in srgb, var(--c-wait) 15%, var(--c-surface));
     color: var(--c-wait);
   }
@@ -237,8 +235,6 @@
   .meta,
   .muted {
     margin: 0;
-    font-size: var(--text-sm);
-    color: var(--c-muted);
   }
   .bar {
     height: 6px;
@@ -254,11 +250,5 @@
   .buttons {
     display: flex;
     gap: 0.4rem;
-  }
-  .error {
-    color: var(--c-bad);
-  }
-  .small {
-    min-height: 40px;
   }
 </style>

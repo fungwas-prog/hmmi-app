@@ -57,7 +57,7 @@
 
   function say(t: string) {
     toast = t;
-    setTimeout(() => (toast = ''), 2500);
+    setTimeout(() => (toast = ''), 3000);
   }
   async function favourite() {
     say((await prefs.toggleFavourite(entry.key)) ? 'Added to favourites' : 'Removed from favourites');
@@ -283,16 +283,5 @@
     color: var(--c-brand);
     font-weight: 600;
     padding: 0;
-  }
-  .toast {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: calc(72px + env(safe-area-inset-bottom));
-    z-index: 20;
-    padding: 0.6rem 1rem;
-    border-radius: var(--radius);
-    background: var(--c-text);
-    color: var(--c-bg);
   }
 </style>

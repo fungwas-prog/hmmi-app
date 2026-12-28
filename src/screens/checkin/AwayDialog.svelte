@@ -116,7 +116,6 @@
     border-radius: var(--radius);
   }
   .error {
-    color: var(--c-bad);
     margin: 0.5rem 0 0;
   }
   .actions {

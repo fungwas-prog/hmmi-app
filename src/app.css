@@ -169,6 +169,56 @@ button {
 }
 
 /*
+ * One look for the pieces every screen uses, defined here once: a small button, a grey note,
+ * an error, a status tag, and the message that pops up at the foot of the screen. A screen
+ * adds only what is its own (a margin, where it sits).
+ */
+.btn.small,
+.btn.sm {
+  min-height: var(--tap);
+  padding: 0.25rem 0.85rem;
+}
+.muted {
+  color: var(--c-muted);
+  font-size: var(--text-sm);
+}
+.error,
+.err {
+  color: var(--c-bad);
+}
+.tag {
+  font-size: var(--text-sm);
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  background: var(--c-accent);
+}
+.tag.ok {
+  background: var(--c-ok-bg);
+  color: var(--c-ok);
+}
+.tag.wait,
+.tag.warn {
+  background: color-mix(in srgb, var(--c-wait) 16%, var(--c-surface));
+  color: color-mix(in srgb, var(--c-wait) 70%, var(--c-text));
+}
+.tag.bad {
+  background: color-mix(in srgb, var(--c-bad) 14%, var(--c-surface));
+  color: var(--c-bad);
+}
+.toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(72px + env(safe-area-inset-bottom));
+  z-index: 40;
+  max-width: calc(100% - 1.5rem);
+  padding: 0.6rem 1rem;
+  border-radius: var(--radius);
+  background: var(--c-text);
+  color: var(--c-bg);
+}
+
+/*
  * Small buttons and text links keep their compact look, but the area that answers a
  * tap is never under 44 px high: an invisible layer reaches past the visible edge.
  */
