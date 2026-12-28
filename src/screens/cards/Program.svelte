@@ -6,17 +6,27 @@
    */
   import { onDestroy } from 'svelte';
   import HymnText from '../../lib/HymnText.svelte';
+  import { addDays, churchDate } from '../../../shared/attendance';
+  import WriteProgramme from './WriteProgramme.svelte';
   import { addMinutes, duration, hoursMinutes, program, type Card } from '../../../shared/cards';
   import type { CardsData } from '../../lib/data/cards.svelte';
   import type { Entry, Nav } from './nav';
 
   let { data, entries, nav, onback }: { data: CardsData; entries: Entry[]; nav: Nav; onback: () => void } = $props();
 
-  const events = $derived(entries.filter((e) => e.tree.cards.some((c) => c.type === 'program')));
+  // Events with a programme, and those whose programme this person may write.
+  const events = $derived(
+    entries.filter((e) => e.tree.cards.some((c) => c.type === 'program') || (e.plan.kind === 'event' && e.access.edit)),
+  );
   let pick = $state(sessionStorage.getItem('hmmi:prog-event') ?? '');
   const e = $derived(events.find((x) => x.plan.id === pick) ?? events[0]);
   const p = $derived(e ? program(e.tree) : null);
   const live = $derived(!!e && (e.access.program || e.access.edit));
+  // The timer is for the day itself (and the morning after an overnight): a tap days before,
+  // while the programme is being written, starts nothing.
+  const today = churchDate(Date.now());
+  const onDay = $derived(!!e && !!e.plan.date && (e.plan.date === today || addDays(e.plan.date, 1) === today));
+  let writing = $state(false);
   let team = $state(true);
   let hide = $state(false);
   let setTimes = $state(false);
@@ -57,7 +67,7 @@
     if (on) {
       const ix = p!.items.findIndex((i) => i.id === id);
       const nx = p!.items.slice(ix + 1).find((i) => !i.done);
-      if (nx) upd(nx.id, (x) => (x.d.startedAt = Date.now()));
+      if (nx && onDay) upd(nx.id, (x) => (x.d.startedAt = Date.now()));
     }
   }
   function setTime(id: string, start: string, mins: string) {
@@ -143,9 +153,7 @@
 </div>
 
 {#if !e || !p}
-  <p class="empty">
-    No programme items yet. Add cards of type “Programme item” under an event, with their times and who is leading.
-  </p>
+  <p class="empty">No programme yet. It is written on an event: start an event in the Planner first.</p>
 {:else}
   <div class="noprint" style="display:flex;justify-content:flex-end">
     <button type="button" class="btn sm" aria-expanded={!hide} onclick={() => (hide = !hide)}>
@@ -177,6 +185,14 @@
         <input type="checkbox" bind:checked={team} />Include the serving team (ushers, security, translators)
       </label>
       {#if e.access.edit}
+        <details class="drawer" bind:open={writing} data-testid="write-programme">
+          <summary>{p.items.length ? 'Add items by typing them' : 'Write the programme'}</summary>
+          <div>
+            {#key e.plan.id}<WriteProgramme {data} {e} onadded={() => (writing = false)} />{/key}
+          </div>
+        </details>
+      {/if}
+      {#if e.access.edit && p.items.length}
         <details class="drawer" bind:open={setTimes}>
           <summary>Set times</summary>
           <div>
@@ -279,7 +295,9 @@
             {running.started ? (running.mins ? (left! >= 0 ? 'left' : 'over time') : 'running') : 'allocated'}
           </small>
         </div>
-        {#if live}
+        {#if live && !onDay}
+          <small class="muted">The timer can be started on the day.</small>
+        {:else if live}
           <div class="pcd-acts">
             {#if !running.started}
               <button type="button" class="btn sm" onclick={() => upd(running.id, (x) => (x.d.startedAt = Date.now()))}>

@@ -141,3 +141,117 @@ export function program(tree: Tree): {
     total: items.reduce((a, i) => a + i.mins, 0),
   };
 }
+
+// ---- A programme typed as lines ("19:00 - 20:00 Opening remarks - Br. Phiri") ---------------------
+
+export interface TypedItem {
+  title: string;
+  /** "HH:MM", or '' where the line does not say. */
+  start: string;
+  end: string;
+  mins: number;
+  /** Who leads it, then who helps, as typed. */
+  names: string[];
+}
+
+const CLOCK = String.raw`(\d{1,2})(?:[:.h](\d{2}))?\s*(am|pm|hrs?)?`;
+function clockOf(h: string, m: string | undefined, half: string | undefined): string {
+  let hh = +h;
+  const mm = m ? +m : 0;
+  const ap = (half ?? '').toLowerCase();
+  if (ap === 'pm' && hh < 12) hh += 12;
+  if (ap === 'am' && hh === 12) hh = 0;
+  if (hh > 23 || mm > 59) return '';
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+/**
+ * Reads a programme typed or pasted as lines, one item a line, the way it is written on paper:
+ *
+ *   19:00 - 20:00 Opening remarks - Br. Phiri
+ *   Praise and worship until 23:10 - Ruth, Prudence
+ *   Testimonies (20 min)
+ *
+ * A line may give a start and an end, a start alone (at its beginning), an end alone ("until
+ * 23:10", "to 23:10"), or minutes. Names come after the last " - " or " by ". Numbering and
+ * bullets at the start of a line are dropped. A line with no name left is passed over.
+ */
+export function parseProgramme(text: string): TypedItem[] {
+  const out: TypedItem[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    let line = raw
+      .replace(/[–—]/g, '-')
+      .replace(/^\s*(?:[-*•·]|\d{1,2}[.)](?!\d))\s*/, '')
+      .trim();
+    if (!line) continue;
+    let start = '';
+    let end = '';
+    let mins = 0;
+    // "(20 min)", "20 minutes", "1 h 30"
+    line = line.replace(/\(?\b(?:(\d{1,2})\s*h(?:ours?|rs?)?\s*)?(\d{1,3})\s*min(?:ute)?s?\b\.?\)?/i, (_, h, m) => {
+      mins = (h ? +h * 60 : 0) + +m;
+      return ' ';
+    });
+    // "19:00 - 20:00", "7pm to 8pm"
+    const range = new RegExp(String.raw`\b${CLOCK}\s*(?:-|to|till|until)\s*${CLOCK}(?=\s|$|[),.;:-])`, 'i');
+    const r = range.exec(line);
+    const timed = (m: RegExpExecArray, at: number) => !!m[at + 1] || !!m[at + 2];
+    if (r && (timed(r, 1) || timed(r, 4))) {
+      start = clockOf(r[1]!, r[2], r[3] || (/^(am|pm)$/i.test(r[6] ?? '') && !r[2] ? r[6] : undefined));
+      end = clockOf(r[4]!, r[5], r[6]);
+      if (start && end) line = `${line.slice(0, r.index)} ${line.slice(r.index + r[0].length)}`;
+      else start = end = '';
+    }
+    if (!end) {
+      // "until 23:10", "ends 23:10", "to 23:10"
+      const u = new RegExp(String.raw`(?:\b(?:until|till|to|ends?(?:\s+at)?)|-)\s*${CLOCK}(?=\s|$|[),.;:-])`, 'i').exec(
+        line,
+      );
+      if (u && (u[2] || u[3])) {
+        const t = clockOf(u[1]!, u[2], u[3]);
+        if (t) {
+          end = t;
+          line = `${line.slice(0, u.index)} ${line.slice(u.index + u[0].length)}`;
+        }
+      }
+    }
+    if (!start) {
+      // A time the line begins with: when it starts.
+      const s = new RegExp(String.raw`^\s*(?:at\s+)?${CLOCK}(?=\s|$|[),.;:-])`, 'i').exec(line);
+      if (s && (s[2] || s[3])) {
+        const t = clockOf(s[1]!, s[2], s[3]);
+        if (t) {
+          start = t;
+          line = line.slice(s[0].length);
+        }
+      }
+    }
+    line = line.replace(/^[\s,;:.-]+|[\s,;:.-]+$/g, '').replace(/\s+/g, ' ');
+    // Who: after the last " - " or " by ".
+    let names: string[] = [];
+    const cut = Math.max(line.lastIndexOf(' - '), line.toLowerCase().lastIndexOf(' by '));
+    if (cut > 0) {
+      const who = line.slice(cut).replace(/^\s*(?:-|by)\s*/i, '');
+      names = who
+        .split(/\s*(?:,|;|&|\/|\band\b)\s*/i)
+        .map((n) => n.trim())
+        .filter(Boolean)
+        .slice(0, 8);
+      line = line.slice(0, cut).trim();
+    }
+    const title = line.replace(/^[\s,;:.-]+|[\s,;:.-]+$/g, '').slice(0, 200);
+    if (!title) continue;
+    out.push({ title, start, end, mins: start && end ? 0 : mins, names });
+  }
+  return out.slice(0, 60);
+}
+
+/**
+ * The times typed items would have, each starting where the one before ends (the first at the
+ * event's own start), as the programme will show them.
+ */
+export function typedTimes(items: readonly TypedItem[], hours: { start: string | null; end: string | null }) {
+  const cards = items.map((it, i) => ({ id: String(i), time: it.start || null, d: { end: it.end, mins: it.mins } }));
+  const at = programTimes(cards as unknown as Card[], hours);
+  return items.map((_, i) => at.get(String(i)) ?? { start: '', end: '' });
+}

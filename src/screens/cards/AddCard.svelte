@@ -7,6 +7,7 @@
     key,
     defType,
     into = '',
+    next = false,
     roll,
     onadd,
   }: {
@@ -14,6 +15,8 @@
     defType: CardType;
     /** The card it goes in, said on the button where it is not plain. */
     into?: string;
+    /** On a programme item: what is added is the item that follows it. */
+    next?: boolean;
     roll: Map<string, { name: string; phone: string | null }>;
     onadd: (title: string, type: CardType, personId: string | null) => void;
   } = $props();
@@ -66,7 +69,7 @@
 <div class="addrow">
   {#if !adding}
     <button type="button" class="btn sm dashed addto" onclick={start}>
-      <span>{into ? `+ Add to ${into}` : '+ Add card'}</span>
+      <span>{next ? '+ Add the next item' : into ? `+ Add to ${into}` : '+ Add card'}</span>
     </button>
   {:else}
     {#if isPerson}
@@ -85,7 +88,7 @@
         id="add-{key}"
         type="text"
         bind:value={title}
-        placeholder="Genset"
+        placeholder={next || defType === 'program' ? 'Praise and worship' : 'Genset'}
         aria-label="New card name"
         maxlength="200"
         oninput={guess}

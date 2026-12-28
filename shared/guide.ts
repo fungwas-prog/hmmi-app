@@ -150,6 +150,8 @@ export const GUIDE: GuideTopic[] = [
       'Want someone’s answer before counting on them? On the card’s Details, tick “Ask them first”: they are asked “Can you take this on?” under My jobs, and a No shows on the card as Declined.',
       'Options has more: Budget (each part’s cost, what is paid, what is left), Check on jobs (one WhatsApp message to each person asking “On track, or stuck?”) and Programme. On the night the Programme shows the item now, the next one, a countdown, and when the night will end at this rate; each item keeps how long it took.',
       'After the event, its Details asks three questions: what worked, what did not, what to do differently. “Use this again” copies the event for a new date with the same cards and people, nothing ticked or paid, its dates moved, and what was learned shown at the top.',
+      'To write a programme quickly: Options, Programme, then “Write the programme”. Type or paste it one item a line, the way it is on paper: “19:00 - 20:00 Opening remarks - Br. Phiri”, or “Praise and worship until 20:30 - Ruth, Prudence”, or “First speaker (40 min)”. You see what will be added, with the times running on, before you add it.',
+      'On a programme item, “+ Add the next item” adds the item that follows it. Items sit one after another under “Order of service”, never inside each other: that is what lets each start when the one before ends.',
     ],
   },
   {

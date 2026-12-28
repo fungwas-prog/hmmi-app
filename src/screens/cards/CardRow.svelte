@@ -46,6 +46,12 @@
     void data.add(plan, id, title, type, personId ? { d: { personId } } : {});
     if (!isOpen) nav.toggle(key);
   }
+  // A programme item's "+" adds the item that comes next (after it), never one inside it:
+  // items inside one another have no order of their own, and their times do not run on.
+  const item = $derived(c.type === 'program');
+  function addNext(title: string, type: CardType, personId: string | null) {
+    void data.add(plan, c.parentId, title, type, personId ? { d: { personId } } : {}, c.id);
+  }
 </script>
 
 {#if !perm.see}
@@ -132,8 +138,16 @@
             <a class="btn sm btn-quiet" href="tel:+{phone}">Call</a>
             <a class="btn sm btn-quiet" href="https://wa.me/{phone}" target="_blank" rel="noopener">WhatsApp</a>
           {/if}
-          {#if may.full && (ks.length || c.type === 'general')}
-            <AddCard key={key.replace('/', '-')} defType="general" into={c.title} roll={data.roll} onadd={add} />
+          {#if may.full && item}
+            <AddCard key={key.replace('/', '-')} defType="program" next roll={data.roll} onadd={addNext} />
+          {:else if may.full && (ks.length || c.type === 'general')}
+            <AddCard
+              key={key.replace('/', '-')}
+              defType={c.role === 'programme' ? 'program' : 'general'}
+              into={c.title}
+              roll={data.roll}
+              onadd={add}
+            />
           {/if}
         </div>
       </div>

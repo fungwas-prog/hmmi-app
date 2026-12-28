@@ -515,3 +515,43 @@ describe('links to an event or a card', () => {
     expect(linkTarget('?tab=planner&plan=ev1&card=a/b')).toEqual({ plan: 'ev1', card: null });
   });
 });
+
+describe('a programme typed as lines', () => {
+  it('reads times, minutes and names the way they are written on paper', async () => {
+    const { parseProgramme, typedTimes } = await import('../../shared/cards');
+    const items = parseProgramme(
+      [
+        '1. 19:00 – 20:00 Opening remarks - Br. Phiri',
+        '• Spiritual motivation & Games until 21:00',
+        'First speaker to 22.55 by Elder Banda',
+        'Praise & worship (15 min) - Ruth, Prudence and Mirriam',
+        '',
+        '11:30pm Special guest',
+        'Main service & declaration of the new year - 00:50 - Apostle',
+        '7pm to 8pm Intercession',
+        '2nd speaker',
+        '   -   ',
+      ].join('\n'),
+    );
+    expect(items).toEqual([
+      { title: 'Opening remarks', start: '19:00', end: '20:00', mins: 0, names: ['Br. Phiri'] },
+      { title: 'Spiritual motivation & Games', start: '', end: '21:00', mins: 0, names: [] },
+      { title: 'First speaker', start: '', end: '22:55', mins: 0, names: ['Elder Banda'] },
+      { title: 'Praise & worship', start: '', end: '', mins: 15, names: ['Ruth', 'Prudence', 'Mirriam'] },
+      { title: 'Special guest', start: '23:30', end: '', mins: 0, names: [] },
+      { title: 'Main service & declaration of the new year', start: '', end: '00:50', mins: 0, names: ['Apostle'] },
+      { title: 'Intercession', start: '19:00', end: '20:00', mins: 0, names: [] },
+      { title: '2nd speaker', start: '', end: '', mins: 0, names: [] },
+    ]);
+    // Each starts where the one before ends; the first at the event's own start.
+    const t = typedTimes(items.slice(1, 6), { start: '20:00', end: '05:00' });
+    expect(t.map((x) => `${x.start}-${x.end}`)).toEqual([
+      '20:00-21:00',
+      '21:00-22:55',
+      '22:55-23:10',
+      // (When the guest ends is not said, so when the next begins cannot be told.)
+      '23:30-',
+      '-00:50',
+    ]);
+  });
+});

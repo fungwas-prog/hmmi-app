@@ -762,7 +762,9 @@
     </div>
   </details>
 
-  <h3>{ks.length ? 'Cards under this one' : 'No cards under this one yet'}</h3>
+  {#if ks.length || c.type !== 'program'}
+    <h3>{ks.length ? 'Cards under this one' : 'No cards under this one yet'}</h3>
+  {/if}
   {#each ks as k (k)}
     {@const x = tree.byId.get(k)!}
     {@const st = stateOf(x, tree, today)}
@@ -772,12 +774,24 @@
     </button>
   {/each}
   {#if full}
-    <AddCard
-      key="d-{id}"
-      defType={c.type === 'program' ? 'program' : 'general'}
-      roll={data.roll}
-      onadd={(title, type, pid) => void data.add(plan, id, title, type, pid ? { d: { personId: pid } } : {})}
-    />
+    {#if c.type === 'program'}
+      <!-- (The item that comes next: after this one, not inside it.) -->
+      <AddCard
+        key="d-{id}"
+        defType="program"
+        next
+        roll={data.roll}
+        onadd={(title, type, pid) =>
+          void data.add(plan, c.parentId, title, type, pid ? { d: { personId: pid } } : {}, c.id)}
+      />
+    {:else}
+      <AddCard
+        key="d-{id}"
+        defType={c.role === 'programme' ? 'program' : 'general'}
+        roll={data.roll}
+        onadd={(title, type, pid) => void data.add(plan, id, title, type, pid ? { d: { personId: pid } } : {})}
+      />
+    {/if}
   {/if}
 
   {#if access.edit}

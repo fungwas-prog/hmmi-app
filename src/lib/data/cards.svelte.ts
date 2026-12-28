@@ -560,10 +560,25 @@ export class CardsData {
     };
   }
 
-  async add(p: PlanDoc, parentId: string | null, title: string, type: CardType, extra: Partial<Card> = {}) {
+  async add(
+    p: PlanDoc,
+    parentId: string | null,
+    title: string,
+    type: CardType,
+    extra: Partial<Card> = {},
+    /** The card it comes straight after, among those of its parent (left out: at the end). */
+    afterId?: string,
+  ) {
     const tree = this.tree(p);
     const sibs = tree.kids(parentId ?? '');
-    const order = sibs.length ? (tree.byId.get(sibs[sibs.length - 1]!)!.order || 0) + 10 : 10;
+    let order = sibs.length ? (tree.byId.get(sibs[sibs.length - 1]!)!.order || 0) + 10 : 10;
+    const at = afterId ? sibs.indexOf(afterId) : -1;
+    if (at >= 0 && at < sibs.length - 1) {
+      // Between it and the one that follows.
+      const a = tree.byId.get(sibs[at]!)!.order || 0;
+      const b = tree.byId.get(sibs[at + 1]!)!.order || 0;
+      order = b > a ? (a + b) / 2 : a + 0.5;
+    }
     const id = crypto.randomUUID().replaceAll('-', '').slice(0, 16);
     const c: Card = {
       id,
@@ -589,6 +604,7 @@ export class CardsData {
       editIds: parentId ? editIdsFor(tree, parentId) : [],
       ...extra,
     };
+    order = c.order;
     // “Bulbs ×10”: ten of them (shown on the card, to change if it is not so).
     const count = type === 'purchase' && !c.d.qty ? qtyFromTitle(title) : null;
     if (count) c.d = { ...c.d, qty: count };
