@@ -448,7 +448,7 @@
   {:else}
     {#if ready}
       {#if assets.length}
-        <p class="muted">Nothing here.</p>
+        <Empty icon="deacons" title="Nothing here" />
       {:else}
         <Empty icon="deacons" title="No items yet">
           {#if can}<p>
@@ -501,7 +501,7 @@
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       <div class="actions">
         <button type="button" class="btn" onclick={() => (editing = null)}>Cancel</button>
-        <button class="btn btn-primary">Save</button>
+        <button class="btn btn-primary">Save item</button>
       </div>
     </form>
   </Modal>

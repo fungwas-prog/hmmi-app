@@ -4,6 +4,7 @@
    * past midnight), laid out as an order of service to print. On the night: a countdown for
    * the item running, a tick for each item done (with the time), and notes.
    */
+  import Empty from '../../lib/Empty.svelte';
   import { showDate } from '../../../shared/dates';
   import { onDestroy } from 'svelte';
   import HymnText from '../../lib/HymnText.svelte';
@@ -145,7 +146,9 @@
 </div>
 
 {#if !e || !p}
-  <p class="empty">No programme yet. It is written on an event: start an event in the Planner first.</p>
+  <Empty icon="programme" title="No programme yet">
+    <p>It is written on an event: start an event in the Planner first.</p>
+  </Empty>
 {:else}
   <div class="noprint" style="display:flex;justify-content:flex-end">
     <button type="button" class="btn sm" aria-expanded={!hide} onclick={() => (hide = !hide)}>

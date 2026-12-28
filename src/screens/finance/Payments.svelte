@@ -112,7 +112,7 @@
     Paid: {paid.length}{#if paid.length}
       · <span class="nb">{kwacha(total(paid))}</span>{/if}
   </h3>
-  {#if !paid.length}<p class="muted">Nothing has been paid yet.</p>{/if}
+  {#if !paid.length}<Empty icon="cash" title="Nothing has been paid yet" />{/if}
   {#each paid.slice(0, showPaid) as r (r.id)}
     <article class="req" data-testid="paid">
       <div class="top"><b>{r.purpose}</b><span class="amt">{kwacha(r.amount)}</span></div>

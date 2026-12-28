@@ -33,7 +33,7 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="actions">
       <button type="button" class="btn" onclick={() => onclose()}>Not now</button>
-      <button class="btn btn-primary" disabled={!phone.trim()}>Save</button>
+      <button class="btn btn-primary" disabled={!phone.trim()}>Save number</button>
     </div>
   </form>
 </Modal>

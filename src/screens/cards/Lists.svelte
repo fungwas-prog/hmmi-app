@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Lists across the planner: what to sort out (job by job, answered here), who needs transport, dates coming up, one person's cards. */
+  import Empty from '../../lib/Empty.svelte';
   import { linked } from '../../lib/cardLink';
   import Pills from './Pills.svelte';
   import Quick from './Quick.svelte';
@@ -175,7 +176,9 @@
 {:else if kind === 'transport'}
   <h2 class="lhead">{moving.length ? `Transport and fuel: ${kwachaShort(moveTotal)}` : 'No transport needed yet'}</h2>
   {#if !moving.length}
-    <p class="empty">Nobody is marked as needing transport money, and no hire has fuel or transport costs.</p>
+    <Empty icon="travel" title="No transport to arrange">
+      <p>Nobody is marked as needing transport money, and no hire has fuel or transport costs.</p>
+    </Empty>
   {/if}
   {#each moving as r (r.e.plan.id + r.c.id)}
     {@render row(

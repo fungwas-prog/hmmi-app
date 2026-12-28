@@ -217,7 +217,7 @@
         <span class="grow"></span>
       {/if}
       <button type="button" class="btn" onclick={onclose}>Cancel</button>
-      <button class="btn btn-primary" disabled={busy}>Save</button>
+      <button class="btn btn-primary" disabled={busy}>Save {TITLE[kind].toLowerCase()}</button>
     </div>
   </form>
 </Modal>

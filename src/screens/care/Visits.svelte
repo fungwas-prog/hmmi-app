@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Empty from '../../lib/Empty.svelte';
   import { showDate } from '../../../shared/dates';
   import { awayOn, type Away } from '../../../shared/away';
   import { loadAway } from '../../lib/data/away';
@@ -219,7 +220,7 @@
         <button class="btn small" onclick={() => openPlan(t)}>Plan visit / call</button>
       </div>
     {:else}
-      {#if visits.ready}<p class="muted">Nobody waiting for a visit.</p>{/if}
+      {#if visits.ready}<Empty icon="check" title="Nobody is waiting for a visit" />{/if}
     {/each}
   </section>
 
@@ -339,7 +340,7 @@
       <label class="stack">How it went <textarea bind:value={feedback} rows="3" maxlength="1000"></textarea></label>
       <div class="actions">
         <button type="button" class="btn" onclick={() => (closing = null)}>Cancel</button>
-        <button class="btn btn-primary">Save</button>
+        <button class="btn btn-primary">Save feedback</button>
       </div>
     </form>
   </Modal>

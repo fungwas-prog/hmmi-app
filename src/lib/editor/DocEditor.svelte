@@ -246,7 +246,7 @@
       <p class="muted">Leave it empty to remove the link.</p>
       <div class="actions">
         <button type="button" class="btn" onclick={() => (linking = false)}>Cancel</button>
-        <button class="btn btn-primary">Save</button>
+        <button class="btn btn-primary">Save link</button>
       </div>
     </form>
   </Modal>

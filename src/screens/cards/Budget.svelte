@@ -1,5 +1,6 @@
 <script lang="ts">
   /** An event's or project's money on one page: each part's cost, what is paid and what is left. */
+  import Empty from '../../lib/Empty.svelte';
   import { kwachaShort } from '../../../shared/cards';
   import type { Entry, Nav } from './nav';
 
@@ -31,7 +32,7 @@
   </div>
 {/if}
 {#if !e || !t}
-  <p class="empty">No card has a cost yet.</p>
+  <Empty icon="cash" title="No card has a cost yet" />
 {:else}
   <div class="sum" data-testid="budget-total">
     <div><span>Planned</span><b>{kwachaShort(t.cost)}</b></div>

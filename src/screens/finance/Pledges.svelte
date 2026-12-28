@@ -181,7 +181,7 @@
       <label class="stack">Amount promised (K) <input bind:value={editAmount} inputmode="decimal" /></label>
       <div class="actions">
         <button type="button" class="btn" onclick={() => (editing = null)}>Cancel</button>
-        <button class="btn btn-primary">Save</button>
+        <button class="btn btn-primary">Save pledge</button>
       </div>
     </form>
   </Modal>

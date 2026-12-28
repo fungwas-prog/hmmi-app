@@ -64,7 +64,7 @@
               aria-label="Phone number for {p.name}"
               bind:value={typed[p.id]}
             />
-            <button class="btn" disabled={!typed[p.id]?.trim()} aria-label="Save {p.name}'s number">Save</button>
+            <button class="btn" disabled={!typed[p.id]?.trim()} aria-label="Save {p.name}'s number">Save number</button>
           {/if}
         </form>
         {#if wrong === p.id}<p class="error" role="alert">That number looks too short. Check it and try again.</p>{/if}

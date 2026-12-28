@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Empty from '../../lib/Empty.svelte';
   import { showDate } from '../../../shared/dates';
   import Icon from '../../lib/Icon.svelte';
   import { addDays, churchDate, weekNum, weekStart } from '../../../shared/attendance';
@@ -301,7 +302,7 @@
         {/each}
       </ul>
     {:else}
-      <p class="muted">No entries.</p>
+      <Empty icon="receipt" title="No entries this week" />
     {/if}
     <p class="muted">
       Entries are never deleted. A second Treasurer, an Elder, or someone named as counting or verifying a collection

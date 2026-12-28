@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Empty from '../../lib/Empty.svelte';
   import { backTabs } from '../../lib/backTabs.svelte';
   import Loading from '../../lib/Loading.svelte';
   import type { SyncEngine } from '../../lib/sync/engine';
@@ -195,7 +196,7 @@
           </button>
         </li>
       {:else}
-        <li class="empty">No families yet. Create the first one above.</li>
+        <li class="empty"><Empty icon="people" title="No families yet"><p>Create the first one above.</p></Empty></li>
       {/each}
     </ul>
   {/if}

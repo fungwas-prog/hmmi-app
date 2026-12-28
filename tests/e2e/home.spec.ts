@@ -188,7 +188,7 @@ test('birthdays: day and month for everyone, a greeting for ushers, and members 
   await expect(mo.getByRole('link', { name: 'Greet' })).toHaveCount(0);
   await mo.getByRole('combobox', { name: 'Day' }).selectOption('14');
   await mo.getByRole('combobox', { name: 'Month' }).selectOption({ label: 'March' });
-  await mo.getByRole('button', { name: 'Save', exact: true }).click();
+  await mo.getByRole('button', { name: 'Save birthday' }).click();
   await expect(mo.getByText('When is your birthday?')).toHaveCount(0);
   await expect
     .poll(async () => (await readAll('birthdays')).find((d) => d.id === 'p-mo')?.data)

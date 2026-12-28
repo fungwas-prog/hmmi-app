@@ -4,6 +4,7 @@
    * their jobs. Those with the app are told there; the rest get one WhatsApp message. An
    * answer given here goes on every card of theirs.
    */
+  import Empty from '../../lib/Empty.svelte';
   import { linked } from '../../lib/cardLink';
   import { churchDate } from '../../../shared/attendance';
   import { askText, asks, normName, waNumber, type Ask, type Card } from '../../../shared/cards';
@@ -141,7 +142,7 @@
 {/snippet}
 
 {#if !x}
-  <p class="empty">Nobody is on a card that asks whether they are coming.</p>
+  <Empty icon="team" title="Nobody to ask yet"><p>Nobody is on a card that asks whether they are coming.</p></Empty>
 {:else}
   {#if inApp.length}
     <div class="actbox">

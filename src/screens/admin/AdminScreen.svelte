@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Empty from '../../lib/Empty.svelte';
   import { listeners } from '../../lib/listeners';
   import { backTabs } from '../../lib/backTabs.svelte';
   import Icon from '../../lib/Icon.svelte';
@@ -401,7 +402,7 @@
     <section class="panel" aria-labelledby="err-title" hidden={part !== 'checks'}>
       <h3 id="err-title">Error log ({errors.length})</h3>
       {#if !errors.length}
-        <p class="muted">No problems reported from members' phones.</p>
+        <Empty icon="check" title="No problems reported"><p>Problems on members’ phones show here.</p></Empty>
       {:else}
         <ul class="errors">
           {#each errors as e (e.id)}

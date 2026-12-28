@@ -153,7 +153,7 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="actions">
       <button type="button" class="btn" onclick={() => onclose()}>Cancel</button>
-      <button class="btn btn-primary" disabled={busy}>Save</button>
+      <button class="btn btn-primary" disabled={busy}>Save person</button>
     </div>
   </form>
 </Modal>

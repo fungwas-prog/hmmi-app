@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Empty from '../../lib/Empty.svelte';
   import { backTabs } from '../../lib/backTabs.svelte';
   import { here } from '../../lib/device';
   import { onDestroy, untrack } from 'svelte';
@@ -284,7 +285,7 @@
           {/each}
         </ul>
       {:else}
-        <p class="msg">No favourites yet. Open a hymn and tap ☆ Add to favourites.</p>
+        <Empty icon="star" title="No favourites yet"><p>Open a hymn and tap ☆ Add to favourites.</p></Empty>
       {/if}
     {:else if topic}
       <button class="btn back" onclick={() => (topic = null)}>‹ All topics</button>

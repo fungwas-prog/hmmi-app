@@ -230,7 +230,8 @@
   align-items: center;
 }
 .cards .pill {
-  font-size: 0.8rem;
+  /* (The same size as a status tag anywhere else in the app.) */
+  font-size: var(--text-sm);
   line-height: 1.4;
   padding: 0.1rem 0.55rem;
   border-radius: 999px;

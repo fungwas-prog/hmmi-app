@@ -3,6 +3,7 @@
    * How each person's jobs are going: everyone with a card still to do, their cards, and one
    * WhatsApp message asking "On track, or stuck?". Nothing is sent until the button is tapped.
    */
+  import Empty from '../../lib/Empty.svelte';
   import { linked } from '../../lib/cardLink';
   import { churchDate } from '../../../shared/attendance';
   import { checkText, longDate, owners, waNumber } from '../../../shared/cards';
@@ -39,7 +40,7 @@
   </div>
 {/if}
 {#if !e || !list.length}
-  <p class="empty">Nobody has a card still to do.</p>
+  <Empty icon="check" title="Nobody has a card still to do" />
 {:else}
   <p class="muted">
     One message to each person lists their jobs and asks “On track, or stuck?”. WhatsApp opens with it ready, for you to

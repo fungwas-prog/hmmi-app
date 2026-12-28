@@ -161,7 +161,7 @@
             </div>
           </article>
         {:else}
-          <p class="muted">Nothing here.</p>
+          <Empty icon="care" title="Nothing here" />
         {/each}
       {/if}
     </div>
