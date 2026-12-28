@@ -151,6 +151,8 @@
         <span class="tag bad">Voided{e.reviewNote ? `: ${e.reviewNote}` : ''}</span>
       {:else if e.createdBy === uid}
         <span class="tag wait">Waiting to be confirmed</span>
+        <!-- (A mistake seen straight away: whoever recorded it may void it while it still waits.) -->
+        <button class="btn small btn-quiet" onclick={() => ((voiding = e), (voidReason = ''))}>Void my entry…</button>
       {:else}
         <span class="tag wait">Waiting for you</span>
         {#if doubles(e).length}
@@ -303,8 +305,8 @@
     {/if}
     <p class="muted">
       Entries are never deleted. A second Treasurer, an Elder, or someone named as counting or verifying a collection
-      confirms each one; nobody confirms what they recorded. A second Treasurer may void one, with a reason; voided
-      entries are not counted.
+      confirms each one; nobody confirms what they recorded. While an entry still waits, the Treasurer who recorded it
+      or a second Treasurer may void it, with a reason; once confirmed it stays. Voided entries are not counted.
     </p>
   </section>
 </section>

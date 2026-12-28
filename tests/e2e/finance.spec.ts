@@ -104,6 +104,8 @@ test('the Treasury records receipts and a collection; a second Treasurer approve
   await expect(page.getByText('Waiting to be confirmed', { exact: true })).toHaveCount(4);
   await expect(page.getByRole('button', { name: '✓ Approve' })).toHaveCount(0);
   await expect.poll(async () => (await readAll('contributions')).length).toBe(4);
+  // Whoever recorded an entry may void it while it still waits (never approve it).
+  await expect(page.getByRole('button', { name: 'Void my entry…' })).toHaveCount(4);
 
   // A second Treasurer (an Admin) reviews them.
   const ctx = await browser.newContext({ baseURL: info.project.use.baseURL });

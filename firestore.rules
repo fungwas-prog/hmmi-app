@@ -403,7 +403,9 @@ service cloud.firestore {
         && changed().hasOnly(['status', 'reviewedBy', 'reviewedAt', 'reviewNote'])
         && (data().status == 'approved' ? optStr('reviewNote', 300) : str(data().get('reviewNote', ''), 300))
         && byMe('reviewedBy') && stampedNow('reviewedAt')
-        && resource.data.createdBy != uid();
+        // Nobody approves what they recorded; but while it still waits, whoever recorded it
+        // may void it themselves (a mistake seen straight away), with a reason like any void.
+        && (resource.data.createdBy != uid() || data().status == 'rejected');
 
       allow delete: if false;
     }

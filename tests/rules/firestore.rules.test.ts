@@ -780,6 +780,39 @@ describe('finance', () => {
     );
   });
 
+  it('lets whoever recorded an entry void it while it still waits, never approve it', async () => {
+    const seedOne = (id: string) =>
+      seed(`contributions/${id}`, { ...contribution('u-tr1', id), createdAt: Timestamp.now() });
+    const review = (uid: string, status: string, extra = {}) => ({
+      status,
+      reviewedBy: uid,
+      reviewedAt: serverTimestamp(),
+      ...extra,
+    });
+    await seedOne('R2026-OWN01');
+    const own = 'contributions/R2026-OWN01';
+    // Their own: not approved by them, not voided without a reason, not changed in any other way.
+    await assertFails(updateDoc(doc(treasurer(), own), review('u-tr1', 'approved')));
+    await assertFails(updateDoc(doc(treasurer(), own), review('u-tr1', 'rejected')));
+    await assertFails(
+      updateDoc(doc(treasurer(), own), { ...review('u-tr1', 'rejected', { reviewNote: 'x' }), amount: 1 }),
+    );
+    await assertFails(updateDoc(doc(treasurer(), own), review('u-tr2', 'rejected', { reviewNote: 'Wrong amount' })));
+    await assertSucceeds(updateDoc(doc(treasurer(), own), review('u-tr1', 'rejected', { reviewNote: 'Wrong amount' })));
+    // Once voided (or confirmed) it stays as it is.
+    await assertFails(updateDoc(doc(treasurer(), own), review('u-tr1', 'rejected', { reviewNote: 'Again' })));
+    await seedOne('R2026-OWN02');
+    await assertSucceeds(updateDoc(doc(treasurer2(), 'contributions/R2026-OWN02'), review('u-tr2', 'approved')));
+    await assertFails(
+      updateDoc(doc(treasurer(), 'contributions/R2026-OWN02'), review('u-tr1', 'rejected', { reviewNote: 'Too late' })),
+    );
+    // Someone who is not a Treasurer voids nothing.
+    await seedOne('R2026-OWN03');
+    await assertFails(
+      updateDoc(doc(elder(), 'contributions/R2026-OWN03'), review('u-elder', 'rejected', { reviewNote: 'No' })),
+    );
+  });
+
   it('never deletes a contribution', async () => {
     await seed('contributions/R2026-DEL01', { status: 'pending' });
     await assertFails(deleteDoc(doc(admin(), 'contributions/R2026-DEL01')));

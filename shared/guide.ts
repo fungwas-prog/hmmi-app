@@ -237,6 +237,7 @@ export const GUIDE: GuideTopic[] = [
       'Payments: requests that are approved and waiting to be paid. Pay one only when the cash is there, with the method and reference. You never pay your own request.',
       'Pledges: + Pledge records a promise to give. A receipt recorded “Towards a pledge” counts against it once the receipt is confirmed.',
       'A gift for a project: choose it under “For a project”, or start a new one there (with its Project lead). Once the gift is confirmed, the project shows it.',
+      'Entered something wrong? While your entry is still waiting to be confirmed, tap “Void my entry…” on it, give the reason, and enter it again correctly. Once it is confirmed it stays; a voided entry is kept on record but not counted.',
     ],
   },
   {
