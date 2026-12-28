@@ -46,8 +46,10 @@
   });
   const who = $derived(items.map((it) => it.names.map((n) => byName(n))));
 
+  // (Until the event's cards have arrived, where its programme is kept is not known.)
+  const ready = $derived(!!data.loaded[e.plan.id]);
   async function add() {
-    if (!items.length || busy) return;
+    if (!items.length || busy || !ready) return;
     busy = true;
     said = '';
     const sibs = e.tree.kids(home?.id ?? '');
@@ -120,8 +122,12 @@
       ✓ is a person on the church roll (they see it in “My jobs”). A name without ✓ is kept as typed: check its
       spelling, or leave it for a guest.
     </p>
-    <button type="button" class="btn btn-primary" disabled={busy} onclick={add}>
-      {busy ? 'Adding…' : `Add ${items.length} ${items.length === 1 ? 'item' : 'items'} to the programme`}
+    <button type="button" class="btn btn-primary" disabled={busy || !ready} onclick={add}>
+      {!ready
+        ? 'Opening the event…'
+        : busy
+          ? 'Adding…'
+          : `Add ${items.length} ${items.length === 1 ? 'item' : 'items'} to the programme`}
     </button>
   {/if}
   {#if said}<div class="hint ok" role="status">{said}</div>{/if}
