@@ -392,9 +392,10 @@
       <h3 class="pteam">Serving team</h3>
       {#each p.teams as t (t.title)}
         <p class="pgroup"><strong>{t.title}</strong>{t.lead ? `  (in charge: ${t.lead})` : ''}</p>
-        <ul class="pmembers">
-          {#each t.members as m (m.name)}<li>{m.name}{m.extra ? ` — ${m.extra}` : ''}</li>{/each}
-        </ul>
+        <!-- (One line of names, not a column: the team fits beside the programme on one page.) -->
+        {#if t.members.length}
+          <p class="pmembers">{t.members.map((m) => `${m.name}${m.extra ? ` (${m.extra})` : ''}`).join(', ')}</p>
+        {/if}
       {/each}
     {/if}
   </div>
@@ -602,7 +603,6 @@
   }
   .pmembers {
     margin: 0;
-    padding-left: 1.2rem;
   }
   @media (max-width: 560px) {
     .sheet {
@@ -667,6 +667,63 @@
     .sheet {
       border: 0;
       padding: 0;
+    }
+    /* On paper: no boxes to tick, closer lines so a night's programme sits on one page,
+       names kept on one line, and nothing split across two pages. */
+    .ptick {
+      display: none;
+    }
+    .plogo {
+      width: 44px;
+      height: 44px;
+      margin-bottom: 0.2rem;
+    }
+    .ptitle {
+      font-size: 1.35rem;
+    }
+    .ptable {
+      margin-top: 0.7rem;
+    }
+    .ptable td {
+      padding: 0.18rem 0.5rem 0.18rem 0;
+    }
+    .pby {
+      white-space: nowrap;
+    }
+    .ptable tr,
+    .pgroup,
+    .pmembers {
+      break-inside: avoid;
+    }
+    .pteam {
+      margin-top: 0.9rem;
+      break-after: avoid;
+    }
+    .pgroup {
+      margin-top: 0.45rem;
+      break-after: avoid;
+    }
+    .ptotal {
+      margin-top: 0.5rem;
+    }
+    .sheet {
+      font-size: 0.9rem;
+    }
+    /* The sheet takes the paper's whole width (the screen's own margins are not the paper's). */
+    :global(main),
+    :global(.screen),
+    :global(.cards) {
+      max-width: none !important;
+      width: auto !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+    :global(html),
+    :global(body) {
+      background: #fff !important;
+    }
+    @page {
+      margin: 11mm 14mm;
     }
   }
 </style>

@@ -123,18 +123,37 @@ export function program(tree: Tree): {
   const teams = order
     .map((id) => tree.byId.get(id)!)
     .filter((c) => c.type !== 'person' && tree.kids(c.id).some((k) => tree.byId.get(k)!.type === 'person'))
-    .map((c) => ({
-      title: c.title,
-      lead: named(c)[0]?.name ?? '',
-      members: tree
-        .kids(c.id)
-        .map((k) => tree.byId.get(k)!)
-        .filter((m) => m.type === 'person')
-        .map((m) => ({
-          name: m.title,
-          extra: [m.d.duty, span(m.d.shiftStart, m.d.shiftEnd)].filter(Boolean).join(', '),
-        })),
-    }));
+    .map((c) => {
+      const lead = named(c)[0]?.name ?? '';
+      // A duty that only says again what the team is ("Usher" under "Ushers on duty") is left out.
+      const says = (duty: unknown) => {
+        const d = String(duty ?? '').trim();
+        return d && !c.title.toLowerCase().includes(d.toLowerCase()) ? d : '';
+      };
+      // Everyone serving: those on the team's own card after whoever is in charge, then its
+      // person cards; nobody twice.
+      const all = [
+        ...named(c)
+          .slice(1)
+          .map((p) => ({ name: p.name, extra: '' })),
+        ...tree
+          .kids(c.id)
+          .map((k) => tree.byId.get(k)!)
+          .filter((m) => m.type === 'person')
+          .map((m) => ({
+            name: m.title,
+            extra: [says(m.d.duty), span(m.d.shiftStart, m.d.shiftEnd)].filter(Boolean).join(', '),
+          })),
+      ];
+      const seen = new Set([lead.trim().toLowerCase()]);
+      const members = all.filter((m) => {
+        const k = m.name.trim().toLowerCase();
+        if (!k || seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+      return { title: c.title, lead, members };
+    });
   return {
     items: items.map(({ ix: _ix, ...i }) => i),
     teams,
