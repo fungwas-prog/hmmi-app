@@ -110,7 +110,7 @@
       {:else}
         {#if papers.review.length}
           <h4>What we learned</h4>
-          {#each papers.review as [q, a] (q)}
+          {#each papers.review as [q, a], qi (qi)}
             <p><span class="muted">{q}:</span> {a}</p>
           {/each}
         {/if}

@@ -20,7 +20,7 @@
     </span>
   </figcaption>
   <div class="plot" role="group" aria-label="Confirmed money in by week">
-    {#each weeks as w, i (w.label)}
+    {#each weeks as w, i (i)}
       <button
         type="button"
         class="col"

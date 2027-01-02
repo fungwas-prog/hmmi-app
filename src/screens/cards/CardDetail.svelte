@@ -705,7 +705,7 @@
         {#if !targets.length}
           <span class="muted">Add the person responsible to send them a WhatsApp reminder.</span>
         {/if}
-        {#each targets as w (w.name)}
+        {#each targets as w, wi (wi)}
           {@const n = waNumber(w.phone)}
           {@const msg = linked(nudgeText(c, plan.title, next, w.name), plan.id, c.id)}
           {#if n}

@@ -390,7 +390,7 @@
     {#if p.total}<p class="ptotal">Total time allocated: {p.total} minutes ({hoursMinutes(p.total)})</p>{/if}
     {#if team && p.teams.length}
       <h3 class="pteam">Serving team</h3>
-      {#each p.teams as t (t.title)}
+      {#each p.teams as t, ti (ti)}
         <p class="pgroup"><strong>{t.title}</strong>{t.lead ? `  (in charge: ${t.lead})` : ''}</p>
         <!-- (One line of names, not a column: the team fits beside the programme on one page.) -->
         {#if t.members.length}

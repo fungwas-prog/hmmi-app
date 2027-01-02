@@ -129,7 +129,7 @@
     <p class="muted" aria-busy="true">Looking…</p>
   {:then lines}
     <dl>
-      {#each lines as l (l.label)}
+      {#each lines as l, li (li)}
         <div>
           <dt>{l.label}</dt>
           <dd>{l.text}</dd>

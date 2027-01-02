@@ -209,7 +209,7 @@
             </span>
             <span class="pills">
               <span class="pill {b === 'overdue' ? 'bad' : b === 'today' ? 'warn' : ''}">{longDate(r.x.date)}</span>
-              {#each ts as w (w.name)}
+              {#each ts as w, wi (wi)}
                 {@const n = waNumber(w.phone)}
                 {@const msg = encodeURIComponent(
                   linked(nudgeText(r.c, r.e.plan.title, r.x, w.name), r.e.plan.id, r.c.id),
