@@ -2,6 +2,7 @@
   import { showDate } from '../../../shared/dates';
   import { listeners } from '../../lib/listeners';
   import MyPledge from './MyPledge.svelte';
+  import Nudges from './Nudges.svelte';
   import Icon from '../../lib/Icon.svelte';
   import { collection, deleteDoc, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore';
   import { getDb } from '../../lib/firebase';
@@ -340,6 +341,7 @@
 
   <!-- Everyone: what waits for them, and news of their own requests (any member may ask through a plan). -->
   <WaitingCard {uid} {roles} {personId} {ongo} name={name || fallbackName} />
+  <Nudges {roles} {ongo} />
 
   {#if elder}
     <AfterService {notes} {ongo} onnotes={(date, service) => edit('notes', null, { date, service })} />

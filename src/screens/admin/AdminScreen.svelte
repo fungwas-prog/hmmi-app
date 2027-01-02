@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { churchDate } from '../../../shared/attendance';
+  import { showDate } from '../../../shared/dates';
+  import { here } from '../../lib/device';
   import Empty from '../../lib/Empty.svelte';
   import { listeners } from '../../lib/listeners';
   import { backTabs } from '../../lib/backTabs.svelte';
@@ -68,6 +71,12 @@
   let phones = $state<Record<string, string | null>>({});
   let users = $state<{ id: string; email: string; personId: string | null; roles: string[] }[]>([]);
   let pending = $state<{ email: string; personId: string; roles: string[] }[]>([]);
+  // When each invitation was last sent from this phone (so the same person is not sent it twice in a day).
+  let sent = $state<Record<string, string>>(JSON.parse(localStorage.getItem('hmmi:invited') ?? '{}'));
+  function markInvited(email: string) {
+    sent = { ...sent, [email]: churchDate(Date.now()) };
+    localStorage.setItem('hmmi:invited', JSON.stringify(sent));
+  }
   let meetings = $state<Meeting[]>([]);
   let funds = $state<Fund[]>([]);
   let savedMeetings = $state('');
@@ -356,9 +365,11 @@
                     href={invite(a.name === '—' ? '' : a.name, a.phone, a.email)}
                     target="_blank"
                     rel="noopener"
+                    onclick={() => markInvited(a.email)}
                   >
-                    Invite ↗
+                    {sent[a.email] ? 'Remind ↗' : 'Invite ↗'}
                   </a>
+                  {#if sent[a.email]}<div class="muted small">Sent {showDate(sent[a.email])} from {here}</div>{/if}
                 {/if}
                 {#if admin && a.signedIn && a.key !== uid && testCopy}
                   <button class="btn small btn-primary" onclick={() => becomeThem(a)} disabled={!!becoming}>

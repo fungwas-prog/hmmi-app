@@ -152,6 +152,7 @@ export const GUIDE: GuideTopic[] = [
       'After the event, its Details asks three questions: what worked, what did not, what to do differently. “Use this again” copies the event for a new date with the same cards and people, nothing ticked or paid, its dates moved, and what was learned shown at the top.',
       'To write a programme quickly: Options, Programme, then “Write the programme”. Type or paste it one item a line, the way it is on paper: “19:00 - 20:00 Opening remarks - Br. Phiri”, or “Praise and worship until 20:30 - Ruth, Prudence”, or “First speaker (40 min)”. You see what will be added, with the times running on, before you add it.',
       'On a programme item, “+ Add the next item” adds the item that follows it. Items sit one after another under “Order of service”, never inside each other: that is what lets each start when the one before ends.',
+      'After an event, the Planner asks whoever keeps it to close it: write what was learned, copy it for next time if it will be held again, then mark it done. Its papers are kept in the Library.',
     ],
   },
   {
@@ -258,6 +259,7 @@ export const GUIDE: GuideTopic[] = [
       'Money received, to confirm: Elders, and anyone the Treasurer named as counting or verifying a collection, check the amount and tap Confirm. Who gave is not shown. If the amount is wrong, leave it and tell a Treasurer.',
       'No one approves their own request. An approval or payment waits until the cash in hand covers it. Home shows what is waiting, and the app notifies you.',
       'Once approved, the Treasurer pays it in Finance › Payments. Then add the receipt and a photo of what was bought.',
+      'Declined one by mistake? For ten minutes afterwards, whoever declined sees “Undo the decline” on it: it goes back to waiting, exactly as it was.',
     ],
     tips: ['The Admin can change the limit, the routine list and the number of Elders (Approvals → Approval rules).'],
   },

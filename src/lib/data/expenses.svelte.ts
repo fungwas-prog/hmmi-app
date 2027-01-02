@@ -6,6 +6,7 @@
  */
 import {
   collection,
+  deleteField,
   doc,
   getDoc,
   onSnapshot,
@@ -54,6 +55,11 @@ export function toRequest(id: string, d: Record<string, unknown>): ExpenseReques
     approverNames: list(d.approverNames),
     declineName: s(d.declineName),
     declineNote: s(d.declineNote),
+    declineBy: s(d.declineBy),
+    declinedAt:
+      st === 'rejected' && d.decidedAt && typeof (d.decidedAt as { toMillis?: unknown }).toMillis === 'function'
+        ? (d.decidedAt as { toMillis(): number }).toMillis()
+        : null,
     paidBy: s(d.paidBy),
     paidName: s(d.paidName),
     paidDate: s(d.paidDate),
@@ -200,6 +206,18 @@ export class ExpensesData {
         () => {},
       ),
     );
+  }
+
+  /** A decline taken back by whoever declined (for ten minutes): it waits again as it did. */
+  async undoDecline(id: string) {
+    await updateDoc(doc(this.db, 'expenseRequests', id), {
+      status: 'submitted',
+      declineBy: deleteField(),
+      declineName: deleteField(),
+      declineNote: deleteField(),
+      decidedAt: deleteField(),
+    });
+    void refreshTreasury();
   }
 
   /** One decision (online): approve, decline (with the reason), send on, or pay. */

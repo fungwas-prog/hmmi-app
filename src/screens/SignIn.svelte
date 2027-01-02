@@ -16,9 +16,11 @@
       error =
         code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request'
           ? ''
-          : navigator.onLine
-            ? 'Sign-in did not work. Please try again.'
-            : 'You are offline. Connect to the internet to sign in for the first time.';
+          : code === 'auth/network-request-failed' || !navigator.onLine
+            ? 'No internet just now. Try again when you have signal.'
+            : navigator.onLine
+              ? 'Sign-in did not work. Please try again.'
+              : 'You are offline. Connect to the internet to sign in for the first time.';
     } finally {
       busy = false;
     }

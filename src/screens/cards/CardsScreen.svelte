@@ -122,6 +122,16 @@
     entries.filter((e) => !isActivePlan(e.plan, today)).sort((a, b) => b.plan.date.localeCompare(a.plan.date)),
   );
   const shown = $derived(proj ? entries.filter((e) => e.plan.id === proj) : active);
+  // Events that are over and were never closed, for whoever keeps them (the last three months).
+  const toClose = $derived(
+    past.filter(
+      (e) =>
+        e.plan.kind === 'event' &&
+        e.access.edit &&
+        !['done', 'cancelled'].includes(e.plan.status) &&
+        e.plan.date >= addDays(today, -92),
+    ),
+  );
   // The first time, each event and project starts open.
   $effect(() => {
     if (firstOpen && active.length) {
@@ -540,6 +550,19 @@
             </button>
           {/each}
         {:else}
+          <!-- (Over, and still open: whoever keeps each is asked to close it. Past events leave
+               the list above, so this is where they are seen.) -->
+          {#each toClose as e (e.plan.id)}
+            <div class="hint closeit" data-testid="close-event">
+              <span>
+                <strong>{e.plan.title}</strong> has passed ({long(e.plan.date)}). Say what was learned, and mark it
+                done.
+              </span>
+              <button type="button" class="btn sm" onclick={() => nav.details(e.plan.id, null)}>
+                Close the event ›
+              </button>
+            </div>
+          {/each}
           {#if !shown.length}
             <Empty icon="planner" title={canStart ? 'No events or projects yet' : 'No events or projects for you yet'}>
               {#if canStart}<p>Start one below.</p>{/if}

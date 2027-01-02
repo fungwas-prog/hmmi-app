@@ -19,6 +19,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  deleteField,
   serverTimestamp,
   Timestamp,
   setLogLevel,
@@ -941,6 +942,32 @@ describe('requests for money', () => {
     await assertFails(updateDoc(doc(elder(), dn), decline('')));
     await assertFails(updateDoc(doc(deacon(), dn), { ...decline('Mine'), declineBy: 'u-deacon' }));
     await assertSucceeds(updateDoc(doc(elder(), dn), decline('Use the old chairs')));
+    // A slip of the finger: whoever declined takes it back within ten minutes, and nobody else.
+    const undo = {
+      status: 'submitted',
+      declineBy: deleteField(),
+      declineName: deleteField(),
+      declineNote: deleteField(),
+      decidedAt: deleteField(),
+    };
+    await assertFails(updateDoc(doc(elder2(), dn), undo));
+    await assertFails(updateDoc(doc(elder(), dn), { ...undo, amount: 1 }));
+    await assertFails(updateDoc(doc(elder(), dn), { status: 'submitted' }));
+    await assertSucceeds(updateDoc(doc(elder(), dn), undo));
+    // It waits again as it did: it can be decided afresh.
+    await assertSucceeds(updateDoc(doc(elder(), dn), decline('Use the old chairs')));
+    // After ten minutes it stays declined.
+    const old = 'expenseRequests/REQ-2026-DECL2';
+    await seed(old, {
+      ...ask('u-deacon', 'REQ-2026-DECL2'),
+      createdAt: Timestamp.now(),
+      status: 'rejected',
+      declineBy: 'u-elder',
+      declineName: 'Eli',
+      declineNote: 'No',
+      decidedAt: Timestamp.fromMillis(Date.now() - 11 * 60_000),
+    });
+    await assertFails(updateDoc(doc(elder(), old), undo));
     // A small request waiting for the money: the Treasury sends it on once it is in.
     const sm = 'expenseRequests/REQ-2026-SMAL2';
     await seed(sm, { ...ask('u-deacon', 'REQ-2026-SMAL2', { amount: 300 }), createdAt: Timestamp.now() });

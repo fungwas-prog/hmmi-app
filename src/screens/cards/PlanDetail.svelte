@@ -1,5 +1,6 @@
 <script lang="ts">
   /** The event or project itself: its name, date, venue and theme, its team, and its cards. */
+  import { isActivePlan } from '../../../shared/planner';
   import AddCard from './AddCard.svelte';
   import TeamSheet from '../planner/TeamSheet.svelte';
   import { CARD_TYPES, kwachaShort, namesOn, stateOf, type Card, type Tree } from '../../../shared/cards';
@@ -61,6 +62,10 @@
   const lastTime = $derived(tree.cards.find((c) => c.d.review && c.d.last));
   const review = $derived(tree.cards.find((c) => c.d.review && !c.d.last));
   const past = $derived(plan.status === 'done' || (!!plan.date && plan.date < today));
+  // Over, and still open: whoever keeps it is asked to close it.
+  const toClose = $derived(
+    plan.kind === 'event' && access.edit && !isActivePlan(plan, today) && !['done', 'cancelled'].includes(plan.status),
+  );
   function learn(k: string, v: string) {
     const text = v.trim().slice(0, 500);
     if (!review) {
@@ -104,6 +109,21 @@
       if (v) set({ title: v });
     }}
   />
+  {#if toClose}
+    <div class="hint closebox" data-testid="close-box">
+      <strong>This event has passed: close it.</strong>
+      <ol>
+        <li>
+          {review ? '✓ What was learned is written (below).' : 'Write what was learned, in the three boxes below.'}
+        </li>
+        <li>If it will be held again, copy it for the new date (below): what was learned goes with it.</li>
+        <li>Mark it done. It moves under “Show past events and projects”, and its papers are kept in the Library.</li>
+      </ol>
+      <button type="button" class="btn btn-primary sm" onclick={() => set({ status: 'done' })}>
+        Mark the event done
+      </button>
+    </div>
+  {/if}
   <p class="muted">
     {plan.kind === 'project' ? 'Project' : 'Event'}{lead ? ` · led by ${lead}` : ''}{plan.open
       ? ' · open to the church'

@@ -38,6 +38,9 @@ export interface ExpenseRequest {
   approverNames: string[];
   declineName: string | null;
   declineNote: string | null;
+  /** Who declined it, and when (ms): the decline can be taken back by them for ten minutes. */
+  declineBy?: string | null;
+  declinedAt?: number | null;
   paidBy: string | null;
   paidName: string | null;
   paidDate: string | null;

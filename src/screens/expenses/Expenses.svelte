@@ -6,7 +6,7 @@
    * Anyone with a church role raises one; Elders and Treasurers see and decide them all;
    * everyone else sees their own. The Treasury pays an approved request (Finance › Payments).
    */
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import Icon from '../../lib/Icon.svelte';
   import { churchDate } from '../../../shared/attendance';
   import { kwacha, parseAmount } from '../../../shared/finance';
@@ -113,6 +113,26 @@
     );
   }
 
+  // A decline can be taken back for ten minutes (the clock is looked at every half minute).
+  const UNDO_MS = 10 * 60_000;
+  let now = $state(Date.now());
+  const tick = setInterval(() => (now = Date.now()), 30_000);
+  onDestroy(() => clearInterval(tick));
+  // (Its section opens by itself while it can be taken back, so the button is in sight.)
+  const undoable = (r: ExpenseRequest) =>
+    r.status === 'rejected' && r.declineBy === data.uid && !!r.declinedAt && now - r.declinedAt < UNDO_MS;
+  async function undo(r: ExpenseRequest) {
+    busy = true;
+    error = '';
+    try {
+      await data.undoDecline(r.id);
+      say(`${r.id}: the decline is taken back; it is waiting again`);
+    } catch {
+      say('It could not be taken back. Ten minutes may have passed, or there is no internet.');
+    } finally {
+      busy = false;
+    }
+  }
   async function act(r: ExpenseRequest, step: Step) {
     error = '';
     if (step === 'decline' && !reason.trim()) return void (error = 'Say why it is declined');
@@ -209,7 +229,7 @@
     {#if rows.length || (st === 'submitted' && (decider || data.requests.length))}
       <details
         class="sec"
-        open={st === 'submitted' || st === 'approved' || rows.some((r) => r.id === wanted)}
+        open={st === 'submitted' || st === 'approved' || rows.some((r) => r.id === wanted || undoable(r))}
         data-testid="section-{st}"
       >
         <summary>
@@ -263,6 +283,15 @@
                 Declined by {r.declineName ?? 'an approver'}{r.declineNote ? `: “${r.declineNote}”` : '.'}
               {/if}
             </p>
+            {#if undoable(r)}
+              <!-- (A slip of the finger: whoever declined may take it back for ten minutes.) -->
+              <p class="acts">
+                <button class="btn small" disabled={busy} onclick={() => undo(r)}>Undo the decline</button>
+                <span class="muted">
+                  for the next {Math.max(1, Math.ceil((UNDO_MS - (now - (r.declinedAt ?? now))) / 60000))} min
+                </span>
+              </p>
+            {/if}
             {#if short_(r)}
               <p class="warn" role="note">
                 It cannot go ahead yet: it needs {kwacha(r.amount)} and {kwacha(Math.max(0, free))} is free. Record the money
