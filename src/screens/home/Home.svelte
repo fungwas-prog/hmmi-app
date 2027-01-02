@@ -20,7 +20,7 @@
   import HomeEditor, { type Kind, type Values } from './HomeEditor.svelte';
   import { current, fastingLine, latestNotes, programmes, sabbathLine, upcoming } from '../../../shared/home';
   import { toActivity, type Activity } from '../../../shared/activities';
-  import { isAdmin, isCare, isLeader, isUsher, screensFor, type Role, type Tab } from '../../../shared/roles';
+  import { isAdmin, isCare, isElder, isLeader, isUsher, screensFor, type Role, type Tab } from '../../../shared/roles';
   import { greeting as birthdayWish, upcomingBirthdays, type Birthday } from '../../../shared/birthdays';
   import { whatsApp } from '../../../shared/messages';
   import { readingRefs, type Ref } from '../../../shared/bible';
@@ -317,7 +317,7 @@
       <h2 id="who">{greeting}, {first}</h2>
       <p class="date">{long(today)}{sabbath ? ` · ${sabbath}` : ''}</p>
       {#if fasting}<p class="fast"><Icon name="care" size={18} /> <span>{fasting}</span></p>{/if}
-      <YearTheme {uid} admin={isAdmin(roles)} year={Number(today.slice(0, 4))} />
+      <YearTheme {uid} admin={isAdmin(roles)} elder={isElder(roles)} year={Number(today.slice(0, 4))} {today} />
     </div>
     <img class="crest" src="/logo-256.png" alt="" width="56" height="56" />
     <div class="hero-meta">

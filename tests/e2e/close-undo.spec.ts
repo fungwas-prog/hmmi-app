@@ -56,6 +56,14 @@ test('closing a past event, undoing a decline, and the prompts on Home', async (
   await page.getByRole('button', { name: 'Save theme' }).click();
   await expect(page.getByTestId('year-theme')).toContainText('From Prison to Palace');
   await expect(page.getByTestId('year-theme')).toContainText('Genesis 41:14');
+  // …and the month's theme under it, set by an Elder (the same one Devotions keeps).
+  await page.getByRole('button', { name: /^Set the theme for [A-Z][a-z]+$/ }).click();
+  await page.getByPlaceholder('Out of the pit').fill('Out of the pit');
+  await page.getByRole('button', { name: 'Save month’s theme' }).click();
+  await expect(page.getByTestId('month-theme')).toContainText('Out of the pit');
+  await expect
+    .poll(async () => (await readAll('devotionThemes'))[0]?.data.title, { timeout: 20_000 })
+    .toBe('Out of the pit');
 
   // Home: notifications are off here, and one person invited has not signed in.
   const push = page.getByTestId('nudge-push');

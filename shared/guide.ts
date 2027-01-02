@@ -329,7 +329,7 @@ export const GUIDE: GuideTopic[] = [
       'View as: see the app as a role sees it.',
       'On the test copy only: 🧪 Sign in as someone, to test as them (e.g. how the Treasurer approves).',
       'Error log: problems on members’ phones. Meetings and finance categories are set here. Untick Check-In beside a meeting that has no attendance (the radio programme and counselling have none already).',
-      'The theme for the year is shown to everyone at the top of Home. An Admin sets it there: “Set the theme…”, or “Change” beside it. A scripture can go with it.',
+      'The theme for the year is shown to everyone at the top of Home. An Admin sets it there: “Set the theme…”, or “Change” beside it. A scripture can go with it. Under it is the theme for the month, which an Elder sets there, for this month or any of the eleven ahead; it is the same theme shown in Library, under Devotions.',
     ],
   },
   {
