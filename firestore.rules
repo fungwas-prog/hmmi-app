@@ -568,9 +568,14 @@ service cloud.firestore {
 
     // Messages after a service (Elders): a record of each WhatsApp sent, so nobody is
     // sent the same message twice. The message itself goes from the Elder's own phone.
+    // For a time an Admin sets (config/messaging.ushersUntil), ushers too thank those who came.
+    function usherMessages() {
+      return isUsher()
+        && get(/databases/$(database)/documents/config/messaging).data.ushersUntil > request.time;
+    }
     match /messageLog/{messageId} {
-      allow read: if isElder();
-      allow create, update: if isElder()
+      allow read: if isElder() || usherMessages();
+      allow create, update: if (isElder() || (usherMessages() && data().audience == 'came'))
         && data().keys().hasOnly(['serviceId', 'personId', 'channel', 'audience', 'by', 'sentAt', 'opId', 'device', 'tapAt'])
         && data().serviceId is string && data().serviceId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}~[a-z0-9-]{1,48}$')
         && str(data().personId, 64) && data().channel == 'whatsapp' && data().audience in ['came', 'missed', 'birthday']
@@ -1045,7 +1050,9 @@ service cloud.firestore {
       allow write: if isAdmin()
         && (docId != 'meetings' || (data().meetings is list && data().meetings.size() > 0 && data().meetings.size() <= 40))
         && (docId != 'finance' || (data().funds is list && data().funds.size() > 0 && data().funds.size() <= 80))
-        && (docId != 'approvals' || validApprovalRules());
+        && (docId != 'approvals' || validApprovalRules())
+        && (docId != 'messaging' || (data().keys().hasOnly(['ushersUntil', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+            && (data().ushersUntil == null || data().ushersUntil is timestamp)));
     }
     // The church's approval rules (Approvals page, Admin): the limit, Elders needed, the
     // routine expenses, and the cash held when the app started keeping the money.

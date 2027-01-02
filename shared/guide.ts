@@ -286,6 +286,8 @@ export const GUIDE: GuideTopic[] = [
       'Edit the message; {name} becomes each person’s first name, and {day} “today” or “on Saturday”.',
       'Tap WhatsApp beside each name: it opens with the message ready. A ✓ shows who has had it.',
       'Birthdays this week lists whose birthday falls in the next seven days, with a greeting ready to send on WhatsApp.',
+      'With “Fit each message to the person and the gathering” ticked, each thank-you is written for that person: a first-time visitor is welcomed, someone back after a while is told they were missed, someone who had a job is thanked for it, and each is invited to the next meeting. A night of prayer and a day of work at church are thanked as what they were. Untick it to write your own words for everyone.',
+      'Ushers can be let in to send the thank-you messages for a time: an Admin sets the end date in Admin, under Access. They see only “Thank those who came”.',
     ],
   },
   {

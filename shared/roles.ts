@@ -103,7 +103,7 @@ export const canMerge = (roles: readonly Role[]) => isUsher(roles);
 export const isLeader = (roles: readonly Role[]) => roles.some((r) => r !== 'member');
 
 /** Every screen this person can use, in order of importance. */
-export function screensFor(roles: readonly Role[]): Tab[] {
+export function screensFor(roles: readonly Role[], grants: { usherMessages?: boolean } = {}): Tab[] {
   const wanted: Tab[] = ['home'];
   if (servesAtDoor(roles)) wanted.push('checkin');
   if (isUsher(roles)) wanted.push('register', 'people');
@@ -120,11 +120,13 @@ export function screensFor(roles: readonly Role[]): Tab[] {
   wanted.push('expenses');
   if (has(roles, 'deacon') || isElder(roles) || isTreasurer(roles)) wanted.push('deacons');
   if (isElder(roles)) wanted.push('messages', 'roles', 'admin');
+  // For a time an Admin sets, ushers too send the thank-you messages after a service.
+  else if (grants.usherMessages && isUsher(roles)) wanted.push('messages');
   // The user guide, for everyone.
   wanted.push('guide');
   return [...new Set(wanted)];
 }
 
-export function tabsFor(roles: readonly Role[]): Tab[] {
-  return [...screensFor(roles).slice(0, 4), 'more'];
+export function tabsFor(roles: readonly Role[], grants: { usherMessages?: boolean } = {}): Tab[] {
+  return [...screensFor(roles, grants).slice(0, 4), 'more'];
 }

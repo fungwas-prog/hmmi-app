@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { getDb } from '../lib/firebase';
+  import { listeners } from '../lib/listeners';
+  import { usherMessagesUntil } from '../../shared/messages';
   import { device, here } from '../lib/device';
   import { THEMES, theme } from '../lib/theme.svelte';
   import TestCopyNotice from '../lib/TestCopyNotice.svelte';
@@ -73,9 +76,24 @@
   const wideQuery = matchMedia('(min-width: 1024px), (min-width: 720px) and (min-height: 900px)');
   let wide = $state(wideQuery.matches);
   wideQuery.addEventListener('change', (e) => (wide = e.matches));
-  const tabs = $derived(wide ? [...screensFor(roles), 'more' as Tab] : tabsFor(roles));
+  // For a time an Admin sets, ushers too have Messages (to thank those who came).
+  let ushersUntil = $state(0);
+  let clock = $state(Date.now());
+  const grantStops = listeners();
+  // (The database's own code is fetched with the database, not with the app's first page.)
+  void Promise.all([getDb(), import('firebase/firestore')]).then(([db, { doc, onSnapshot }]) =>
+    grantStops.push(
+      onSnapshot(
+        doc(db, 'config', 'messaging'),
+        (s) => ((ushersUntil = usherMessagesUntil(s.get('ushersUntil'), Date.now())), (clock = Date.now())),
+        () => {},
+      ),
+    ),
+  );
+  const grants = $derived({ usherMessages: ushersUntil > clock });
+  const tabs = $derived(wide ? [...screensFor(roles, grants), 'more' as Tab] : tabsFor(roles, grants));
   // Screens that do not fit in the bar are reached from More.
-  const extra = $derived(screensFor(roles).filter((t) => !tabs.includes(t)));
+  const extra = $derived(screensFor(roles, grants).filter((t) => !tabs.includes(t)));
   // A computer's side menu lists every screen: in groups, each under a small heading.
   const GROUPS: [string, Tab[]][] = [
     ['', ['home']],
@@ -137,7 +155,7 @@
   }
   // A tapped notification opens its screen.
   void onPushTap((t) => {
-    if (screensFor(roles).includes(t as Tab)) go(t as Tab);
+    if (screensFor(roles, grants).includes(t as Tab)) go(t as Tab);
   });
   // The name the church knows this person by (for "by …" lines).
   // svelte-ignore state_referenced_locally
@@ -454,7 +472,7 @@
         {#await import('./messages/Messages.svelte')}
           {@render loading()}
         {:then { default: Messages }}
-          <Messages uid={user.uid} />
+          <Messages uid={user.uid} limited={!isElder(roles)} />
         {:catch}
           {@render cantOpen()}
         {/await}

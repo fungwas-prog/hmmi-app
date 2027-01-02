@@ -555,3 +555,48 @@ describe('a programme typed as lines', () => {
     ]);
   });
 });
+
+describe('a thank-you that fits the person and the gathering', () => {
+  it('tells a night of prayer and a day of work from a service', async () => {
+    const { gatheringOf } = await import('../../shared/messages');
+    expect(gatheringOf('Sabbath Service', { regular: true })).toBe('service');
+    expect(gatheringOf('Overnight Prayer Programme')).toBe('overnight');
+    expect(gatheringOf('Prayer', { startTime: '19:00', endTime: '05:00' })).toBe('overnight');
+    expect(gatheringOf('Cleaning at church')).toBe('work');
+    expect(gatheringOf('Brick Piling')).toBe('work');
+    expect(gatheringOf('Youth day')).toBe('event');
+  });
+  it('welcomes a first visit, says who was missed, thanks for a job, and invites to the next meeting', async () => {
+    const { thanks, thanksWhy } = await import('../../shared/messages');
+    const base = { id: 'p1', name: 'Br. Joel Ngwira', visitor: false, firstTime: false, weeksAway: 0, job: '' };
+    const ctx = {
+      service: 'Sabbath Service',
+      day: 'today',
+      kind: 'service' as const,
+      next: 'Midweek Service on Wednesday',
+    };
+    const usual = thanks(base, ctx);
+    expect(usual).toMatch(/^Dear Joel, /);
+    expect(usual).toContain('Sabbath Service today');
+    expect(usual).toContain('Midweek Service on Wednesday');
+    expect(usual).toMatch(/God bless you\. – HMMI$/);
+    expect(thanksWhy(base)).toBe('');
+    const first = { ...base, visitor: true, firstTime: true };
+    expect(thanks(first, ctx)).toContain('for the first time');
+    expect(thanksWhy(first)).toBe('First visit');
+    const back = { ...base, weeksAway: 5, job: 'Sound desk' };
+    expect(thanks(back, ctx)).toContain('we have missed you');
+    expect(thanks(back, ctx)).toContain('serving: Sound desk');
+    expect(thanksWhy(back)).toBe('Back after 5 weeks · Served: Sound desk');
+    // A night of prayer is thanked as that; a day of work as that; the same person gets the same words each time.
+    expect(thanks(base, { ...ctx, service: 'Overnight Prayer', kind: 'overnight', day: 'on Thursday' })).toContain(
+      'through the night',
+    );
+    expect(thanks(base, { ...ctx, service: 'Cleaning at church', kind: 'work' })).toMatch(
+      /time and strength|coming to help/,
+    );
+    expect(thanks(base, ctx)).toBe(usual);
+    // With no meeting ahead it simply closes.
+    expect(thanks(base, { ...ctx, next: '' })).not.toContain('look forward');
+  });
+});

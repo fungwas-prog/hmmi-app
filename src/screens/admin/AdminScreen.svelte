@@ -1,12 +1,24 @@
 <script lang="ts">
-  import { churchDate } from '../../../shared/attendance';
+  import { addDays, churchDate } from '../../../shared/attendance';
   import { showDate } from '../../../shared/dates';
   import { here } from '../../lib/device';
   import Empty from '../../lib/Empty.svelte';
   import { listeners } from '../../lib/listeners';
   import { backTabs } from '../../lib/backTabs.svelte';
   import Icon from '../../lib/Icon.svelte';
-  import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
+  import {
+    collection,
+    deleteDoc,
+    doc,
+    limit,
+    onSnapshot,
+    orderBy,
+    query,
+    serverTimestamp,
+    setDoc,
+    Timestamp,
+  } from 'firebase/firestore';
+  import { usherMessagesUntil } from '../../../shared/messages';
   import { getDb, getFns } from '../../lib/firebase';
   import type { Role } from '../../../shared/roles';
   import { syncFor } from '../../lib/sync/index.svelte';
@@ -71,6 +83,31 @@
   let phones = $state<Record<string, string | null>>({});
   let users = $state<{ id: string; email: string; personId: string | null; roles: string[] }[]>([]);
   let pending = $state<{ email: string; personId: string; roles: string[] }[]>([]);
+  // Ushers and thank-you messages: on until a date (the end of that day, church time), or off.
+  let ushersUntil = $state(0);
+  let umDate = $state(addDays(churchDate(Date.now()), 14));
+  let umBusy = $state(false);
+  let umSaid = $state('');
+  async function setUshers(date: string) {
+    umBusy = true;
+    umSaid = '';
+    try {
+      // (Midnight at the end of the day in Lusaka, two hours ahead of UTC.)
+      const until = date ? Timestamp.fromMillis(Date.parse(`${addDays(date, 1)}T00:00:00Z`) - 2 * 3600_000) : null;
+      await setDoc(doc(await getDb(), 'config', 'messaging'), {
+        ushersUntil: until,
+        updatedBy: uid,
+        updatedAt: serverTimestamp(),
+      });
+      umSaid = date
+        ? 'Saved. Ushers see Messages the next time they open the app.'
+        : 'Stopped. Only Elders send messages.';
+    } catch {
+      umSaid = 'It could not be saved. Check the internet and try again.';
+    } finally {
+      umBusy = false;
+    }
+  }
   // When each invitation was last sent from this phone (so the same person is not sent it twice in a day).
   let sent = $state<Record<string, string>>(JSON.parse(localStorage.getItem('hmmi:invited') ?? '{}'));
   function markInvited(email: string) {
@@ -205,6 +242,11 @@
             personId: String(d.get('personId') ?? ''),
             roles: (d.get('roles') as string[] | undefined) ?? [],
           }))),
+        () => {},
+      ),
+      onSnapshot(
+        doc(db, 'config', 'messaging'),
+        (s) => (ushersUntil = usherMessagesUntil(s.get('ushersUntil'), Date.now())),
         () => {},
       ),
       onSnapshot(
@@ -390,6 +432,34 @@
   </section>
 
   {#if admin}
+    <section class="panel" aria-labelledby="um-title" hidden={part !== 'access'} data-testid="usher-messages">
+      <h3 id="um-title">Ushers and thank-you messages</h3>
+      <p class="muted">
+        Messages is for Elders. For a time, ushers can be let in to thank those who came to a service or an event. They
+        see only “Thank those who came”, not who missed or the birthdays. It ends by itself on the date you choose.
+      </p>
+      {#if ushersUntil}
+        <p role="status">
+          <span class="tag ok">On</span> Ushers can send thank-you messages until
+          <b>{showDate(churchDate(ushersUntil - 1000), 'longY')}</b>.
+        </p>
+      {:else}
+        <p role="status"><span class="tag">Off</span> Only Elders send messages.</p>
+      {/if}
+      <div class="um">
+        <label>
+          Until
+          <input type="date" bind:value={umDate} min={churchDate(Date.now())} />
+        </label>
+        <button class="btn small btn-primary" disabled={umBusy || !umDate} onclick={() => setUshers(umDate)}>
+          {ushersUntil ? 'Change the date' : 'Let ushers send them'}
+        </button>
+        {#if ushersUntil}
+          <button class="btn small" disabled={umBusy} onclick={() => setUshers('')}>Stop now</button>
+        {/if}
+      </div>
+      {#if umSaid}<p role="status" class="muted">{umSaid}</p>{/if}
+    </section>
     <section class="panel" aria-labelledby="va-title" hidden={part !== 'access'}>
       <h3 id="va-title">View as</h3>
       <p class="muted">See the app as someone with that role sees it: the tabs and screens they have.</p>

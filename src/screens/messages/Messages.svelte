@@ -7,6 +7,7 @@
   import { syncFor } from '../../lib/sync/index.svelte';
   import { rollUsable } from '../../lib/data/roll';
   import {
+    addDays,
     churchDate,
     DEFAULT_MEETINGS,
     heldOn,
@@ -18,9 +19,14 @@
   } from '../../../shared/attendance';
   import { asMeeting, toActivity, type Activity } from '../../../shared/activities';
   import { missed } from '../../../shared/after';
+  import { nextServices } from '../../../shared/duties';
   import { onRoll } from '../../../shared/people';
   import {
     TEMPLATES,
+    gatheringOf,
+    thanks,
+    thanksWhy,
+    type ThanksFacts,
     birthdaysSoon,
     dayWords,
     fill,
@@ -29,7 +35,7 @@
     type Audience,
   } from '../../../shared/messages';
 
-  let { uid }: { uid: string } = $props();
+  let { uid, limited = false }: { uid: string; limited?: boolean } = $props();
 
   interface Person {
     id: string;
@@ -120,9 +126,91 @@
       .sort((a, b) => a.no - b.no || a.i - b.i)
       .map((x) => x.p),
   );
+  // ---- A thank-you that fits each person (first visit, back after a while, a job they did).
+  let smart = $state(localStorage.getItem('hmmi:messages-smart') !== 'off');
+  function setSmart(on: boolean) {
+    smart = on;
+    localStorage.setItem('hmmi:messages-smart', on ? 'on' : 'off');
+  }
+  // When each person was last here before this gathering (the ten weeks before it are looked at).
+  let before = $state<Record<string, string>>({});
+  let beforeFor = '';
+  $effect(() => {
+    const d = date;
+    if (audience !== 'came' || !smart || beforeFor === d) return;
+    beforeFor = d;
+    before = {};
+    void getDb()
+      .then((db) =>
+        getDocs(
+          query(
+            collection(db, 'attendance'),
+            where('serviceDate', '>=', addDays(d, -70)),
+            where('serviceDate', '<', d),
+          ),
+        ),
+      )
+      .then((snap) => {
+        if (beforeFor !== d) return;
+        const last: Record<string, string> = {};
+        for (const a of snap.docs) {
+          if (a.get('state') !== 'present') continue;
+          const id = String(a.get('personId'));
+          const on = String(a.get('serviceDate'));
+          if (!last[id] || on > last[id]) last[id] = on;
+        }
+        before = last;
+      })
+      .catch(() => {});
+  });
+  const activity = $derived(activities.find((a) => a.date === date && asMeeting(a).slug === meeting.slug));
+  const context = $derived.by(() => {
+    const nx = nextServices(meetings, addDays(today, 1))[0];
+    return {
+      service: meeting.name,
+      day,
+      kind: gatheringOf(meeting.name, {
+        regular: !activity,
+        startTime: activity?.startTime,
+        endTime: activity?.endTime,
+      }),
+      next: nx
+        ? `${nx.meeting.name} on ${new Date(`${nx.date}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })}`
+        : '',
+    };
+  });
+  const factsOf = (p: Person): ThanksFacts => {
+    const last = before[p.id];
+    const weeks = last
+      ? Math.floor((Date.parse(`${date}T12:00:00Z`) - Date.parse(`${last}T12:00:00Z`)) / 604_800_000)
+      : 0;
+    return {
+      id: p.id,
+      name: p.name,
+      visitor: p.kind !== 'member',
+      // (Nothing in the ten weeks before: a visitor is taken as new; a member as back after a while.)
+      firstTime: !last && p.kind !== 'member',
+      weeksAway: last ? (weeks >= 3 ? weeks : 0) : p.kind === 'member' ? 10 : 0,
+      job: activity?.jobs?.[p.id] ?? '',
+    };
+  };
+  const fitted = $derived(audience === 'came' && smart);
+  const textFor = (p: Person) =>
+    fitted ? thanks(factsOf(p), context) : fill(templates[audience], p.name, meeting.name, day);
   const done = $derived(list.filter((p) => sent.has(p.id)).length);
   const withPhone = $derived(list.filter((p) => whatsApp(p.phone, '')).length);
   const preview = $derived(fill(templates[audience], list[0]?.name ?? 'Mwansa Banda', meeting.name, day));
+  // Up to three of the fitted messages that differ, to see how they read.
+  const samples = $derived.by(() => {
+    const out: { p: Person; why: string }[] = [];
+    for (const p of list) {
+      const why = thanksWhy(factsOf(p)) || 'Usual';
+      if (out.some((x) => x.why === why)) continue;
+      out.push({ p, why });
+      if (out.length === 3) break;
+    }
+    return out;
+  });
 
   async function start() {
     const db = await getDb();
@@ -273,38 +361,59 @@
       >
         Thank those who came
       </button>
-      <button
-        role="tab"
-        aria-selected={audience === 'missed'}
-        class:on={audience === 'missed'}
-        onclick={() => (audience = 'missed')}
-      >
-        Check on members who missed
-      </button>
-      <button
-        role="tab"
-        aria-selected={audience === 'birthday'}
-        class:on={audience === 'birthday'}
-        onclick={() => (audience = 'birthday')}
-      >
-        Birthdays this week{soon.length ? ` (${soon.length})` : ''}
-      </button>
+      {#if !limited}
+        <button
+          role="tab"
+          aria-selected={audience === 'missed'}
+          class:on={audience === 'missed'}
+          onclick={() => (audience = 'missed')}
+        >
+          Check on members who missed
+        </button>
+        <button
+          role="tab"
+          aria-selected={audience === 'birthday'}
+          class:on={audience === 'birthday'}
+          onclick={() => (audience = 'birthday')}
+        >
+          Birthdays this week{soon.length ? ` (${soon.length})` : ''}
+        </button>
+      {/if}
     </div>
   </div>
 
   <section class="panel" aria-labelledby="tpl-title">
     <h3 id="tpl-title">Message</h3>
-    <textarea bind:this={box} bind:value={templates[audience]} oninput={saveTemplate} rows="3" aria-label="Message"
-    ></textarea>
-    <!-- Words the app fills in for each person: tap one to put it where the cursor is. -->
-    <div class="fill" role="group" aria-label="Add a word the app fills in">
-      {#each FILL as [word, label, means] (word)}
-        <button class="btn small" title={means} onclick={() => insert(word)}>+ {label}</button>
+    {#if audience === 'came'}
+      <label class="fit">
+        <input type="checkbox" checked={smart} onchange={(e) => setSmart(e.currentTarget.checked)} />
+        Fit each message to the person and the gathering
+      </label>
+    {/if}
+    {#if fitted}
+      <p class="muted">
+        Each person gets their own words: a first-time visitor is welcomed, someone back after a while is told they were
+        missed, someone who had a job is thanked for it. A night of prayer and a day of work at church are thanked as
+        what they were, and each message invites them to the next meeting.
+      </p>
+      {#each samples as s (s.p.id)}
+        <p class="sample" data-testid="msg-sample"><span class="tag">{s.why}</span> {textFor(s.p)}</p>
+      {:else}
+        <p class="muted">The messages show here once people are checked in.</p>
       {/each}
-      <button class="btn small btn-quiet" onclick={reset}>Use the usual message</button>
-    </div>
-    <p class="muted">A word in curly brackets, such as {'{name}'}, is filled in for each person.</p>
-    <p><b>Preview:</b> {preview}</p>
+    {:else}
+      <textarea bind:this={box} bind:value={templates[audience]} oninput={saveTemplate} rows="3" aria-label="Message"
+      ></textarea>
+      <!-- Words the app fills in for each person: tap one to put it where the cursor is. -->
+      <div class="fill" role="group" aria-label="Add a word the app fills in">
+        {#each FILL as [word, label, means] (word)}
+          <button class="btn small" title={means} onclick={() => insert(word)}>+ {label}</button>
+        {/each}
+        <button class="btn small btn-quiet" onclick={reset}>Use the usual message</button>
+      </div>
+      <p class="muted">A word in curly brackets, such as {'{name}'}, is filled in for each person.</p>
+      <p><b>Preview:</b> {preview}</p>
+    {/if}
   </section>
 
   <section class="panel" aria-labelledby="ppl-title">
@@ -328,7 +437,8 @@
       </p>
     {/if}
     {#each list as p (p.id)}
-      {@const link = whatsApp(p.phone, fill(templates[audience], p.name, meeting.name, day))}
+      {@const link = whatsApp(p.phone, textFor(p))}
+      {@const why = fitted ? thanksWhy(factsOf(p)) : ''}
       <div class="row" data-testid="msg-row">
         <div>
           <b>{p.name}</b>
@@ -337,6 +447,7 @@
               ? `${birthdayOf(p.id) === today ? 'Today' : dayWords(birthdayOf(p.id), today).replace(/^on /, '')} · `
               : ''}{p.phone ?? 'No phone on record'}
           </div>
+          {#if why}<span class="tag" data-testid="msg-why">{why}</span>{/if}
         </div>
         {#if link}
           <a
@@ -356,6 +467,23 @@
 </section>
 
 <style>
+  .fit {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
+    margin-bottom: 0.4rem;
+  }
+  .sample {
+    margin: 0.5rem 0 0;
+    padding: 0.5rem 0.7rem;
+    border-radius: var(--radius);
+    background: var(--c-accent);
+  }
+  .sample .tag {
+    background: var(--c-surface);
+    margin-right: 0.3rem;
+  }
   .messages {
     max-width: var(--measure-work);
     margin: 0 auto;

@@ -1345,6 +1345,44 @@ describe('messages after a service', () => {
     await assertFails(setDoc(doc(elder(), 'messageLog/other-id'), log('u-elder')));
     await assertFails(getDoc(doc(member(), `messageLog/${id}`)));
   });
+
+  it('lets ushers thank those who came, only while an Admin has switched it on', async () => {
+    const sid = '2026-12-12~sabbath-service';
+    const log = (audience: string) => ({
+      serviceId: sid,
+      personId: 'p-ben',
+      channel: 'whatsapp',
+      audience,
+      by: 'u-usher',
+      sentAt: serverTimestamp(),
+      ...meta(),
+    });
+    const id = `messageLog/${sid}_p-ben_whatsapp`;
+    // Off (nothing set), and after the date has passed.
+    await assertFails(setDoc(doc(usher(), id), log('came')));
+    await seed('config/messaging', { ushersUntil: Timestamp.fromMillis(Date.now() - 60_000) });
+    await assertFails(setDoc(doc(usher(), id), log('came')));
+    // Only an Admin sets it, and only as a time (or none).
+    const until = Timestamp.fromMillis(Date.now() + 86_400_000);
+    await assertFails(setDoc(doc(elder(), 'config/messaging'), { ushersUntil: until }));
+    await assertFails(setDoc(doc(admin(), 'config/messaging'), { ushersUntil: 'always' }));
+    await assertFails(setDoc(doc(admin(), 'config/messaging'), { ushersUntil: until, anything: 1 }));
+    await assertSucceeds(
+      setDoc(doc(admin(), 'config/messaging'), {
+        ushersUntil: until,
+        updatedBy: 'u-admin',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    // On: ushers thank those who came, and see who has been thanked; nothing else.
+    await assertSucceeds(setDoc(doc(usher(), id), log('came')));
+    await assertSucceeds(getDoc(doc(usher(), id)));
+    await assertFails(setDoc(doc(usher(), `messageLog/${sid}_p-ben_whatsapp`), log('missed')));
+    await assertFails(setDoc(doc(member(), id), { ...log('came'), by: 'u-member' }));
+    // Switched off again.
+    await assertSucceeds(setDoc(doc(admin(), 'config/messaging'), { ushersUntil: null }));
+    await assertFails(setDoc(doc(usher(), id), log('came')));
+  });
 });
 
 describe('personal preferences', () => {
