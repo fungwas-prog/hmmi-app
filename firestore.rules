@@ -198,6 +198,54 @@ service cloud.firestore {
       allow delete: if isElder();
     }
 
+    // Cell meetings (shared/cells.ts): a cell is set up by an Elder; its moderator and
+    // assistant keep its members, the homes that host it, its day, and what is said of the
+    // next meeting. Its members see it. Each meeting (who came, prayer requests) is for the
+    // cell's leaders and the Elders only.
+    match /cells/{cellId} {
+      function validCell() {
+        return data().keys().hasOnly(['name', 'area', 'day', 'time', 'leaders', 'leaderIds', 'members', 'memberIds',
+                                      'hosts', 'next', 'active', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+          && str(data().name, 80) && data().area is string && data().area.size() <= 120
+          && data().day is int && data().day >= 0 && data().day <= 6
+          && (data().time == null || (data().time is string && data().time.matches('^[0-2][0-9]:[0-5][0-9]$')))
+          && data().leaders is list && data().leaders.size() <= 4
+          && data().leaderIds is list && data().leaderIds.size() == data().leaders.size()
+          && data().members is list && data().members.size() <= 200
+          && data().memberIds is list && data().memberIds.size() == data().members.size()
+          && data().hosts is list && data().hosts.size() <= 60
+          && (data().next == null || data().next is map)
+          && data().active is bool
+          && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
+      }
+      function leads(cell) { return isMember() && myPerson() != '' && myPerson() in cell.leaderIds; }
+      allow read: if isElder() || leads(resource.data) || (isMember() && myPerson() in resource.data.memberIds);
+      allow create: if isElder() && validCell();
+      // (Its name, area, leaders and whether it is in use are the Elders' to change.)
+      allow update: if validCell() && (isElder()
+        || (leads(resource.data)
+            && changed().hasOnly(['members', 'memberIds', 'hosts', 'day', 'time', 'next',
+                                  'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])));
+      allow delete: if isElder();
+
+      match /meetings/{date} {
+        function cell() { return get(/databases/$(database)/documents/cells/$(cellId)).data; }
+        function validMeeting() {
+          return data().keys().hasOnly(['date', 'host', 'place', 'present', 'visitors', 'prayer', 'note', 'reported',
+                                        'by', 'updatedAt', 'opId', 'device', 'tapAt'])
+            && isDate(data().date) && data().date == date
+            && data().present is list && data().present.size() <= 200
+            && data().visitors is list && data().visitors.size() <= 40
+            && optStr('host', 120) && optStr('place', 200) && optStr('prayer', 1500) && optStr('note', 800)
+            && data().reported is bool
+            && byMe('by') && stampedNow('updatedAt') && opMeta();
+        }
+        allow read: if isElder() || leads(cell());
+        allow create, update: if (isElder() || leads(cell())) && validMeeting();
+        allow delete: if isElder();
+      }
+    }
+
     // Pairs an Elder has looked at and said are different people.
     match /mergeDismissed/{pairId} {
       allow read: if canMerge();

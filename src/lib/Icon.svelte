@@ -212,6 +212,13 @@
       { tag: 'circle', cx: 16, cy: 12, r: 2, tint: true },
       { tag: 'circle', cx: 11, cy: 18, r: 2, tint: true },
     ],
+    // Cells: three homes in a ring.
+    cells: [
+      { tag: 'circle', cx: 12, cy: 6.5, r: 3, tint: true },
+      { tag: 'circle', cx: 6, cy: 16.5, r: 3, tint: true },
+      { tag: 'circle', cx: 18, cy: 16.5, r: 3, tint: true },
+      { tag: 'path', d: 'M9.8 8.7 7.6 13.9M14.2 8.7l2.2 5.2M9 16.5h6' },
+    ],
     planner: [
       { tag: 'rect', x: 3, y: 4.5, width: 18, height: 16.5, rx: 2, tint: true },
       { tag: 'path', d: 'M8 2.5v4M16 2.5v4M3 9.5h18M8 14h3M13 14h3' },

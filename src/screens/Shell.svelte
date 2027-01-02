@@ -32,6 +32,7 @@
     admin: 'Admin',
     messages: 'Messages',
     deacons: 'Deacons',
+    cells: 'Cells',
     roles: 'Roles',
     library: 'Library',
     care: 'Care',
@@ -100,7 +101,7 @@
     ['Worship', ['hymns', 'bible', 'library']],
     ['Attendance', ['checkin', 'register', 'people', 'messages']],
     ['Money', ['finance', 'expenses']],
-    ['Serving', ['care', 'planner', 'deacons', 'roles']],
+    ['Serving', ['care', 'cells', 'planner', 'deacons', 'roles']],
     ['The app', ['admin', 'guide', 'more']],
   ];
   const menu = $derived.by((): { tab: Tab; head: string }[] => {
@@ -425,6 +426,14 @@
           {@render loading()}
         {:then { default: CareScreen }}
           <CareScreen uid={user.uid} {roles} personId={access.personId} name={user.displayName ?? user.email ?? ''} />
+        {:catch}
+          {@render cantOpen()}
+        {/await}
+      {:else if current === 'cells'}
+        {#await import('./cells/Cells.svelte')}
+          {@render loading()}
+        {:then { default: Cells }}
+          <Cells uid={user.uid} {roles} personId={access.personId} />
         {:catch}
           {@render cantOpen()}
         {/await}

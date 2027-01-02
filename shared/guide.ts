@@ -264,6 +264,19 @@ export const GUIDE: GuideTopic[] = [
     tips: ['The Admin can change the limit, the routine list and the number of Elders (Approvals → Approval rules).'],
   },
   {
+    id: 'cells',
+    icon: 'cells',
+    title: 'Cell meetings',
+    for: 'everyone',
+    steps: [
+      'A cell is a small group for an area. It meets on its own day, at the homes of its families in turn. Under Cells you see your own cell: when it meets next and at whose home.',
+      'An Elder sets up each cell: its name, the area it covers, its day and time, and a moderator and assistant. The Elder places people and whole families in it from the church roll. A person belongs to one cell.',
+      'The moderator and assistant keep the cell. “Host homes” is the list of homes it meets at, in turn: after each meeting the app offers the next one. “Say where the next meeting is” tells the cell the date, the home and how to find it.',
+      '“Take attendance” opens the meeting: tap each person who came, add any visitors by name, and write the prayer requests. Each tap is saved, with or without a signal. “Send the week’s report” passes it to the Elders.',
+      'Who came, and the prayer requests, are seen only by the cell’s moderator and assistant and by the Elders. A member who has missed the last three meetings is marked in the Members list.',
+    ],
+  },
+  {
     id: 'deacons',
     icon: 'deacons',
     title: 'Deacons: the church’s things, and practical help',
@@ -343,6 +356,7 @@ export const PAGE_HELP: Record<Tab, string[]> = {
   bible: ['bible'],
   messages: ['messages'],
   deacons: ['deacons'],
+  cells: ['cells'],
   roles: ['elders', 'admin'],
   library: ['library', 'writing'],
   admin: ['admin'],

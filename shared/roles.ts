@@ -84,6 +84,7 @@ export type Tab =
   | 'bible'
   | 'messages'
   | 'deacons'
+  | 'cells'
   | 'roles'
   | 'library'
   | 'admin'
@@ -112,6 +113,8 @@ export function screensFor(roles: readonly Role[], grants: { usherMessages?: boo
   wanted.push('hymns', 'bible');
   // Everyone can ask for prayer, help or a visit (Care), as in Version 55.
   wanted.push('care', 'library');
+  // Everyone sees their own cell; its moderator keeps it; Elders see them all.
+  wanted.push('cells');
   if (isLeader(roles)) wanted.push('expenses');
   // Everyone sees the plans open to them; leaders and Elders work on them.
   wanted.push('planner');

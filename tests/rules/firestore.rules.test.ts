@@ -1385,6 +1385,98 @@ describe('messages after a service', () => {
   });
 });
 
+describe('cell meetings', () => {
+  const mod = () => db('u-mod', { roles: ['member'], personId: 'p-mod' });
+  const inCell = () => db('u-in', { roles: ['member'], personId: 'p-in' });
+  const cell = (uid: string, extra: Record<string, unknown> = {}) => ({
+    name: 'Kyawama',
+    area: 'Kyawama',
+    day: 4,
+    time: '18:00',
+    leaders: [{ id: 'p-mod', name: 'Mo Moderator', role: 'Moderator' }],
+    leaderIds: ['p-mod'],
+    members: [
+      { id: 'p-mod', name: 'Mo Moderator' },
+      { id: 'p-in', name: 'Ina Member' },
+    ],
+    memberIds: ['p-mod', 'p-in'],
+    hosts: ['The Banda home'],
+    next: null,
+    active: true,
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+    ...meta(),
+    ...extra,
+  });
+  const meeting = (uid: string, extra: Record<string, unknown> = {}) => ({
+    date: '2027-01-07',
+    host: 'The Banda home',
+    place: '',
+    present: ['p-mod'],
+    visitors: ['A friend'],
+    prayer: 'For the sick',
+    note: '',
+    reported: false,
+    by: uid,
+    updatedAt: serverTimestamp(),
+    ...meta(),
+    ...extra,
+  });
+
+  it('lets Elders set cells up; its leaders keep its people, homes and day; its members see it', async () => {
+    const c = 'cells/c1';
+    await assertFails(setDoc(doc(mod(), c), cell('u-mod')));
+    await assertFails(setDoc(doc(elder(), c), cell('u-elder', { day: 9 })));
+    await assertFails(setDoc(doc(elder(), c), cell('u-elder', { memberIds: ['p-mod'] })));
+    await assertSucceeds(setDoc(doc(elder(), c), cell('u-elder')));
+    // Seen by its leaders and members and the Elders; by nobody else.
+    await assertSucceeds(getDoc(doc(mod(), c)));
+    await assertSucceeds(getDoc(doc(inCell(), c)));
+    await assertFails(getDoc(doc(member(), c)));
+    await assertFails(getDoc(doc(usher(), c)));
+    // Its moderator: the homes, the day, the next meeting and its people; not its name or its leaders.
+    await assertSucceeds(
+      setDoc(
+        doc(mod(), c),
+        cell('u-mod', {
+          hosts: ['The Banda home', 'The Zulu home'],
+          day: 2,
+          next: { date: '2027-01-12', host: 'The Zulu home', place: '' },
+        }),
+      ),
+    );
+    await assertFails(setDoc(doc(mod(), c), cell('u-mod', { name: 'Mine' })));
+    await assertFails(setDoc(doc(mod(), c), cell('u-mod', { leaders: [], leaderIds: [] })));
+    await assertFails(setDoc(doc(mod(), c), cell('u-mod', { active: false })));
+    // A member changes nothing, and only an Elder removes it.
+    await assertFails(setDoc(doc(inCell(), c), cell('u-in', { hosts: [] })));
+    await assertFails(deleteDoc(doc(mod(), c)));
+  });
+
+  it('keeps who came and the prayer requests to the cell’s leaders and the Elders', async () => {
+    await seed('cells/c2', cell('u-elder'));
+    const m = 'cells/c2/meetings/2027-01-07';
+    await assertFails(setDoc(doc(inCell(), m), meeting('u-in')));
+    await assertFails(setDoc(doc(usher(), m), meeting('u-usher')));
+    await assertFails(setDoc(doc(mod(), m), meeting('u-mod', { date: '2027-01-08' })));
+    await assertFails(setDoc(doc(mod(), m), meeting('u-mod', { prayer: 'x'.repeat(1501) })));
+    await assertSucceeds(setDoc(doc(mod(), m), meeting('u-mod')));
+    await assertSucceeds(setDoc(doc(mod(), m), meeting('u-mod', { present: ['p-mod', 'p-in'], reported: true })));
+    await assertSucceeds(getDoc(doc(mod(), m)));
+    await assertSucceeds(getDoc(doc(elder(), m)));
+    await assertFails(getDoc(doc(inCell(), m)));
+    await assertFails(getDoc(doc(member(), m)));
+    // A moderator of another cell sees nothing of this one.
+    await seed(
+      'cells/c3',
+      cell('u-elder', { leaders: [{ id: 'p-other', name: 'O', role: 'Moderator' }], leaderIds: ['p-other'] }),
+    );
+    const other = () => db('u-other', { roles: ['member'], personId: 'p-other' });
+    await assertFails(getDoc(doc(other(), m)));
+    await assertFails(deleteDoc(doc(mod(), m)));
+  });
+});
+
 describe('personal preferences', () => {
   it('keeps hymn favourites private to the account', async () => {
     const prefs = { favourites: ['z:12', 'sdah:100'], updatedAt: serverTimestamp(), ...meta() };
