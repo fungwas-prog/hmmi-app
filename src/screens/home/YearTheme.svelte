@@ -51,7 +51,8 @@
   };
   const monthName = (k: string) =>
     `${MONTHS[Number(k.slice(5, 7)) - 1]}${k.slice(0, 4) === today.slice(0, 4) ? '' : ` ${k.slice(0, 4)}`}`;
-  // svelte-ignore state_referenced_locally -- the day does not change while Home is open
+  // (The day does not change while Home is open.)
+  // svelte-ignore state_referenced_locally
   const thisMonth = today.slice(0, 7);
   let month = $state<{ title: string; scripture: string } | null>(null);
   void getDb().then((db) =>
