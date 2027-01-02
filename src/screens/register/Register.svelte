@@ -126,8 +126,9 @@
   const fmt = (d: string) => showDate(d);
   // A week's column carries the day the meeting is held in it (the Sabbath, 26 Dec), not the
   // Sunday the week began on; a meeting held on several days, or any day, keeps the week's start.
-  const on = (w: string) => fmt(meetingDay(w, meeting.days));
-  const when = $derived(meeting.days.length === 1 ? '' : 'week of ');
+  // (An event held once is shown on its own day: the crossover on 31 Dec.)
+  const on = (w: string) => fmt(meeting.days.length === 1 ? meetingDay(w, meeting.days) : data.weeks.get(w)?.date || w);
+  const when = $derived(meeting.days.length === 1 || [...data.weeks.values()].every((m) => m.date) ? '' : 'week of ');
 </script>
 
 {#snippet row(p: RegisterPerson)}
@@ -388,8 +389,11 @@
             <th scope="row" class="nm">Attendance</th>
             {#each weeks as w (w)}
               {@const c = activeMembers.filter((p) => present(w, p.id)).length}
-              <td class:cur={w === thisWeek} class:zero={c === 0} data-testid="week-total">
-                {c === 0 && w !== thisWeek ? '—' : `${c}/${activeMembers.length}`}
+              {@const v = visitorsIn(w)}
+              <td class:cur={w === thisWeek} class:zero={c === 0 && !v} data-testid="week-total">
+                {c === 0 && !v && w !== thisWeek ? '—' : `${c}/${activeMembers.length}`}
+                <!-- (Members out of the membership; then the visitors, and everyone who came.) -->
+                {#if v}<small data-testid="week-visitors">+{v} {v === 1 ? 'visitor' : 'visitors'} = {c + v}</small>{/if}
               </td>
             {/each}
             <td></td><td></td>
@@ -831,6 +835,13 @@
     font-weight: 700;
     color: var(--c-text);
     font-variant-numeric: tabular-nums;
+  }
+  .totals td small {
+    display: block;
+    font-weight: 500;
+    font-size: 0.75rem;
+    color: var(--c-muted);
+    white-space: nowrap;
   }
   .totals td.zero {
     color: var(--c-muted);

@@ -38,6 +38,11 @@ test.beforeAll(async () => {
     {
       'config/meetings': MEETINGS,
       'families/f1': { name: 'Mwale family' },
+      // Two visitors came two weeks ago, with Joseph.
+      'people/v1': { name: 'Vera Visitor', kind: 'visitor', status: 'active', familyId: null, phone: null },
+      'people/v2': { name: 'Vusi Visitor', kind: 'visitor', status: 'active', familyId: null, phone: null },
+      ...mark('v1', weeksAgo(2), 'present'),
+      ...mark('v2', weeksAgo(2), 'present'),
       ...mark('p1', weeksAgo(1), 'present'),
       ...mark('p1', weeksAgo(2), 'present'),
       ...mark('p2', weeksAgo(1), 'away', 'Sick'),
@@ -81,6 +86,9 @@ test('the Register shows weeks, totals, away reasons and who missed the last thr
   await expect(page.getByTestId('week-total')).toHaveCount(10);
   // Last week: Joseph came; 1 of the 6 active members.
   await expect(page.getByTestId('week-total').nth(8)).toHaveText('1/6');
+  // The week before: one member, and two visitors counted beside them, with everyone who came.
+  await expect(page.getByTestId('week-total').nth(7)).toContainText('1/6');
+  await expect(page.getByTestId('week-total').nth(7).getByTestId('week-visitors')).toHaveText('+2 visitors = 3');
 
   const row = (name: string) => grid.getByRole('row').filter({ has: page.getByRole('rowheader', { name }) });
   await expect(row('Joseph Mwale').getByRole('cell').nth(8)).toHaveText('✓');

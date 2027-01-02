@@ -24,6 +24,8 @@ export interface RegisterPerson {
 export interface WeekMarks {
   present: Set<string>;
   away: Map<string, AwayReason>;
+  /** The day it was held, where the week's records are all of one day (an event's own date). */
+  date: string;
 }
 
 export class RegisterData {
@@ -136,8 +138,9 @@ export class RegisterData {
     for (const r of this.raw) {
       if (r.slug !== this.slug) continue;
       const w = weekStart(r.date);
-      if (!weeks.has(w)) weeks.set(w, { present: new Set(), away: new Map() });
+      if (!weeks.has(w)) weeks.set(w, { present: new Set(), away: new Map(), date: r.date });
       const marks = weeks.get(w)!;
+      if (marks.date !== r.date) marks.date = '';
       const p = this.merged.get(r.personId) ?? r.personId;
       if (r.state === 'present') {
         marks.present.add(p);
