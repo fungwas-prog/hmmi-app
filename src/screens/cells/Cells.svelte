@@ -28,8 +28,13 @@
   import Loading from '../../lib/Loading.svelte';
   import { syncFor } from '../../lib/sync/index.svelte';
   import NamePick from '../cards/NamePick.svelte';
+  import StudyReader from '../../lib/StudyReader.svelte';
+  import type { Ref } from '../../../shared/bible';
+  import { cellsWeek, lessonNote, lessonWeek, type CellLesson } from '../../../shared/cells';
+  import { addDays } from '../../../shared/attendance';
 
-  let { uid, roles, personId }: { uid: string; roles: Role[]; personId: string } = $props();
+  let { uid, roles, personId, onbible }: { uid: string; roles: Role[]; personId: string; onbible: (r: Ref) => void } =
+    $props();
 
   const today = churchDate(Date.now());
   // svelte-ignore state_referenced_locally
@@ -71,7 +76,7 @@
   });
 
   // Where we are: the cells, or one cell's page (its meeting, its people, its host homes, its set-up).
-  type View = 'home' | 'meet' | 'people' | 'hosts' | 'edit';
+  type View = 'home' | 'meet' | 'people' | 'hosts' | 'edit' | 'lesson';
   let view = $state<View>('home');
   let openId = $state('');
   backTabs(
@@ -83,6 +88,7 @@
   $effect(() => {
     // Those who keep a cell follow its meetings.
     for (const c of data?.cells ?? []) data!.watch(c);
+    if (data?.ready) data.watchLessons(today);
   });
   function go(c: Cell, v: View) {
     openId = c.id;
@@ -94,7 +100,50 @@
   const meets = (c: Cell) => `Meets on ${DAYS[c.day]}s${c.time ? ` at ${c.time}` : ''}`;
   const lead = (c: Cell) => c.leaders.map((l) => `${l.name} (${l.role.toLowerCase()})`).join(', ');
 
+  // ---- The week's lesson: posted by the Elders, read by everyone in the study reader.
+  const week = lessonWeek(today);
+  const thisWeek = $derived(data?.lessons.find((l) => l.week === week) ?? null);
+  const ahead = $derived(
+    (data?.lessons ?? []).filter((l) => l.week > week).sort((a, b) => a.week.localeCompare(b.week)),
+  );
+  const earlier = $derived((data?.lessons ?? []).filter((l) => l.week < week));
+  const leads = $derived(elder || !!data?.cells.some((c) => c.leaders.some((l) => l.id === personId)));
+  let reading = $state<CellLesson | null>(null);
+  let lform = $state<CellLesson | null>(null);
+  let lnotes = $state('');
+  function writeLesson(l?: CellLesson) {
+    // A new one is for the first week without a lesson, from this week on.
+    let w = week;
+    while (!l && data?.lessons.some((x) => x.week === w)) w = addDays(w, 7);
+    lform = l ? { ...l } : { week: w, title: '', readings: '', bigIdea: '', points: '', prayerPoints: '', study: '' };
+    lnotes = l ? (data?.leaderNotes[l.week] ?? '') : '';
+    said = '';
+    view = 'lesson';
+    scrollTo(0, 0);
+  }
+  async function saveLesson() {
+    if (!lform || !data) return;
+    if (!lform.title.trim()) return void (said = 'Give the lesson a title.');
+    const l = { ...lform, week: lessonWeek(lform.week) };
+    await data.saveLesson(l, lnotes);
+    lform = null;
+    view = 'home';
+    said = `The lesson for the week of ${showDate(l.week, 'plain')} is posted.`;
+  }
+  let sureLesson = $state(false);
+  async function removeLesson() {
+    if (!lform || !data) return;
+    if (!sureLesson) return void (sureLesson = true);
+    await data.removeLesson(lform);
+    sureLesson = false;
+    lform = null;
+    view = 'home';
+  }
+  // The Elders' week at a glance.
+  const glance = $derived(elder && data ? cellsWeek(data.cells, data.meetings, today) : []);
+
   // ---- A new cell, and a cell's set-up (Elders).
+  let ledBefore: string[] = [];
   let form = $state<Cell | null>(null);
   function startNew() {
     form = {
@@ -114,6 +163,7 @@
   }
   function edit(c: Cell) {
     form = JSON.parse(JSON.stringify(c)) as Cell;
+    ledBefore = c.leaders.map((l) => l.id);
     go(c, 'edit');
   }
   function setLeader(role: 'Moderator' | 'Assistant', name: string, pid: string | null) {
@@ -130,6 +180,8 @@
     for (const l of c.leaders)
       if (!c.members.some((m) => m.id === l.id)) c.members = [...c.members, { id: l.id, name: l.name }];
     await data.saveCell(c);
+    await data.saveLeaders(c, ledBefore);
+    ledBefore = [];
     form = null;
     openId = c.id;
     view = 'home';
@@ -464,6 +516,67 @@
         {/each}
       </ul>
     </div>
+  {:else if view === 'lesson' && lform}
+    <!-- The week's lesson (Elders). -->
+    <button type="button" class="btn small" onclick={() => ((lform = null), (view = 'home'))}>
+      ← Back to the cells
+    </button>
+    <form class="card" onsubmit={(e) => (e.preventDefault(), saveLesson())} data-testid="lesson-form">
+      <h3>The lesson for the cells</h3>
+      <label class="stack">
+        For the week beginning (any day of that week)
+        <input type="date" bind:value={lform.week} required />
+      </label>
+      <p class="muted">
+        Moderators see it as soon as it is posted, to prepare. Everyone else sees it from the Sunday its week begins ({showDate(
+          lessonWeek(lform.week || week),
+          'long',
+        )}).
+      </p>
+      <label class="stack">
+        Title <input bind:value={lform.title} maxlength="160" placeholder="Abiding in the vine" required />
+      </label>
+      <label class="stack">
+        Scripture readings <input
+          bind:value={lform.readings}
+          maxlength="400"
+          placeholder="John 15:1-11; Galatians 5:22-23"
+        />
+      </label>
+      <label class="stack">
+        The lesson in a sentence or two
+        <textarea rows="2" maxlength="600" bind:value={lform.bigIdea}></textarea>
+      </label>
+      <label class="stack">
+        The study
+        <textarea rows="10" maxlength="20000" bind:value={lform.study}></textarea>
+      </label>
+      <label class="stack">
+        Questions to talk over, one on each line
+        <textarea rows="5" maxlength="3000" bind:value={lform.points}></textarea>
+      </label>
+      <label class="stack">
+        Prayer points
+        <textarea rows="3" maxlength="1500" bind:value={lform.prayerPoints}></textarea>
+      </label>
+      <label class="stack">
+        Notes for the moderators (only they and the Elders see these)
+        <textarea
+          rows="4"
+          maxlength="6000"
+          bind:value={lnotes}
+          placeholder="How to open; what to watch for; how long to give each part"></textarea>
+      </label>
+      {#if said}<p class="error" role="alert">{said}</p>{/if}
+      <div class="actions">
+        {#if data.lessons.some((l) => l.week === lform!.week)}
+          <button type="button" class="btn danger" onclick={removeLesson}>
+            {sureLesson ? 'Tap again to remove it' : 'Remove lesson'}
+          </button>
+        {/if}
+        <button class="btn btn-primary">Post lesson</button>
+      </div>
+    </form>
   {:else if cell && view === 'hosts'}
     <button type="button" class="btn small" onclick={() => (view = 'home')}>← Back to {cell.name}</button>
     <div class="card" data-testid="cell-hosts-page">
@@ -519,7 +632,92 @@
       </datalist>
     </div>
   {:else}
-    <!-- The cells. -->
+    <!-- The week's lesson, then the cells. -->
+    {#if data.cells.length || elder}
+      <div class="card lesson" data-testid="cell-lesson">
+        <h3>This week’s lesson</h3>
+        {#if thisWeek}
+          <p class="ltitle">{thisWeek.title}</p>
+          {#if thisWeek.readings}<p class="muted">{thisWeek.readings}</p>{/if}
+          {#if thisWeek.bigIdea}<p>{thisWeek.bigIdea}</p>{/if}
+          <div class="acts">
+            <button type="button" class="btn small btn-primary" onclick={() => (reading = thisWeek)}>
+              Open the study
+            </button>
+            {#if elder}<button type="button" class="btn small" onclick={() => writeLesson(thisWeek)}>
+                Change it
+              </button>{/if}
+          </div>
+          {#if leads && data.leaderNotes[thisWeek.week]}
+            <p class="muted">Your notes as moderator are at the end of the study.</p>
+          {/if}
+        {:else}
+          <p class="muted">
+            {elder ? 'No lesson is posted for this week yet.' : 'The lesson for this week is not posted yet.'}
+          </p>
+        {/if}
+        {#if leads}
+          {#each ahead as l (l.week)}
+            <p class="aheadline">
+              <span><b>Week of {showDate(l.week, 'plain')}:</b> {l.title}</span>
+              <span class="acts">
+                <button type="button" class="btn small" onclick={() => (reading = l)}>Prepare</button>
+                {#if elder}<button type="button" class="btn small" onclick={() => writeLesson(l)}>
+                    Change it
+                  </button>{/if}
+              </span>
+            </p>
+          {/each}
+          {#if earlier.length}
+            <details class="past">
+              <summary>Earlier lessons ({earlier.length})</summary>
+              {#each earlier as l (l.week)}
+                <p class="aheadline">
+                  <span>{showDate(l.week, 'plain')}: {l.title}</span>
+                  <button type="button" class="btn small" onclick={() => (reading = l)}>Open</button>
+                </p>
+              {/each}
+            </details>
+          {/if}
+        {/if}
+        {#if elder}
+          <button type="button" class="btn small" onclick={() => writeLesson()}>+ Post a lesson</button>
+        {/if}
+      </div>
+    {/if}
+    {#if elder && glance.length}
+      <div class="card" data-testid="cells-week">
+        <h3>The cells this week</h3>
+        <p class="muted">
+          {glance.filter((g) => g.meeting?.reported).length} of {glance.length} cells have sent their report for the last
+          seven days.
+        </p>
+        <ul class="list">
+          {#each glance as g (g.cell.id)}
+            <li>
+              <span>
+                <b>{g.cell.name}</b>
+                {#if g.meeting}
+                  <span class="muted">
+                    · {showDate(g.meeting.date, 'dayW')} · {meetingLine(g.meeting, g.cell.members.length)}
+                  </span>
+                {/if}
+              </span>
+              {#if g.meeting?.reported}<span class="tag ok">Reported</span>
+              {:else if g.meeting}<span class="tag wait">Met, not yet reported</span>
+              {:else if g.behind}<span class="tag bad">Nothing in two weeks</span>
+              {:else}<span class="tag">Not met yet this week</span>{/if}
+            </li>
+            {#if g.meeting?.prayer || g.meeting?.note}
+              <li class="says">
+                {#if g.meeting.prayer}<span><b>Prayer:</b> {g.meeting.prayer}</span>{/if}
+                {#if g.meeting.note}<span><b>Note:</b> {g.meeting.note}</span>{/if}
+              </li>
+            {/if}
+          {/each}
+        </ul>
+      </div>
+    {/if}
     {#if elder}
       <div class="top">
         <button type="button" class="btn btn-primary" onclick={startNew}>+ New cell</button>
@@ -614,7 +812,46 @@
   {/if}
 </section>
 
+{#if reading && data}
+  <StudyReader
+    note={lessonNote(reading, leads ? (data.leaderNotes[reading.week] ?? '') : '')}
+    {onbible}
+    onclose={() => (reading = null)}
+  />
+{/if}
+
 <style>
+  .lesson .ltitle {
+    margin: 0.3rem 0 0;
+    font-size: var(--text-lg);
+    font-weight: 700;
+  }
+  .lesson p {
+    margin: 0.3rem 0;
+  }
+  .lesson .acts,
+  .lesson > .btn {
+    margin-top: 0.5rem;
+  }
+  .aheadline {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.4rem 0.75rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--c-border);
+  }
+  .past {
+    margin-top: 0.5rem;
+  }
+  .says {
+    display: grid !important;
+    gap: 0.2rem;
+    border-top: 0 !important;
+    padding-top: 0 !important;
+    font-size: var(--text-sm);
+  }
   .link {
     border: 0;
     background: none;

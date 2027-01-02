@@ -4,7 +4,7 @@
    * how often they have come lately, when they are away, their birthday, their Planner jobs
    * and their last care visit. Read only; never their giving, nor what a visit was about.
    */
-  import { collection, doc, getDoc, getDocs, orderBy, query, where } from 'firebase/firestore';
+  import { collection, doc, getDoc, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
   import { addDays, churchDate } from '../../../shared/attendance';
   import { awayTimes } from '../../../shared/away';
   import { shortDate } from '../../../shared/cards';
@@ -96,6 +96,20 @@
               text: jobs.slice(0, 6).join('; ') + (jobs.length > 6 ? `; and ${jobs.length - 6} more` : ''),
             }
           : null;
+      }),
+      // Their cell, and how many of its last meetings they were at (the Elders see the cells).
+      tryFor(async () => {
+        if (!elder) return null;
+        const cells = await getDocs(query(collection(db, 'cells'), where('memberIds', 'array-contains', personId)));
+        const c = cells.docs[0];
+        if (!c) return null;
+        const met = (await getDocs(query(collection(db, `cells/${c.id}/meetings`), orderBy('date', 'desc'), limit(4))))
+          .docs;
+        const came = met.filter((m) => ((m.get('present') as string[] | undefined) ?? []).includes(personId)).length;
+        return {
+          label: 'Cell',
+          text: `${c.get('name')}${met.length ? `: at ${came} of its last ${met.length} ${met.length === 1 ? 'meeting' : 'meetings'}` : ''}`,
+        };
       }),
       // The care team's visits: when the last one was, never what was said.
       tryFor(async () => {

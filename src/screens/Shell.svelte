@@ -433,7 +433,7 @@
         {#await import('./cells/Cells.svelte')}
           {@render loading()}
         {:then { default: Cells }}
-          <Cells uid={user.uid} {roles} personId={access.personId} />
+          <Cells uid={user.uid} {roles} personId={access.personId} onbible={openBible} />
         {:catch}
           {@render cantOpen()}
         {/await}

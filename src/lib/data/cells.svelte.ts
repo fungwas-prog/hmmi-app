@@ -5,6 +5,7 @@
  */
 import {
   collection,
+  doc,
   limit,
   onSnapshot,
   orderBy,
@@ -13,7 +14,17 @@ import {
   type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { cellFields, toCell, toMeeting, type Cell, type CellMeeting } from '../../../shared/cells';
+import {
+  cellFields,
+  lessonFields,
+  lessonWeek,
+  toCell,
+  toLesson,
+  toMeeting,
+  type Cell,
+  type CellLesson,
+  type CellMeeting,
+} from '../../../shared/cells';
 import type { SyncEngine } from '../sync/engine';
 
 export class CellsData {
@@ -114,6 +125,114 @@ export class CellsData {
     );
   }
 
+  // ---- The week's lesson.
+  /** The lessons this person may see: this week's for a member; the latest, and those ahead, for those who lead. */
+  lessons = $state<CellLesson[]>([]);
+  leaderNotes = $state<Record<string, string>>({});
+  private lessonsFor = '';
+  /** Follows the lessons (called once the cells are known, so it is known who leads one). */
+  watchLessons(today: string) {
+    const leads = this.elder || this.cells.some((c) => c.leaders.some((l) => l.id === this.personId));
+    const key = `${leads}|${lessonWeek(today)}`;
+    if (this.lessonsFor === key) return;
+    this.lessonsFor = key;
+    this.lessonStops.forEach((s) => s());
+    this.lessonStops = [];
+    const col = collection(this.db, 'cellLessons');
+    if (leads) {
+      this.lessonStops.push(
+        onSnapshot(
+          query(col, orderBy('week', 'desc'), limit(12)),
+          (snap) => {
+            this.lessons = snap.docs.map((d) => toLesson(d.id, d.data()));
+            for (const l of this.lessons.slice(0, 4)) this.notesOf(l.week);
+          },
+          () => {},
+        ),
+      );
+    } else {
+      // (A member asks for this week's by name: the weeks ahead are not theirs to read yet.)
+      this.lessonStops.push(
+        onSnapshot(
+          doc(this.db, 'cellLessons', lessonWeek(today)),
+          (d) => (this.lessons = d.exists() ? [toLesson(d.id, d.data())] : []),
+          () => {},
+        ),
+      );
+    }
+  }
+  private lessonStops: Unsubscribe[] = [];
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- never shown: which notes are being followed
+  private noteStops = new Map<string, Unsubscribe>();
+  private notesOf(week: string) {
+    if (this.noteStops.has(week)) return;
+    this.noteStops.set(
+      week,
+      onSnapshot(
+        doc(this.db, `cellLessons/${week}/leader/notes`),
+        (d) => (this.leaderNotes = { ...this.leaderNotes, [week]: String(d.get('notes') ?? '') }),
+        () => {},
+      ),
+    );
+  }
+  async saveLesson(l: CellLesson, notes: string) {
+    this.lessons = [l, ...this.lessons.filter((x) => x.week !== l.week)].sort((a, b) => b.week.localeCompare(a.week));
+    this.leaderNotes = { ...this.leaderNotes, [l.week]: notes };
+    await this.sync.submit({
+      path: `cellLessons/${l.week}`,
+      data: lessonFields(l),
+      byFields: ['updatedBy'],
+      stamp: ['updatedAt'],
+      label: `Cell lesson: ${l.title}`,
+    });
+    await this.sync.submit({
+      path: `cellLessons/${l.week}/leader/notes`,
+      data: { notes: notes.trim().slice(0, 6000) },
+      byFields: ['updatedBy'],
+      stamp: ['updatedAt'],
+      label: `Cell lesson: notes for moderators`,
+    });
+  }
+  async removeLesson(l: CellLesson) {
+    this.lessons = this.lessons.filter((x) => x.week !== l.week);
+    await this.sync.submit({
+      path: `cellLessons/${l.week}/leader/notes`,
+      data: {},
+      delete: true,
+      label: 'Cell lesson notes removed',
+    });
+    await this.sync.submit({
+      path: `cellLessons/${l.week}`,
+      data: {},
+      delete: true,
+      label: `Cell lesson removed: ${l.title}`,
+    });
+  }
+
+  /** Who leads a cell is kept where the database can look it up (for the lessons). */
+  async saveLeaders(c: Cell, before: readonly string[]) {
+    for (const l of c.leaders)
+      await this.sync.submit({
+        path: `cellLeaders/${l.id}`,
+        data: { cellId: c.id },
+        byFields: ['updatedBy'],
+        stamp: ['updatedAt'],
+        label: `${l.name} leads ${c.name}`,
+      });
+    for (const id of before) {
+      const still =
+        c.leaders.some((l) => l.id === id) ||
+        this.cells.some((x) => x.id !== c.id && x.leaders.some((l) => l.id === id));
+      if (!still)
+        await this.sync.submit({
+          path: `cellLeaders/${id}`,
+          data: {},
+          delete: true,
+          label: `No longer leads ${c.name}`,
+        });
+    }
+  }
+
   newId(): string {
     return crypto.randomUUID().replaceAll('-', '').slice(0, 16);
   }
@@ -160,7 +279,7 @@ export class CellsData {
 
   close() {
     clearTimeout(this.again);
-    for (const s of [...this.stops, ...this.watching.values()]) s();
+    for (const s of [...this.stops, ...this.watching.values(), ...this.lessonStops, ...this.noteStops.values()]) s();
     this.stops = [];
     this.watching.clear();
   }

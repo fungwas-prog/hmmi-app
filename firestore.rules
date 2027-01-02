@@ -246,6 +246,45 @@ service cloud.firestore {
       }
     }
 
+    // Who leads a cell (kept by the Elders with each cell's leaders): lets the rules know a
+    // moderator without reading every cell.
+    function cellLeader() {
+      return isMember() && myPerson() != '' && exists(/databases/$(database)/documents/cellLeaders/$(myPerson()));
+    }
+    match /cellLeaders/{personId} {
+      allow read: if isElder() || (isMember() && personId == myPerson());
+      allow create, update: if isElder()
+        && data().keys().hasOnly(['cellId', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && str(data().cellId, 64) && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
+      allow delete: if isElder();
+    }
+    // The week's lesson for the cells (its id is the Sunday the week begins on). The Elders
+    // post it; moderators see it, and the weeks ahead, with their own notes; everyone else
+    // sees it once its week has begun (midnight in Lusaka, two hours ahead of UTC).
+    match /cellLessons/{week} {
+      function begun() {
+        return request.time >= timestamp.date(int(week[0:4]), int(week[5:7]), int(week[8:10])) - duration.value(2, 'h');
+      }
+      allow read: if isElder() || cellLeader() || (isMember() && begun());
+      allow create, update: if isElder() && isDate(week) && data().week == week
+        && data().keys().hasOnly(['week', 'title', 'readings', 'bigIdea', 'points', 'prayerPoints', 'study',
+                                  'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+        && str(data().title, 160) && data().readings is string && data().readings.size() <= 400
+        && data().bigIdea is string && data().bigIdea.size() <= 600
+        && data().points is string && data().points.size() <= 3000
+        && data().prayerPoints is string && data().prayerPoints.size() <= 1500
+        && data().study is string && data().study.size() <= 20000
+        && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
+      allow delete: if isElder();
+      match /leader/{docId} {
+        allow read: if isElder() || cellLeader();
+        allow write: if isElder() && docId == 'notes'
+          && data().keys().hasOnly(['notes', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+          && data().notes is string && data().notes.size() <= 6000
+          && byMe('updatedBy') && stampedNow('updatedAt') && opMeta();
+      }
+    }
+
     // Pairs an Elder has looked at and said are different people.
     match /mergeDismissed/{pairId} {
       allow read: if canMerge();

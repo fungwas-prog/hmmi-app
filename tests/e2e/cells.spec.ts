@@ -112,3 +112,56 @@ test('an Elder sets up a cell; its moderator takes attendance; a member sees whe
   await openTab(olu, 'Cells');
   await expect(olu.getByTestId('empty')).toContainText('You are not in a cell yet');
 });
+
+test('the Elders post the week’s lesson; moderators get their notes and the week ahead; members this week’s only', async ({
+  page,
+  browser,
+}, info) => {
+  await signIn(page, 'pat@example.com');
+  await openTab(page, 'Cells');
+  await expect(page.getByTestId('cells')).toHaveAttribute('data-ready', 'true');
+  // The Elders' week: the cell that met has reported, with its prayer request.
+  const week = page.getByTestId('cells-week');
+  await expect(week).toContainText('1 of 1 cells have sent their report');
+  await expect(week).toContainText('Prayer: For the Zulu family');
+
+  const post = async (title: string) => {
+    await page.getByTestId('cell-lesson').getByRole('button', { name: '+ Post a lesson' }).click();
+    const f = page.getByTestId('lesson-form');
+    await f.getByLabel('Title').fill(title);
+    await f.getByLabel('Scripture readings').fill('John 15:1-11');
+    await f.getByLabel('The study').fill('Read the passage together, slowly.');
+    await f.getByLabel(/^Questions to talk over/).fill('What does it mean to abide?');
+    await f.getByLabel(/^Notes for the moderators/).fill('Open with a song.');
+    await f.getByRole('button', { name: 'Post lesson' }).click();
+  };
+  // The first is for this week; the next one posted is for the week after.
+  await post('Abiding in the vine');
+  await expect(page.getByTestId('cell-lesson')).toContainText('Abiding in the vine');
+  await post('Sabbath rest');
+  await expect(page.getByTestId('cell-lesson')).toContainText('Sabbath rest');
+  await expect.poll(async () => (await readAll('cellLessons')).length, { timeout: 20_000 }).toBe(2);
+
+  // The moderator: this week's with the notes for moderators, and next week's to prepare.
+  const mo = await (await browser.newContext({ baseURL: info.project.use.baseURL })).newPage();
+  await signIn(mo, 'mo@example.com');
+  await openTab(mo, 'Cells');
+  const lesson = mo.getByTestId('cell-lesson');
+  await expect(lesson).toContainText('Abiding in the vine');
+  await expect(lesson).toContainText('Sabbath rest');
+  await lesson.getByRole('button', { name: 'Open the study' }).click();
+  const study = mo.getByRole('dialog');
+  await expect(study).toContainText('Read the passage together, slowly.');
+  await expect(study).toContainText('Open with a song.');
+
+  // A member: this week's study, without the moderators' notes, and not the week ahead.
+  const zak = await (await browser.newContext({ baseURL: info.project.use.baseURL })).newPage();
+  await signIn(zak, 'zak@example.com');
+  await openTab(zak, 'Cells');
+  const his = zak.getByTestId('cell-lesson');
+  await expect(his).toContainText('Abiding in the vine');
+  await expect(his).not.toContainText('Sabbath rest');
+  await his.getByRole('button', { name: 'Open the study' }).click();
+  await expect(zak.getByRole('dialog')).toContainText('Read the passage together, slowly.');
+  await expect(zak.getByRole('dialog')).not.toContainText('Open with a song.');
+});

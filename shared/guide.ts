@@ -274,6 +274,8 @@ export const GUIDE: GuideTopic[] = [
       'The moderator and assistant keep the cell. “Host homes” is the list of homes it meets at, in turn: after each meeting the app offers the next one. “Say where the next meeting is” tells the cell the date, the home and how to find it.',
       '“Take attendance” opens the meeting: tap each person who came, add any visitors by name, and write the prayer requests. Each tap is saved, with or without a signal. “Send the week’s report” passes it to the Elders.',
       'Who came, and the prayer requests, are seen only by the cell’s moderator and assistant and by the Elders. A member who has missed the last three meetings is marked in the Members list.',
+      'The week’s lesson is at the top of Cells. An Elder posts it with “+ Post a lesson”: the title, the readings, the study, questions to talk over, prayer points, and notes for the moderators. Moderators see it as soon as it is posted, and the weeks ahead, to prepare; everyone else sees it from the Sunday its week begins. “Open the study” shows it in the reader, which can read it aloud.',
+      'Elders see “The cells this week”: which cells have met and sent their report, how many came, and each cell’s prayer requests. A cell with nothing recorded in two weeks is marked.',
     ],
   },
   {

@@ -94,4 +94,30 @@ describe('cell meetings', () => {
     expect(f.time).toBeNull();
     expect(toMeeting('2027-01-07', { present: ['p1', 4], reported: 'yes' })).toEqual(meeting('2027-01-07', ['p1']));
   });
+  it('knows a week by its Sunday, and gives the lesson to the study reader', async () => {
+    const { cellsWeek, lessonFields, lessonNote, lessonWeek, toLesson } = await import('../../shared/cells');
+    expect(lessonWeek('2027-01-07')).toBe('2027-01-03');
+    expect(lessonWeek('2027-01-03')).toBe('2027-01-03');
+    expect(lessonWeek('2027-01-02')).toBe('2026-12-27');
+    const l = toLesson('2027-01-03', {
+      title: ' Abiding ',
+      readings: 'John 15',
+      points: 'One\nTwo',
+      study: 'Read it.',
+    });
+    expect(lessonFields(l).title).toBe('Abiding');
+    const plain = lessonNote(l);
+    expect(plain.sermonTitle).toBe(' Abiding ');
+    expect(plain.takeaways).toBe('One\nTwo');
+    expect(plain.notes).toBe('Read it.');
+    // The moderators' notes follow the study, for those who have them.
+    expect(lessonNote(l, 'Open with a song.').notes).toBe('Read it.\n\n## For the moderator\nOpen with a song.');
+    // The Elders' week: each cell in use, with its meeting in the last seven days.
+    const a = toCell('a', { name: 'A', day: 4 });
+    const b = toCell('b', { name: 'B', day: 2, active: false });
+    const week = cellsWeek([a, b], { a: [meeting('2027-01-07', ['x'])] }, '2027-01-09');
+    expect(week).toHaveLength(1);
+    expect(week[0]!.meeting?.date).toBe('2027-01-07');
+    expect(cellsWeek([a], { a: [meeting('2026-12-31', ['x'])] }, '2027-01-09')[0]!.meeting).toBeNull();
+  });
 });

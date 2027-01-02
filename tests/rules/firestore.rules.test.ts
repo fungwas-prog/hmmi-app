@@ -1477,6 +1477,66 @@ describe('cell meetings', () => {
   });
 });
 
+describe('the week’s lesson for the cells', () => {
+  const mod = () => db('u-mod', { roles: ['member'], personId: 'p-mod' });
+  const sunday = (daysOn: number) => {
+    const d = new Date(Date.now() + daysOn * 86_400_000);
+    d.setUTCDate(d.getUTCDate() - d.getUTCDay());
+    return d.toISOString().slice(0, 10);
+  };
+  const lesson = (week: string, uid = 'u-elder', extra: Record<string, unknown> = {}) => ({
+    week,
+    title: 'Abiding in the vine',
+    readings: 'John 15:1-11',
+    bigIdea: '',
+    points: 'What does it mean to abide?',
+    prayerPoints: '',
+    study: 'Read the passage together.',
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+    ...meta(),
+    ...extra,
+  });
+  const notes = (uid = 'u-elder') => ({
+    notes: 'Open with a song.',
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+    ...meta(),
+  });
+
+  it('is posted by the Elders; moderators see it and the weeks ahead; members once its week begins', async () => {
+    const past = sunday(-14);
+    const ahead = sunday(14);
+    await seed('cellLeaders/p-mod', { cellId: 'c1' });
+    // Only Elders post, and only under the week it is for.
+    await assertFails(setDoc(doc(mod(), `cellLessons/${past}`), lesson(past, 'u-mod')));
+    await assertFails(setDoc(doc(elder(), `cellLessons/${past}`), lesson(ahead)));
+    await assertFails(setDoc(doc(elder(), `cellLessons/${past}`), lesson(past, 'u-elder', { title: '' })));
+    await assertSucceeds(setDoc(doc(elder(), `cellLessons/${past}`), lesson(past)));
+    await assertSucceeds(setDoc(doc(elder(), `cellLessons/${ahead}`), lesson(ahead)));
+    await assertSucceeds(setDoc(doc(elder(), `cellLessons/${ahead}/leader/notes`), notes()));
+    await assertFails(setDoc(doc(mod(), `cellLessons/${ahead}/leader/notes`), notes('u-mod')));
+    // A member: the week that has begun, not the one ahead, and never the moderators' notes.
+    await assertSucceeds(getDoc(doc(member(), `cellLessons/${past}`)));
+    await assertFails(getDoc(doc(member(), `cellLessons/${ahead}`)));
+    await assertFails(getDoc(doc(member(), `cellLessons/${ahead}/leader/notes`)));
+    await assertFails(getDoc(doc(member(), `cellLessons/${past}/leader/notes`)));
+    // A moderator: the weeks ahead too, with the notes.
+    await assertSucceeds(getDoc(doc(mod(), `cellLessons/${ahead}`)));
+    await assertSucceeds(getDoc(doc(mod(), `cellLessons/${ahead}/leader/notes`)));
+    await assertFails(deleteDoc(doc(mod(), `cellLessons/${ahead}`)));
+  });
+
+  it('keeps who leads a cell for the Elders to set', async () => {
+    const who = { cellId: 'c1', updatedBy: 'u-elder', updatedAt: serverTimestamp(), ...meta() };
+    await assertFails(setDoc(doc(mod(), 'cellLeaders/p-mod'), { ...who, updatedBy: 'u-mod' }));
+    await assertSucceeds(setDoc(doc(elder(), 'cellLeaders/p-mod'), who));
+    await assertSucceeds(getDoc(doc(mod(), 'cellLeaders/p-mod')));
+    await assertFails(getDoc(doc(member(), 'cellLeaders/p-mod')));
+    await assertSucceeds(deleteDoc(doc(elder(), 'cellLeaders/p-mod')));
+  });
+});
+
 describe('personal preferences', () => {
   it('keeps hymn favourites private to the account', async () => {
     const prefs = { favourites: ['z:12', 'sdah:100'], updatedAt: serverTimestamp(), ...meta() };

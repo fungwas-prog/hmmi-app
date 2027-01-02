@@ -7,6 +7,7 @@
  *   cells/{cellId}/meetings/{date}   one meeting: who came, visitors, prayer requests
  */
 import { addDays } from './attendance.js';
+import type { SermonNote } from './library.js';
 
 export const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
 
@@ -164,4 +165,93 @@ export function behind(c: Cell, meetings: readonly CellMeeting[], today: string)
   if (!c.active) return false;
   const since = addDays(today, -14);
   return !meetings.some((m) => m.date >= since);
+}
+
+// ---- The week's lesson ------------------------------------------------------------------------
+//
+//   cellLessons/{week}                the study for a week (its Sunday): everyone, once the week begins
+//   cellLessons/{week}/leader/notes   notes for the moderators, who also see the weeks ahead
+//   cellLeaders/{personId}            who leads a cell (kept by the Elders with each cell's leaders)
+
+export interface CellLesson {
+  /** The Sunday the week begins on ("2027-01-03"): also its id. */
+  week: string;
+  title: string;
+  readings: string;
+  /** The lesson in a sentence or two. */
+  bigIdea: string;
+  /** Questions to talk over, one a line. */
+  points: string;
+  prayerPoints: string;
+  /** The study itself. */
+  study: string;
+}
+
+/** The Sunday a date's week begins on. */
+export function lessonWeek(date: string): string {
+  return addDays(date, -new Date(`${date}T12:00:00Z`).getUTCDay());
+}
+
+export function toLesson(id: string, d: Record<string, unknown>): CellLesson {
+  return {
+    week: id,
+    title: s(d.title),
+    readings: s(d.readings),
+    bigIdea: s(d.bigIdea),
+    points: s(d.points),
+    prayerPoints: s(d.prayerPoints),
+    study: s(d.study),
+  };
+}
+export function lessonFields(l: CellLesson): Record<string, unknown> {
+  return {
+    week: l.week,
+    title: l.title.trim().slice(0, 160),
+    readings: l.readings.trim().slice(0, 400),
+    bigIdea: l.bigIdea.trim().slice(0, 600),
+    points: l.points.trim().slice(0, 3000),
+    prayerPoints: l.prayerPoints.trim().slice(0, 1500),
+    study: l.study.trim().slice(0, 20000),
+  };
+}
+
+/** The lesson as the study reader takes it (with the notes for moderators after it, for those who have them). */
+export function lessonNote(l: CellLesson, leaderNotes = ''): SermonNote {
+  const notes = [l.study, leaderNotes.trim() ? `## For the moderator\n${leaderNotes.trim()}` : '']
+    .filter(Boolean)
+    .join('\n\n');
+  return {
+    id: `cell-${l.week}`,
+    date: l.week,
+    service: 'Cell meeting',
+    sermonTitle: l.title || 'This week’s lesson',
+    preacher: null,
+    readings: l.readings || null,
+    bigIdea: l.bigIdea || null,
+    takeaways: l.points || null,
+    prayerPoints: l.prayerPoints || null,
+    notes: notes || null,
+    leadersOnly: false,
+  };
+}
+
+/** The cells' week in one look, for the Elders. */
+export interface CellWeek {
+  cell: Cell;
+  /** Its meeting in the seven days to today, if one is recorded. */
+  meeting: CellMeeting | null;
+  behind: boolean;
+}
+export function cellsWeek(cells: readonly Cell[], meetings: Record<string, CellMeeting[]>, today: string): CellWeek[] {
+  const since = addDays(today, -6);
+  return cells
+    .filter((c) => c.active)
+    .map((c) => {
+      const list = meetings[c.id] ?? [];
+      return {
+        cell: c,
+        meeting: list.find((m) => m.date >= since && m.date <= today) ?? null,
+        behind: behind(c, list, today),
+      };
+    });
 }
