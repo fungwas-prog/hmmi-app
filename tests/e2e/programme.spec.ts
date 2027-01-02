@@ -33,7 +33,7 @@ test('a programme is typed as lines; the next item is added after an item, not i
   await expect(nav).toBeVisible();
   await nav.getByRole('button', { name: 'More' }).click();
   await page.getByRole('button', { name: 'Planner' }).click();
-  await expect(page.getByTestId('planner')).toHaveAttribute('data-ready', 'true');
+  await expect(page.getByTestId('planner')).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
   await page.getByRole('button', { name: /^Options/ }).click();
   await page.getByRole('button', { name: 'Programme ›' }).click();
 

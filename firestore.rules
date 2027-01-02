@@ -1138,6 +1138,11 @@ service cloud.firestore {
         && (docId != 'meetings' || (data().meetings is list && data().meetings.size() > 0 && data().meetings.size() <= 40))
         && (docId != 'finance' || (data().funds is list && data().funds.size() > 0 && data().funds.size() <= 80))
         && (docId != 'approvals' || validApprovalRules())
+        // The theme for the year, shown on Home.
+        && (docId != 'theme' || (data().keys().hasOnly(['year', 'text', 'verse', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
+            && data().year is int && data().year >= 2020 && data().year <= 2100
+            && data().text is string && data().text.size() <= 120
+            && data().verse is string && data().verse.size() <= 200))
         && (docId != 'messaging' || (data().keys().hasOnly(['ushersUntil', 'updatedBy', 'updatedAt', 'opId', 'device', 'tapAt'])
             && (data().ushersUntil == null || data().ushersUntil is timestamp)));
     }

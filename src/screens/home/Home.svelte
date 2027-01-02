@@ -2,6 +2,7 @@
   import { showDate } from '../../../shared/dates';
   import { listeners } from '../../lib/listeners';
   import MyPledge from './MyPledge.svelte';
+  import YearTheme from './YearTheme.svelte';
   import Nudges from './Nudges.svelte';
   import Icon from '../../lib/Icon.svelte';
   import { collection, deleteDoc, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore';
@@ -19,7 +20,7 @@
   import HomeEditor, { type Kind, type Values } from './HomeEditor.svelte';
   import { current, fastingLine, latestNotes, programmes, sabbathLine, upcoming } from '../../../shared/home';
   import { toActivity, type Activity } from '../../../shared/activities';
-  import { isCare, isLeader, isUsher, screensFor, type Role, type Tab } from '../../../shared/roles';
+  import { isAdmin, isCare, isLeader, isUsher, screensFor, type Role, type Tab } from '../../../shared/roles';
   import { greeting as birthdayWish, upcomingBirthdays, type Birthday } from '../../../shared/birthdays';
   import { whatsApp } from '../../../shared/messages';
   import { readingRefs, type Ref } from '../../../shared/bible';
@@ -316,6 +317,7 @@
       <h2 id="who">{greeting}, {first}</h2>
       <p class="date">{long(today)}{sabbath ? ` · ${sabbath}` : ''}</p>
       {#if fasting}<p class="fast"><Icon name="care" size={18} /> <span>{fasting}</span></p>{/if}
+      <YearTheme {uid} admin={isAdmin(roles)} year={Number(today.slice(0, 4))} />
     </div>
     <img class="crest" src="/logo-256.png" alt="" width="56" height="56" />
     <div class="hero-meta">

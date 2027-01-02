@@ -1527,6 +1527,21 @@ describe('the week’s lesson for the cells', () => {
     await assertFails(deleteDoc(doc(mod(), `cellLessons/${ahead}`)));
   });
 
+  it('lets an Admin set the theme for the year, for everyone to read', async () => {
+    const theme = {
+      year: 2027,
+      text: 'From Prison to Palace',
+      verse: '',
+      updatedBy: 'u-admin',
+      updatedAt: serverTimestamp(),
+    };
+    await assertFails(setDoc(doc(elder(), 'config/theme'), { ...theme, updatedBy: 'u-elder' }));
+    await assertFails(setDoc(doc(admin(), 'config/theme'), { ...theme, text: 'x'.repeat(121) }));
+    await assertFails(setDoc(doc(admin(), 'config/theme'), { ...theme, year: 'this year' }));
+    await assertSucceeds(setDoc(doc(admin(), 'config/theme'), theme));
+    await assertSucceeds(getDoc(doc(member(), 'config/theme')));
+  });
+
   it('keeps who leads a cell for the Elders to set', async () => {
     const who = { cellId: 'c1', updatedBy: 'u-elder', updatedAt: serverTimestamp(), ...meta() };
     await assertFails(setDoc(doc(mod(), 'cellLeaders/p-mod'), { ...who, updatedBy: 'u-mod' }));

@@ -49,6 +49,14 @@ test('closing a past event, undoing a decline, and the prompts on Home', async (
   );
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
 
+  // The theme for the year: an Admin sets it at the top of Home.
+  await page.getByRole('button', { name: /^Set the theme for \d{4}$/ }).click();
+  await page.getByPlaceholder('From Prison to Palace').fill('From Prison to Palace');
+  await page.getByLabel('Its scripture (optional)').fill('Genesis 41:14');
+  await page.getByRole('button', { name: 'Save theme' }).click();
+  await expect(page.getByTestId('year-theme')).toContainText('From Prison to Palace');
+  await expect(page.getByTestId('year-theme')).toContainText('Genesis 41:14');
+
   // Home: notifications are off here, and one person invited has not signed in.
   const push = page.getByTestId('nudge-push');
   await expect(push).toContainText('Turn on notifications');
